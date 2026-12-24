@@ -26,7 +26,12 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
         if method == "initialize":
             return {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "cra", "version": "1"}}
         if method == "tools/list":
-            return {"tools": [{"name": "tabs_list", "description": "List the user's tabs. More."}]}
+            return {"tools": [{
+                "name": "tabs_list",
+                "description": "List the user's tabs. More.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+            }]}
         if method == "_cra/sessions":
             return {"content": [{"type": "text", "text": json.dumps({"sessions": [{"session": "research", "state": "kept", "connections": 0}]})}], "isError": False}
         if method == "_cra/close":
@@ -270,6 +275,16 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert seen[-1][-1]["method"] == "tools/list"
     tools_json = cli("--json", "tools")
     assert json.loads(tools_json.stdout)["result"] == [{"name": "tabs_list", "description": "List the user's tabs. More."}], tools_json.stdout
+    tools_schema = cli("tools", "--schema")
+    assert tools_schema.returncode == 0 and "\n" in tools_schema.stdout, tools_schema
+    schema_list = json.loads(tools_schema.stdout)
+    assert len(schema_list) == 1 and schema_list[0]["name"] == "tabs_list", schema_list
+    assert schema_list[0]["inputSchema"]["type"] == "object" and schema_list[0]["annotations"]["readOnlyHint"] is True, schema_list
+    assert seen[-1][-1]["method"] == "tools/list"
+    tools_schema_json = cli("--json", "tools", "--schema")
+    assert tools_schema_json.returncode == 0, tools_schema_json
+    schema_envelope = json.loads(tools_schema_json.stdout)
+    assert schema_envelope["ok"] is True and schema_envelope["result"] == schema_list, schema_envelope
 
     kept = cli("--keep", "120", "tools")
     assert kept.returncode == 0 and seen[-1][0]["params"]["_meta"].get("craSessionKeep") == 120, seen[-1]
@@ -303,7 +318,7 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert version.returncode == 0 and version.stdout.startswith("cra "), version
     version_extra = cli("--version", "extra")
     assert version_extra.returncode == 2 and not version_extra.stdout and version_extra.stderr, version_extra
-    for bad_json_args in (["--json", "--bad"], ["--json", "tools", "extra"], ["--json", "--version", "extra"], ["--json", "--session"]):
+    for bad_json_args in (["--json", "--bad"], ["--json", "tools", "extra"], ["--json", "tools", "--schema", "extra"], ["--json", "--schema", "tools"], ["--json", "--version", "extra"], ["--json", "--session"]):
         bad_json = cli(*bad_json_args)
         bad_payload = json.loads(bad_json.stdout)
         assert bad_json.returncode == 2 and not bad_json.stderr and bad_payload["ok"] is False and bad_payload["code"] == "usage" and bad_payload["error"], (bad_json_args, bad_json)

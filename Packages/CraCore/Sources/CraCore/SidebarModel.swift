@@ -540,6 +540,9 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     public var sourceSpaceID: UUID?
     public var wasPinned: Bool
     public var item: SidebarItem
+    /// Whether ⇧⌘T and ⌘Z bring it back: a tab, not a Little Window's page, which stays in Library ▸ Archived Tabs as in
+    /// Arc (#2320). It was never a tab, and closing one after a tab hid that tab from ⇧⌘T.
+    public var reopensAsLastClosed: Bool { fromLittleWindow != true }
     /// Closed from a Little Window (Arc: archive source `littleArc`); never
     /// had a place in the sidebar, so restoring puts it in the focused space.
     public var fromLittleWindow: Bool? = nil

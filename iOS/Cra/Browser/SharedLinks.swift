@@ -25,17 +25,38 @@ extension BrowserViewController {
         MobileShareInbox.update(in: folder) { (inbox: inout MobileShareInbox) in
             inbox.save(url: url, title: L10n.tr("Shared page"), to: place, at: Date())
         }
+        if LaunchOptions.hangsServices {
+            let held = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                MobileShareInbox.update(in: folder) { (_: inout MobileShareInbox) in
+                    held.signal()
+                    Thread.sleep(forTimeInterval: 600)
+                }
+            }
+            held.wait()
+        }
     }
+
+    /// One look at the inbox at a time, off the main thread.
+    private static let inboxQueue = DispatchQueue(label: "dk.kildahl.cra.share-inbox", qos: .userInitiated)
 
     /// Takes the links the share extension saved. One saved to a Mac Space is pinned there as the pin menu does,
     /// once the Mac's sidebar has been read this run; until then it waits in the inbox (a read is started, and its
     /// end takes it). A Space the Mac no longer has gets the link as a tab here instead.
+    /// The inbox is read in the background: finding and locking it asks other processes, and one that never let go of it
+    /// froze Cra as it opened (#2479).
     func takeSharedLinks() {
-        guard let folder = Self.shareInboxFolder else { return }
         let canPin = SyncedSidebar.mac != nil
-        guard let (links, waiting) = MobileShareInbox.update(in: folder, { (inbox: inout MobileShareInbox) in
-            (inbox.take { $0.spaceID == nil || canPin }, !inbox.items.isEmpty)
-        }) else { return }
+        Self.inboxQueue.async {
+            guard let folder = Self.shareInboxFolder, MobileShareInbox.hasLinks(in: folder),
+                  let (links, waiting) = MobileShareInbox.update(in: folder, { (inbox: inout MobileShareInbox) in
+                      (inbox.take { $0.spaceID == nil || canPin }, !inbox.items.isEmpty)
+                  }) else { return }
+            DispatchQueue.main.async { [weak self] in self?.place(links, waiting: waiting) }
+        }
+    }
+
+    private func place(_ links: [MobileShareInbox.Item], waiting: Bool) {
         if waiting { SyncedSidebar.readAhead() }
         guard !links.isEmpty else { return }
         for link in links {

@@ -104,10 +104,10 @@ public struct MemberCard: Equatable, Sendable {
 /// link the app opens (SiteLinks), so the site's analytics see it under the "share" campaign. Nothing is sent by Cra:
 /// the user copies the link or hands it to the system share menu.
 public enum ShareCra {
-    public static let message = "Here’s a link to download Cra, the browser I was telling you about!"
+    public static var message: String { L10n.tr("Here’s a link to download Cra, the browser I was telling you about!") }
     public static var link: String { SiteLinks.tagged("https://crabrowser.app/move-from-arc", from: .share) }
     /// The app menu's and the command bar's row, as Arc's app menu reads "Share Arc".
-    public static let menuTitle = "Share Cra"
+    public static let menuTitle = L10n.key("Share Cra")
     /// What the system share menu and the member card's Share… send.
     public static var text: String { "\(message)\n\n\(link)" }
 }

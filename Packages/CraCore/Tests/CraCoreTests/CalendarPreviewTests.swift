@@ -1,5 +1,6 @@
 import CraCore
 import Foundation
+import JavaScriptCore
 import Testing
 
 /// Arc's Live Calendar on a Google Calendar favorite, read through the Calendar embed's client.
@@ -9,6 +10,24 @@ struct CalendarPreviewTests {
         c.timeZone = TimeZone(identifier: "UTC")!
         return c
     }()
+
+    /// A signed-out profile's embed goes to Google's sign-in page: "Not signed in" at once, not "Failed to update" after
+    /// 15 s. The embed itself keeps waiting for its client.
+    @Test func aSignedOutPageAnswersWithoutWaitingForTheClient() throws {
+        func answer(host: String) throws -> String? {
+            let js = try #require(JSContext())
+            js.evaluateScript("""
+            var window = this, answer = null;
+            var location = {hostname: '\(host)'};
+            function setTimeout() {}
+            """)
+            js.evaluateScript(CalendarPreview.fetchScript(from: Self.at(0), to: Self.at(23)) + ".then(a => { answer = a })")
+            #expect(js.exception == nil)
+            return js.objectForKeyedSubscript("answer").flatMap { $0.isNull ? nil : $0.toString() }
+        }
+        #expect(CalendarPreview.parse(try #require(try answer(host: "accounts.google.com"))) == .signedOut)
+        #expect(try answer(host: "calendar.google.com") == nil)
+    }
 
     static func at(_ h: Int, _ m: Int = 0) -> Date {
         utc.date(from: DateComponents(year: 2026, month: 11, day: 8, hour: h, minute: m))!
@@ -141,5 +160,13 @@ struct CalendarPreviewTests {
         #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 3600, lastAttempt: nil, now: Self.at(12, 0)))
         // As soon as input resumes after an idle stretch, the overdue poll catches up right away.
         #expect(CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: t0, now: Self.at(12, 0)))
+    }
+
+    @Test func activationCatchesUpBeforeVisibilityButRespectsThePollInterval() {
+        let now = Self.at(10), old = Self.at(9, 55), recent = Self.at(9, 58)
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: old, now: now, windowSeen: false))
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: nil, now: now, windowSeen: false))
+        #expect(CalendarPreview.shouldPoll(secondsSinceInput: 999, lastAttempt: old, now: now, windowSeen: false, force: true))
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 0, lastAttempt: recent, now: now, windowSeen: false, force: true))
     }
 }

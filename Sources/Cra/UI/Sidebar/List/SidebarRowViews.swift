@@ -485,6 +485,8 @@ final class SidebarGlyphButton: NSView {
     /// Takes the click that reaches it while its window isn't key: a button on a card that never becomes key, as the tab
     /// card's are (TabHoverCardController).
     var takesFirstClick = false
+    /// A middle click presses it as a click does (Reload, whose action tells the two apart: ReloadClick).
+    var takesMiddleClick = false
     private let hold = ButtonHold()
     /// The hover fill, on a layer of its own so a press shrinks it (#1750).
     private var pressFill: SidebarPressFill!
@@ -893,6 +895,15 @@ final class SidebarGlyphButton: NSView {
         if turnsOnPress { glyph.pressTurn(false, spring: Self.refreshPressSpring) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func otherMouseDown(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDown(with: event) : super.otherMouseDown(with: event)
+    }
+    override func otherMouseDragged(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDragged(with: event) : super.otherMouseDragged(with: event)
+    }
+    override func otherMouseUp(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseUp(with: event) : super.otherMouseUp(with: event)
     }
     override func rightMouseDown(with event: NSEvent) {
         guard enabled, let secondaryAction else { return super.rightMouseDown(with: event) }
@@ -2972,6 +2983,11 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     // Responsive tab titles: where the name starts, from the last layout.
     private var responsiveTitleX: CGFloat = 0
+    private var responsiveTitle = ResponsiveTitleRow()
+
+    func forgetResponsiveTitleIfUsed() {
+        responsiveTitle.forget(self)
+    }
 
     /// Responsive tab titles: the controls the row shows at rest, which the title's width leaves room for. On hover the
     /// close button takes the slot the unread dot or the agent face sits in, and "Share this tab instead" comes with
@@ -2990,19 +3006,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// shows at rest: a hover never swaps the title, and a row under the pointer follows a resize.
     private func refreshResponsiveTitle() {
         guard let m = model, let font = titleLabel.font else { return }
-        let width = TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
-                                          controls: restingTrailingControls).textWidth
-        guard m.responsiveTitle, width > 0 else {
-            ResponsiveTitles.shared.forget(self)
-            if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
-            return
-        }
-        let text = ResponsiveTitles.shared.title(for: m.title, page: m.page, width: width, font: font,
-                                                 row: self) { [weak self] text in
-            guard let self, titleLabel.stringValue != text else { return }
-            titleLabel.stringValue = text
-        }
-        if titleLabel.stringValue != text { titleLabel.stringValue = text }
+        responsiveTitle.refresh(enabled: m.responsiveTitle, title: m.title, page: m.page, font: font, row: self,
+                                width: {
+                                    TabRowTrailing.layout(rowWidth: bounds.width, textX: responsiveTitleX,
+                                                          controls: restingTrailingControls).textWidth
+                                },
+                                apply: { [weak self] text in
+                                    guard let self, titleLabel.stringValue != text else { return }
+                                    titleLabel.stringValue = text
+                                })
     }
 
     /// `cra://debug?responsiveTitleRow=<label>&row=<part of its address>`: the row's responsive title, whether the
@@ -3010,7 +3022,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// last measured it for. A row under the pointer takes that width from its own bounds, so a drag of the sidebar's
     /// edge changes it; it used to keep the width it had when the pointer came onto it.
     var responsiveTitleReadout: String {
-        let width = ResponsiveTitles.shared.measuredWidth(of: self)
+        let width = ResponsiveTitles.sharedIfInitialized?.measuredWidth(of: self)
         return "hovered=\(isHovered ? 1 : 0) controls=\(restingTrailingControls.count) "
             + "width=\(width.map { String(Int($0.rounded())) } ?? "-") shown='\(titleLabel.stringValue)'"
     }
@@ -3612,6 +3624,8 @@ struct SplitRowModel: Equatable {
         var title: String
         var icon: NSImage?
         var flipIcon: Bool
+        /// Below 1, the pane's icon and title are drawn faded: its page isn't loaded (UnloadedTabFade, #2549).
+        var fade: Double = 1
     }
     var id: UUID
     var depth: Int
@@ -3628,6 +3642,8 @@ struct SplitRowModel: Equatable {
     var cells: [Cell]
     /// Arc's Change Icon… on a split (#600): its emoji or glyph, shown where the pane count goes.
     var icon: NSImage? = nil
+    /// Below 1, a renamed split's icon (or count) and name are drawn faded: none of its pages is loaded (#2549).
+    var fade: Double = 1
 
     /// Arc's customInfo layout for a renamed split, or one with an icon: the pane count (or the
     /// icon) and the name, "N Tabs" when it has none, one row.
@@ -3681,6 +3697,14 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         addSubview(titleLabel)
     }
 
+    /// `cra://debug?fadedSplits`: a renamed split's name, or each pane's title, with 1 where it and its icon are drawn faded.
+    var fadedReadout: String {
+        guard let m = model, m.named else { return cells.map(\.fadedReadout).joined(separator: ", ") }
+        let mark: NSView = m.icon == nil ? countBadge : iconView
+        let faded = mark.alphaValue < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < colors.textPrimary.alphaComponent
+        return "\(m.shownTitle) \(faded ? 1 : 0)"
+    }
+
     /// Where the pane count or the icon sits, for the icon picker's arrow.
     var iconRect: NSRect { countBadge.frame }
 
@@ -3715,8 +3739,11 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         iconView.image = m.icon
         iconView.contentTintColor = colors.textSecondary
         iconView.isHidden = !m.named || m.icon == nil
+        // As a folder's: the subviews' alpha, not the row's, which a drag sets.
+        countBadge.alphaValue = m.fade
+        iconView.alphaValue = m.fade
         titleLabel.stringValue = m.named ? m.shownTitle : ""
-        titleLabel.textColor = colors.textPrimary
+        titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
         titleLabel.isHidden = !m.named || m.editing
         if m.editing != (renameField != nil) { m.editing ? beginRename(m.renameText) : endRename() }
         if m.focusRing != (focusRing != nil) {
@@ -3990,6 +4017,8 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     private var closeButton: SidebarClose.Button?
     private var optionMonitor: Any?
     private var title = ""
+    /// cra://debug?fadedSplits: the title, with 1 where it and the icon were last drawn faded (#2549).
+    private(set) var fadedReadout = ""
     var hovering = false
 
     init(cellID: UUID, row: SplitRowView) {
@@ -4016,9 +4045,10 @@ final class SplitCellView: NSView, ArcTooltipTarget {
 
     func apply(_ m: SplitRowModel.Cell, colors: SidebarColors, pill shown: Bool) {
         title = m.title
-        favicon.show(m.icon, flip: m.flipIcon, colors: colors)
+        favicon.show(m.icon, flip: m.flipIcon, colors: colors, opacity: m.fade)
         titleLabel.stringValue = m.title
-        titleLabel.textColor = colors.textPrimary
+        titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
+        fadedReadout = "\(m.title) \(favicon.shownOpacity < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < colors.textPrimary.alphaComponent ? 1 : 0)"
         close?.colors = colors
         // Arc's open split: each pane a pill a shade darker than the white fill (224 on 241).
         pill.backgroundColor = (colors.isDark ? NSColor.white : .black).withAlphaComponent(0.07).cgColor

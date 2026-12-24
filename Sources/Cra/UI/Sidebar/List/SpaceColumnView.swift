@@ -3332,7 +3332,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let colors = MenuItems.submenu(m, L10n.tr("Tile Color"))
         MenuItems.add(colors, L10n.tr("Default"), on: tileColor == nil, image: TileColor.swatch(nil)) { store.setTileColor(nil, for: [id]) }
         for p in TileColor.presets {
-            MenuItems.add(colors, p.name, on: tileColor == p.hex, image: TileColor.swatch(p.hex)) { store.setTileColor(p.hex, for: [id]) }
+            MenuItems.add(colors, L10n.lookup(p.name), on: tileColor == p.hex, image: TileColor.swatch(p.hex)) { store.setTileColor(p.hex, for: [id]) }
         }
         if let tileColor, !TileColor.presets.contains(where: { $0.hex == tileColor }) {
             MenuItems.add(colors, L10n.tr("Custom"), on: true, image: TileColor.swatch(tileColor)) { store.setTileColor(tileColor, for: [id]) }

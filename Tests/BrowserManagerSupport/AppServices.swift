@@ -375,6 +375,7 @@ struct PictureInPictureActions {
     var seek: (Double) -> Void
     var close: () -> Void
     var minimize: () -> Void = {}
+    var captions: (String, @escaping (String?) -> Void) -> Void = { _, _ in }
 }
 final class PictureInPictureChrome {
     static let shared = PictureInPictureChrome()

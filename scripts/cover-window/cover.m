@@ -7,6 +7,8 @@
 //   cover <pid> <x,y,w,h>
 //                   its window at that frame instead (points from the top left of the visible frame of that
 //                   window's display, as cra://debug?littleFrame=), clear of Cra's window: Slack beside it (#659)
+// With CRA_COVER_RESTART=1 it first restarts itself in place (execv), as Discord does after an update: macOS then
+// reports its process id as -1 (NSRunningApplication.processIdentifier), and it prints "restarted: pid=<that>" (#2570).
 // It is the app a link is clicked in (Slack): once Cra hands it the front (cra://debug?yieldTo=<its pid>), SIGUSR1
 // hands the front back to Cra, as LaunchServices brings Cra forward for a link clicked in Slack, before the link
 // arrives. macOS lets only the app in front do that. Built by scripts/scenario.sh's `cover` lines.
@@ -50,6 +52,16 @@ int main(int argc, const char* argv[]) {
     pid_t pid = atoi(argv[1]);
     NSApplication* app = [NSApplication sharedApplication];
     [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    const char* restart = getenv("CRA_COVER_RESTART");
+    if (restart && strcmp(restart, "1") == 0) {
+      // Known to LaunchServices first: the process id it has is the one that goes.
+      [app finishLaunching];
+      [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+      setenv("CRA_COVER_RESTART", "done", 1);
+      execv(argv[0], (char* const*)argv);
+      perror("cover: execv");
+      return 1;
+    }
     NSDictionary* target = nil;
     for (int i = 0; i < 150 && !(target = LargestWindow(pid)); i++) [NSThread sleepForTimeInterval:0.2];
     if (!target) { fprintf(stderr, "cover: no window of pid %d in 30 s\n", pid); return 1; }
@@ -94,6 +106,10 @@ int main(int argc, const char* argv[]) {
     });
     dispatch_resume(link);
     printf("covering %ld\n", (long)number);
+    if (restart) {
+      printf("restarted: pid=%d\n",
+             [NSRunningApplication runningApplicationWithProcessIdentifier:getpid()].processIdentifier);
+    }
     fflush(stdout);
     [app run];
   }

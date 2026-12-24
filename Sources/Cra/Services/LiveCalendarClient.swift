@@ -25,6 +25,9 @@ final class LiveCalendarClient {
     private var waiting: [String: [() -> Void]] = [:]
     private var timer: Timer?
     private var activationObserver: NSObjectProtocol?
+    private var occlusionObserver: NSObjectProtocol?
+    /// Whether any browser window is on screen, not just a Little Window or a web app.
+    var windowSeen: () -> Bool = { true }
     /// The store's current Calendar favorites, across all spaces. Read only for a due poll or Join.
     var favoriteKeys: () -> Set<String> = { [] }
     /// Calendar favorites seen in a sidebar (key → favorite URL and profile), refreshed by the timer.
@@ -46,30 +49,40 @@ final class LiveCalendarClient {
         let k = Self.key(embed, profilePath)
         guard watched[k] == nil else { return }
         watched[k] = (favorite, profilePath)
-        refresh(favorite: favorite, profilePath: profilePath, ifOlderThan: 60)
-        if timer == nil {
-            // Every 30 s the countdown and the Join link move on; background fetches run every
-            // 5 min while the user is at the Mac and pause while idle (CalendarPreview.shouldPoll).
-            let t = Timer(timeInterval: 30, repeats: true) { _ in
-                MainActor.assumeIsolated {
-                    let s = LiveCalendarClient.shared
-                    s.pollWatchedIfDue()
-                    if !s.watched.isEmpty, NSApp.isActive {
-                        NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
-                    }
-                }
+        if watched.count == 1 {
+            let center = NotificationCenter.default
+            activationObserver = center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { LiveCalendarClient.shared.tick(force: true) }
             }
-            t.tolerance = 5
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
-            activationObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated {
-                    let s = LiveCalendarClient.shared
-                    s.pollWatchedIfDue()
-                    guard !s.watched.isEmpty else { return }
-                    NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
-                }
+            occlusionObserver = center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { LiveCalendarClient.shared.updateTimer() }
             }
+            updateTimer()
+        }
+        if timer != nil { refresh(favorite: favorite, profilePath: profilePath, ifOlderThan: 60) }
+    }
+
+    /// Stop countdown ticks entirely while covered. Fire on the first turn back on screen,
+    /// including when another app uncovers Cra without activating it.
+    private func updateTimer() {
+        guard !watched.isEmpty, windowSeen() else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
+        guard timer == nil else { return }
+        let t = Timer(fire: Date(), interval: 30, repeats: true) { _ in
+            MainActor.assumeIsolated { LiveCalendarClient.shared.tick() }
+        }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func tick(force: Bool = false) {
+        pollWatchedIfDue(force: force)
+        if !watched.isEmpty, force || NSApp.isActive {
+            NotificationCenter.default.post(name: Self.changed, object: nil)
         }
     }
 
@@ -80,17 +93,22 @@ final class LiveCalendarClient {
             lastAttempt[k] = nil
         }
         guard watched.isEmpty else { return }
-        timer?.invalidate()
-        timer = nil
+        updateTimer()
         if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         activationObserver = nil
+        occlusionObserver = nil
     }
 
-    /// Polls watched calendars whose interval has elapsed, unless the Mac has been idle for
-    /// `CalendarPreview.idleThreshold` (so unattended Macs don't churn hidden Chromium renderers).
-    func pollWatchedIfDue(now: Date = Date(), secondsSinceInput: TimeInterval? = nil) {
-        let idle = secondsSinceInput ?? CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        func due(_ k: String) -> Bool { CalendarPreview.shouldPoll(secondsSinceInput: idle, lastAttempt: lastAttempt[k], now: now) }
+    func pollWatchedIfDue(now: Date = Date(), secondsSinceInput: TimeInterval? = nil, force: Bool = false) {
+        let seen = force || windowSeen()
+        let idle = force || !seen ? 0 : secondsSinceInput ?? CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        func due(_ k: String) -> Bool {
+            let last = lastAttempt[k] ?? states[k]?.fetched
+            // A calendar never read yet waits for a window on screen, not for input too.
+            return CalendarPreview.shouldPoll(secondsSinceInput: last == nil ? 0 : idle, lastAttempt: last,
+                                              now: now, windowSeen: seen, force: force)
+        }
         guard watched.keys.contains(where: due) else { return }
         pruneWatches()
         for (k, w) in watched where due(k) {

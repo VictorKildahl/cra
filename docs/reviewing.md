@@ -104,6 +104,9 @@ spent on six space swipes went from about 1900 ms to 440 ms. Keep it that way.
   or imported data is treated as untrusted.
 - **Small enough to read.** Moving code between files is fine when the PR says so, and the
   review diffs the moved code against the original rather than reading it as new.
+- **Localization ([CLAUDE.md](../CLAUDE.md) rule 9).** Every string a person reads goes through
+  `L10n`. Reject any PR that hides user-facing text in `Tests/l10n-english.tsv` (only non-UI text
+  that nobody reads belongs there) or edits `resources/l10n/<lang>.lproj/` in a feature PR.
 
 ## 5. Tests
 

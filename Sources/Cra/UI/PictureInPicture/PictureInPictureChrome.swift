@@ -12,6 +12,8 @@ struct PictureInPictureActions {
     /// Arc's Minimize: out of Picture in Picture with the video playing on in its tab, which
     /// stays where it is; the sidebar player then has it (#434).
     var minimize: () -> Void = {}
+    /// The page's subtitle lines, once they differ from the ones given (nil: no answer).
+    var captions: (String, @escaping (String?) -> Void) -> Void = { _, _ in }
 }
 
 /// Arc's Picture in Picture window, reproduced over Chromium's.
@@ -38,6 +40,10 @@ final class PictureInPictureChrome {
     /// Where the video is and how long it is, in seconds, for the scrubber (0 long: no scrubber).
     var time: (position: Double, duration: Double) = (0, 0) {
         didSet { for o in overlays.values { o.controls.setTime(position: time.position, duration: time.duration) } }
+    }
+    /// The subtitles the video's page shows (PictureInPictureCaptions), drawn over the window.
+    var captions = "" {
+        didSet { for o in overlays.values { o.captions.text = captions } }
     }
     /// The page's host, centred in the top bar (Arc's; Chrome's own strip stays hidden, #246).
     var address = "" {
@@ -174,10 +180,33 @@ final class PictureInPictureChrome {
     private init() {}
 
     /// A video entered Picture in Picture; Chromium's window exists or is about to.
-    func videoEntered() { adopt(attempt: 0) }
+    func videoEntered() {
+        captions = ""
+        captionsWatch &+= 1
+        adopt(attempt: 0)
+        watchCaptions(after: "", watch: captionsWatch)
+    }
 
-    /// The video left; Chromium closes its window, the overlay follows it.
+    /// The video left; Chromium closes its window, the overlay follows it. The subtitles' question ends by itself, as
+    /// `actions.captions` asks only a page whose video is out: another tab's video may be in already.
     func videoLeft() { prune() }
+
+    private var captionsWatch: UInt = 0
+
+    /// One question at a time, answered when the page's lines change, until another video or none is out.
+    private func watchCaptions(after last: String, watch: UInt) {
+        guard watch == captionsWatch else { return }
+        actions?.captions(last) { [weak self] said in
+            guard let self, watch == self.captionsWatch else { return }
+            guard let said else {
+                // No answer: the page is between documents.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watchCaptions(after: last, watch: watch) }
+                return
+            }
+            self.captions = PictureInPictureCaptions.line(from: said)
+            self.watchCaptions(after: said, watch: watch)
+        }
+    }
 
     private func adopt(attempt: Int) {
         guard let window = chromiumWindow() else {
@@ -192,6 +221,7 @@ final class PictureInPictureChrome {
         overlay.controls.isPlaying = isPlaying
         overlay.controls.address = address
         overlay.controls.setTime(position: time.position, duration: time.duration)
+        overlay.captions.text = captions
         attach(overlay, to: window, failures: 0)
         let center = NotificationCenter.default
         let id = ObjectIdentifier(window)
@@ -543,6 +573,11 @@ final class PictureInPictureChrome {
         }
     }
 
+    /// `cra://debug?pipCaptions=1`: the subtitle lines on the window.
+    func captionsReadout() -> String {
+        overlays.values.first?.captions.readout ?? "no window"
+    }
+
     /// `cra://debug?pipShow=1`: the hover controls shown as the pointer shows them, and kept up.
     func debugShow() {
         for o in overlays.values { o.controls.debugShow() }
@@ -781,11 +816,16 @@ final class PictureInPictureOverlay: NSPanel {
         controls.frame = root.bounds
         controls.autoresizingMask = [.width, .height]
         root.addSubview(controls)
+        captions.frame = root.bounds
+        captions.autoresizingMask = [.width, .height]
+        root.addSubview(captions)
+        controls.onShownChange = { [weak captions] in captions?.controlsShown = $0 }
         contentView = root
         acceptsMouseMovedEvents = true
     }
 
     let controls = PictureInPictureControlsView(frame: .zero)
+    let captions = PictureInPictureCaptionsView(frame: .zero)
 
     /// Showing PiP leaves the page key. Only an explicit press selects the overlay for playback.
     private var takingPlaybackFocus = false

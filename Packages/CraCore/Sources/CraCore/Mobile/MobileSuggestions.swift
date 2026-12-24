@@ -108,13 +108,13 @@ public enum MobileSuggestions {
     }
 
     /// The sites that match `typed`: those whose host starts with it (with or without "www."),
-    /// and those with a title word starting with each typed word. Each group keeps `sites`'
+    /// and those with a title word starting with each typed word, or holding it in a script without spaces. Each group keeps `sites`'
     /// order, which is the caller's preference; a page listed twice counts once, and only web
     /// pages count.
     public static func siteMatches(typed: String, in sites: [Site]) -> (byHost: [Site], byTitle: [Site]) {
         let query = typed.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return ([], []) }
-        let queryWords = words(query)
+        let queryWords = UnspacedScript.words(query)
         var byHost: [Site] = []
         var byTitle: [Site] = []
         var seen: Set<String> = []
@@ -125,8 +125,8 @@ public enum MobileSuggestions {
             if bare(host).hasPrefix(query) || host.hasPrefix(query) {
                 byHost.append(site)
             } else if !queryWords.isEmpty {
-                let titleWords = words(site.title.lowercased())
-                if queryWords.allSatisfy({ word in titleWords.contains { $0.hasPrefix(word) } }) {
+                let titleWords = UnspacedScript.words(site.title.lowercased())
+                if queryWords.allSatisfy({ word in titleWords.contains { UnspacedScript.finds(word, in: $0) } }) {
                     byTitle.append(site)
                 }
             }
@@ -141,10 +141,6 @@ public enum MobileSuggestions {
 
     private static func bare(_ host: String) -> String {
         host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    private static func words(_ text: String) -> [String] {
-        text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
     /// One page whatever its scheme, "www.", host case, trailing slash, fragment or default port (80 or 443);

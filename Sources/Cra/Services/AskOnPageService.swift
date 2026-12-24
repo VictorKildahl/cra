@@ -32,6 +32,8 @@ final class AskOnPageService {
 
     @ObservationIgnored private let estimatedTokenCount: Bool
 
+    @ObservationIgnored private let contextSize: @MainActor () -> Int
+
     @ObservationIgnored private let clock: Scheduler
 
     @ObservationIgnored private var context: AskOnPageContext?
@@ -51,11 +53,14 @@ final class AskOnPageService {
 
     init(browsers: any AskOnPagePageSource, settingsStore: SidebarStore? = nil, enabled: @escaping @MainActor () -> Bool,
          available: @escaping @MainActor () -> Bool = { TidyTabsService.shared.currentModelAvailable && AskOnPageLocalModel.isAvailable },
-         clock: Scheduler? = nil, countTokens: AskOnPagePrompt.TokenCount? = nil, generate: Generate? = nil) {
+         clock: Scheduler? = nil, countTokens: AskOnPagePrompt.TokenCount? = nil, contextSize: Int? = nil, generate: Generate? = nil) {
         self.browsers = browsers; self.enabled = enabled; self.available = available
         self.clock = clock ?? LiveScheduler.shared
         self.countTokens = countTokens ?? AskOnPageLocalModel.tokenCount
         self.estimatedTokenCount = countTokens == nil && AskOnPageLocalModel.estimatesTokens
+        // Another tokenizer's counts say nothing about this Mac's model, so its size isn't used with them.
+        let fixedSize = contextSize ?? (countTokens == nil ? nil : AskOnPagePrompt.contextTokens)
+        self.contextSize = { fixedSize ?? AskOnPageLocalModel.contextSize }
         self.generate = generate ?? AskOnPageLocalModel.stream
         if let settingsStore {
             invalidationObservers.append(NotificationCenter.default.addObserver(
@@ -210,7 +215,7 @@ extension AskOnPageService {
 
     private func start(page: AskOnPagePrompt.Page, question: String, language: String, date: String, id: UUID) {
         let history = history
-        let generate = generate, countTokens = countTokens, estimated = estimatedTokenCount
+        let generate = generate, countTokens = countTokens, estimated = estimatedTokenCount, contextSize = contextSize()
         task = Task { [weak self] in
             do {
                 var overflowed = false, echoes = 0
@@ -220,8 +225,9 @@ extension AskOnPageService {
                     try Task.checkCancellation()
                     // Overflow retry has a smaller budget and a fresh provider session. Failed partial text is replaced.
                     guard let fitted = try await AskOnPagePrompt.fit(page: page, question: question, history: history,
-                        language: language, currentDate: date, inputLimit: overflowed ? 2048 : 3072, countTokens: countTokens, estimatedTokenCount: estimated,
-                        form: form) else {
+                        language: language, currentDate: date,
+                        inputLimit: AskOnPagePrompt.inputLimit(contextSize: contextSize, afterOverflow: overflowed),
+                        countTokens: countTokens, estimatedTokenCount: estimated, form: form) else {
                         self?.fail(.inputTooLong, id: id); return
                     }
                     guard self?.accepts(id) == true else { self?.refresh(); return }
@@ -337,6 +343,13 @@ enum AskOnPageLocalModel {
         if TidyTabsService.fakeModel { return true }
         if #available(macOS 26.4, *) { return false }
         return true
+    }
+    /// The model's real context, 8192 tokens on some Macs with macOS 27. Byte estimates keep the smallest one's limits.
+    static var contextSize: Int {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.4, *), !estimatesTokens { return SystemLanguageModel.default.contextSize }
+        #endif
+        return AskOnPagePrompt.contextTokens
     }
     static var tokenCount: AskOnPagePrompt.TokenCount {
         { instructions, prompt in
@@ -462,20 +475,30 @@ enum AskOnPageLocalModel {
                     update(.init(excerpts: snapshot.content.excerpts, answer: snapshot.content.answer, keyAnswer: snapshot.content.keyAnswer))
                 }
                 return try completeDraft(from: last)
-            } catch let error as LanguageModelSession.GenerationError {
-                // Which one it was: every kind but three reads "Sorry, I encountered an error" (#584).
-                CraLog.note("Ask on Page: the model failed: \(error)")
-                switch error {
-                case .exceededContextWindowSize: throw AskOnPageService.Failure.contextOverflow
-                case .refusal, .guardrailViolation: throw AskOnPageService.Failure.refused
-                case .assetsUnavailable: throw AskOnPageService.Failure.unavailable
-                default: throw AskOnPageService.Failure.generationFailed
-                }
+            } catch {
+                throw failure(for: error)
             }
         }
         #endif
         throw AskOnPageService.Failure.unavailable
     }
+
+    #if canImport(FoundationModels)
+    /// The model's error as the turn's failure, which picks the retry; any other error as it is.
+    @available(macOS 26.0, *)
+    static func failure(for error: any Error) -> any Error {
+        guard let failure = LanguageModelFailure(error) else { return error }
+        // Which one it was: every kind but these reads "Sorry, I encountered an error" (#584). The kind only: macOS 27's
+        // errors can carry the request, which holds page text.
+        CraLog.note("Ask on Page: the model failed (\(failure.rawValue))")
+        switch failure {
+        case .contextWindow: return AskOnPageService.Failure.contextOverflow
+        case .refusal, .guardrail: return AskOnPageService.Failure.refused
+        case .unavailable: return AskOnPageService.Failure.unavailable
+        default: return AskOnPageService.Failure.generationFailed
+        }
+    }
+    #endif
 }
 
 #if canImport(FoundationModels)

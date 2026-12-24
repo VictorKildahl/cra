@@ -182,11 +182,15 @@ extension ImportedSpace {
 
 enum ImportError: LocalizedError {
     case notFound(String)
-    case unreadable(String)
+    case unreadableSpaces(String)
+    case unreadableSpacesAndTabs(String)
+    case unreadableSidebar(String)
     var errorDescription: String? {
         switch self {
-        case .notFound(let s): return "\(s) data was not found on this Mac."
-        case .unreadable(let s): return "Could not read \(s)."
+        case .notFound(let s): return L10n.tr("\(s) data was not found on this Mac.")
+        case .unreadableSpaces(let s): return L10n.tr("Could not read \(s)'s spaces.")
+        case .unreadableSpacesAndTabs(let s): return L10n.tr("Could not read \(s)'s spaces and tabs.")
+        case .unreadableSidebar(let s): return L10n.tr("Could not read \(s)'s sidebar.")
         }
     }
 }
@@ -283,7 +287,7 @@ enum ArcImporter {
                      ranking: Data? = try? Data(contentsOf: supportDir.appendingPathComponent("StorableCommandBarAdditionalRanking.json"))) throws -> ImportPlan {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sidebar = root["sidebar"] as? [String: Any],
-              let containers = sidebar["containers"] as? [[String: Any]] else { throw ImportError.unreadable("Arc's sidebar") }
+              let containers = sidebar["containers"] as? [[String: Any]] else { throw ImportError.unreadableSidebar("Arc") }
         var plan = ImportPlan(source: "Arc")
         // ⌘T's picks (#1726), whatever the sidebar holds; a file that is missing or damaged brings none.
         plan.commandBarPicks = ranking.map(ImportedCommandBarPicks.picks(fromArcRanking:)) ?? []
@@ -519,7 +523,7 @@ enum DiaImporter {
         var plan = ImportPlan(source: "Dia")
         if let secret, hasEncryptedSidebar(userData: userData) {
             plan.spaces = DiaSidebar.spaces(userData: userData, rootKey: ChromiumCrypto.key(fromSecret: secret))
-            if plan.spaces.isEmpty { throw ImportError.unreadable("Dia's spaces and tabs") }
+            if plan.spaces.isEmpty { throw ImportError.unreadableSpacesAndTabs("Dia") }
         } else {
             addLegacySidebar(to: &plan, supportDir: dir, userData: userData)
         }

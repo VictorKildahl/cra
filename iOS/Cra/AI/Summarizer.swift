@@ -61,6 +61,14 @@ enum Summarizer {
     private static func refused(_ error: Error) -> Bool {
         if error is FakeRefusal { return true }
         #if canImport(FoundationModels)
+        #if compiler(>=6.4) // Xcode 27: iOS 27's model throws this instead, and Xcode 26 doesn't know it.
+        if #available(iOS 27.0, *), let error = error as? LanguageModelError {
+            switch error {
+            case .refusal, .guardrailViolation: return true
+            default: return false
+            }
+        }
+        #endif
         if #available(iOS 26.0, *), let error = error as? LanguageModelSession.GenerationError {
             switch error {
             case .refusal, .guardrailViolation: return true

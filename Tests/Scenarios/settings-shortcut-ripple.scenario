@@ -1,0 +1,23 @@
+# promise: #2156
+# While a shortcut is recorded in Settings ▸ Shortcuts, rings leave its key chip in the accent colour until the recording
+# ends, as in Arc (giladgd, #2156). None with Reduce Motion.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=ripple
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?reduceMotion=off
+cra://debug?settingsPane=shortcuts
+wait 1
+cra://debug?shortcutRings=open
+expect-log shortcut rings open: 0$
+cra://debug?recordShortcut=captureFullPage
+until-log cra://debug?shortcutRings=recording shortcut rings recording: [2-9]$
+# Esc ends it.
+cra://debug?recordKeys=-&key=%1B&code=53
+until-log cra://debug?shortcutRings=ended shortcut rings ended: 0$
+cra://debug?reduceMotion=on
+cra://debug?recordShortcut=captureFullPage
+wait 1.5
+cra://debug?shortcutRings=still
+expect-log shortcut rings still: 0$
+cra://debug?shortcutsPane=still
+expect-log shortcuts pane still: .*recording=captureFullPage
