@@ -187,6 +187,12 @@ final class SQLiteSnapshot {
     /// Rows as [column: Int64 | Double | String | Data].
     func rows(_ sql: String) -> [[String: Any]] { SQLite.rows(db, sql) }
 
+    /// The same, but nil when the file can't be read to the last row: no rows then says there are none.
+    func allRows(_ sql: String) -> [[String: Any]]? {
+        let (rows, complete) = SQLite.read(db, sql)
+        return complete ? rows : nil
+    }
+
     /// Writes a new SQLite file at `file` with `sql`, given the name the new file is attached under
     /// (WholeHistoryImport's copies, #1726). Written under another name first, so a half-written file is never taken
     /// for a finished one. False when nothing was written.
@@ -243,12 +249,16 @@ enum SQLite {
         return true
     }
 
-    static func rows(_ db: OpaquePointer?, _ sql: String) -> [[String: Any]] {
+    static func rows(_ db: OpaquePointer?, _ sql: String) -> [[String: Any]] { read(db, sql).rows }
+
+    /// The rows read, and whether they are all of them (false: an error came first).
+    static func read(_ db: OpaquePointer?, _ sql: String) -> (rows: [[String: Any]], complete: Bool) {
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return ([], false) }
         defer { sqlite3_finalize(stmt) }
         var out: [[String: Any]] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var step = sqlite3_step(stmt)
+        while step == SQLITE_ROW {
             var row: [String: Any] = [:]
             for i in 0..<sqlite3_column_count(stmt) {
                 let name = String(cString: sqlite3_column_name(stmt, i))
@@ -263,8 +273,9 @@ enum SQLite {
                 }
             }
             out.append(row)
+            step = sqlite3_step(stmt)
         }
-        return out
+        return (out, step == SQLITE_DONE)
     }
 
     /// Binds Int64, Int, Bool, Double, String and Data; anything else is NULL.

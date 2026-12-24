@@ -145,7 +145,7 @@ extension MainWindowController {
         return CGFloat(LibraryWidth.sidebar(spacesCards: Double(SpacesManagerMetrics.width(spaces: n)), window: windowWidth))
     }
 
-    func closeLibrary() {
+    func closeLibrary(focusingPage: Bool = true) {
         guard sidebarUI.libraryPage != nil else { return }
         dismissSpaceStyleEditor()
         withAnimation(.easeOut(duration: 0.1)) { sidebarUI.libraryPage = nil }
@@ -160,7 +160,7 @@ extension MainWindowController {
         } else {
             shell.animateSidebar(visible: shell.sidebarVisible, floating: false, fullscreen: shell.contentFullscreen, width: width, duration: 0.1)
         }
-        currentBrowser?.setFocused(true)
+        if focusingPage { currentBrowser?.setFocused(true) }
     }
 
     /// The Library's gift button (Arc's opens "Share Arc with a friend"): Settings' Share Cra with a Friend sheet, on

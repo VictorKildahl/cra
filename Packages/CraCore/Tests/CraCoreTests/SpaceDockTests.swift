@@ -143,6 +143,14 @@ struct SpaceDockTests {
         #expect(SpaceDock.dragSwitchDelay <= 0.205, "#2320: Arc switched within 205 ms")
     }
 
+    /// A tab let go on the icon of the space it is in went to the top of Today. Only what comes from another space moves.
+    @Test func aDropOnTheItemsOwnSpaceMovesNothing() {
+        let here = ["pinned", "favorite", "folder"]
+        #expect(SpaceDock.taken(here, isInSpace: here.contains) == [])
+        #expect(SpaceDock.taken(["b", "folder", "a"], isInSpace: here.contains) == ["b", "a"], "the others go, in their order")
+        #expect(SpaceDock.taken(["b", "a"], isInSpace: here.contains) == ["b", "a"])
+    }
+
     @Test("A swipe scrolls an overflowing row between its ends", .bug("https://github.com/crabrowser/cra/issues/2429"))
     func aSwipeScrollsAnOverflowingRowBetweenItsEnds() {
         let row = SpaceDock.widths(count: 80, open: 41, room: Self.room), end = 79 * 8 + 22 - Self.room
