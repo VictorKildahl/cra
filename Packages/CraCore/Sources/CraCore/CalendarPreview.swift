@@ -53,12 +53,14 @@ public enum CalendarPreview {
     // MARK: Reading
 
     /// Run in the hidden embed page (awaits a promise, returns a JSON string): today and tomorrow
-    /// of the primary calendar, once the page's client is ready.
+    /// of the primary calendar, once the page's client is ready. A signed-out profile ends up on Google's
+    /// sign-in page, which never loads that client: it answers 401 instead of waiting 15 s for one.
     public static func fetchScript(from: Date, to: Date) -> String {
         let iso = ISO8601DateFormatter()
         return """
             new Promise(done => {
               const started = Date.now();
+              if (location.hostname === 'accounts.google.com') { done(JSON.stringify({error: 'status', status: 401})); return; }
               const ask = () => {
                 const c = window.gapi && gapi.client && gapi.client.request;
                 if (!c) { if (Date.now() - started > 15000) done(JSON.stringify({error: 'no client'})); else setTimeout(ask, 100); return; }
