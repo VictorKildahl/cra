@@ -79,17 +79,20 @@ enum PageDialogs {
             + " title=\(w.title)" + (sheetOnPageWindow ? " sheet=1" : "")
     }
 
-    /// Whether it is the first of Cra's windows at its centre that shows and takes clicks.
+    /// Whether it is the first of Cra's windows at its centre that shows and takes clicks, on its own macOS Space.
     private static func inFront(_ w: NSWindow) -> Bool {
         let centre = CGPoint(x: w.frame.midX, y: w.frame.midY)
-        let first = frontToBack().first { $0.isVisible && $0.alphaValue > 0 && !$0.ignoresMouseEvents && $0.frame.contains(centre) }
+        let first = frontToBack().first {
+            $0.isOnActiveSpace == w.isOnActiveSpace && $0.isVisible && $0.alphaValue > 0 && !$0.ignoresMouseEvents && $0.frame.contains(centre)
+        }
         return first === w
     }
 
-    /// Cra's windows on screen, panels included, in the window server's order, front first.
+    /// Cra's windows, panels included, in the window server's order, front first. Every macOS Space's: with another
+    /// app in full screen, a test copy's windows are not on the active one.
     private static func frontToBack() -> [NSWindow] {
         var seen = Set<ObjectIdentifier>()
-        return (NSWindow.windowNumbers(options: []) ?? []).compactMap { number in
+        return (NSWindow.windowNumbers(options: .allSpaces) ?? []).compactMap { number in
             guard let window = NSApp.window(withWindowNumber: number.intValue) else { return nil }
             // AppKit can list only the glass child of a sheet or app-modal alert.
             // The parent owns the controls and occupies that position in the window order.
