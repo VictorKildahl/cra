@@ -102,6 +102,8 @@ import UniformTypeIdentifiers
         expect(size(jpeg(4000, 2000)) == [900, 450], "a wide photo is decoded at the width the card draws")
         expect(size(jpeg(1200, 2400)) == [900, 1800], "a tall one keeps that width too")
         expect(size(jpeg(4000, 2000, orientation: 6)) == [900, 1800], "a photo stored on its side is turned upright first")
+        expect(size(jpeg(4000, 400)) == [2000, 200], "a very wide one still fills the card's strip at 2x")
+        expect(size(jpeg(3000, 150)) == nil, "and is left alone when it is lower than the strip")
         expect(size(jpeg(900, 473)) == nil && size(jpeg(800, 2000)) == nil, "a picture no wider than the card is left as it is")
         expect(size(Data("<svg/>".utf8)) == nil && size(Data()) == nil, "what ImageIO can't read is left to NSImage")
     }
