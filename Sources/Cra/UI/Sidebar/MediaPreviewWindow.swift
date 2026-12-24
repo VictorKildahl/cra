@@ -429,10 +429,10 @@ private final class MediaPreviewPanel: NSView {
         let ow = openButton.fittingWidth
         openButton.frame = NSRect(x: bounds.width - 7 - ow, y: 8, width: ow, height: 30)
         moreButton.frame = NSRect(x: openButton.frame.minX - 8 - 36, y: 8, width: 36, height: 30)
-        let ageW = ceil(age.intrinsicContentSize.width)
-        let nameW = min(ceil(name.attributedStringValue.size().width) + 8, max(0, moreButton.frame.minX - 16 - 112 - 8 - ageW))
-        name.frame = NSRect(x: 112, y: (h - 17) / 2, width: nameW, height: 17)
-        age.frame = NSRect(x: name.frame.maxX + 8, y: (h - 17) / 2, width: ageW, height: 17)
+        let widths = MediaPreview.titleWidths(name: name.attributedStringValue.size().width, age: age.attributedStringValue.size().width,
+                                              room: moreButton.frame.minX - 16 - 112)
+        name.frame = NSRect(x: 112, y: (h - 17) / 2, width: widths.name, height: 17)
+        age.frame = NSRect(x: name.frame.maxX + MediaPreview.gap, y: (h - 17) / 2, width: widths.age, height: 17)
         let m = MediaPreview.media(mediaSize, in: NSRect(origin: .zero, size: bounds.size))
         picture.frame = m
         player?.frame = m

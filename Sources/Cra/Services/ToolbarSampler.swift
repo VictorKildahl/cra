@@ -41,7 +41,8 @@ enum ToolbarSampler {
                 }
             }
         }
-        copied(from: browser, scrollbarWidth: scrollbar, canvas: canvas) { [weak browser] read in
+        let checkOverview = background().map { $0.isEmpty || $0.caseInsensitiveCompare(canvas) != .orderedSame } ?? true
+        copied(from: browser, scrollbarWidth: scrollbar, canvas: canvas, checkOverview: checkOverview) { [weak browser] read in
             if let read { finish(read); return }
             guard let browser else { completion(nil); return }
             screenshot(of: browser, scrollbarWidth: scrollbar, canvas: canvas, completion: finish)
@@ -49,15 +50,22 @@ enum ToolbarSampler {
     }
 
     /// The reading from the engine's own copy of the corner, and of the whole page made small when the corner is the
-    /// canvas colour. Nil when the engine had nothing to copy.
-    static func copied(from browser: CraBrowser, scrollbarWidth: Double, canvas: String,
+    /// canvas colour and `checkOverview` is true (skipped when the page already reported its background equals the
+    /// canvas). Nil when the engine had nothing to copy.
+    static func copied(from browser: CraBrowser, scrollbarWidth: Double, canvas: String, checkOverview: Bool = true,
                        completion: @escaping @MainActor ((hex: String, painted: Bool)?) -> Void) {
         let page = browser.copyablePictureSize
         guard let corner = PagePicture.toolbarCorner(page: page, scrollbarWidth: scrollbarWidth) else { completion(nil); return }
+        let overview = checkOverview ? PagePicture.overview(page: page) : nil
+        if browser.canSampleToolbarDirectly {
+            browser.sampleToolbar(corner: corner, overview: overview, canvasHex: canvas, completion: completion)
+            return
+        }
         browser.copyPicture(corner) { [weak browser] image in
             guard let image, let hex = ToolbarSample.hex(rgba: rgba(image, width: image.width, height: image.height)) else { completion(nil); return }
             guard hex.caseInsensitiveCompare(canvas) == .orderedSame else { completion((hex, true)); return }
-            guard let browser, let overview = PagePicture.overview(page: page) else { completion(nil); return }
+            guard let overview else { completion((hex, false)); return }
+            guard let browser else { completion(nil); return }
             browser.copyPicture(overview) { image in
                 completion(image.map { (hex, !ToolbarSample.onlyCanvas(rgba: rgba($0, width: $0.width, height: $0.height), canvas: canvas)) })
             }

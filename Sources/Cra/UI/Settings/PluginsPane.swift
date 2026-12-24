@@ -20,14 +20,14 @@ struct PluginsPane: View {
                     if index > 0 { SettingsCardDivider() }
                     SettingsCardRow {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(package.manifest.name) \(package.manifest.version)").font(.system(size: 13))
+                            Text("\(L10n.lookup(package.manifest.name)) \(package.manifest.version)").font(.system(size: 13))
                             Text(registry.isBundled(package) ? L10n.tr("Built-in") : L10n.tr("Installed plugin"))
                                 .font(.system(size: 11)).foregroundStyle(.secondary)
                         }
                     } trailing: {
                         HStack(spacing: 12) {
                             if !registry.isBundled(package) { Button(L10n.tr("Remove…")) { remove(package) } }
-                            Toggle(L10n.tr("Enable \(package.manifest.name)"), isOn: Binding(
+                            Toggle(L10n.tr("Enable \(L10n.lookup(package.manifest.name))"), isOn: Binding(
                                 get: { registry.isEnabled(package.manifest.id) },
                                 set: { enabled in Task { await registry.setEnabled(enabled, id: package.manifest.id) } }
                             )).labelsHidden().settingsSwitch()

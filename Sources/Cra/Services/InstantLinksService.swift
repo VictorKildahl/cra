@@ -82,7 +82,7 @@ extension InstantLinksService {
         guard isAvailable(store), !TidyTabsService.fakeModel else { return }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), warmSession == nil {
-            let session = LanguageModelSession(instructions: InstantLinks.instructions)
+            let session = LanguageModelSession(instructions: InstantLinks.instructions())
             session.prewarm()
             warmSession = session
         }
@@ -149,6 +149,7 @@ extension InstantLinksService {
 
         let incognito = store.isIncognito(space: space)
         let profile = store.profilePath(space: space)
+        async let folderTitle = Self.localizedTitle(for: plan)
         var found = [[URL]](repeating: [], count: openings.count)
         await withTaskGroup(of: (Int, [URL]).self) { group in
             for (i, search) in openings.enumerated() {
@@ -158,6 +159,7 @@ extension InstantLinksService {
             }
             for await (i, urls) in group { found[i] = urls }
         }
+        let title = await folderTitle
         guard !Task.isCancelled else { return }
         // createTab falls back to the focused space when this one is gone: the results would land elsewhere.
         guard store.space(space) != nil else {
@@ -175,10 +177,18 @@ extension InstantLinksService {
             || store.selectedTabID(in: space, window: host.windowID) == selectedAtStart
         pending.removeAll { $0.id == id }
         endRun(id)
-        lastOpened = Self.open(urls, as: plan.format, title: plan.title, space: space, store: store, host: host, select: takesSelection)
+        lastOpened = Self.open(urls, as: plan.format, title: title, space: space, store: store, host: host, select: takesSelection)
         CraLog.note("Instant Links: \(plan.format.rawValue) of \(lastOpened ?? 0) pages from \(openings.count) searches "
                     + "(counts \(openings.map { String($0.count) }.joined(separator: ","))), plan \(Self.seconds(since: started, to: planned)) s, "
                     + "search \(Self.seconds(since: planned)) s")
+    }
+
+    /// Runs alongside the searches, so the folder title can be translated independently of their queries.
+    private static func localizedTitle(for plan: InstantLinks.Plan) async -> String {
+        guard plan.format == .folder, LinkGroupNames.language() == "French", !TidyTabsService.fakeModel else { return plan.title }
+        let translated = try? await TidyGroupNamesModel.respond(instructions: InstantLinks.frenchFolderTitleInstructions,
+                                                               prompt: String(plan.title.prefix(120)))
+        return translated.flatMap(LinkGroupNames.name) ?? plan.title
     }
 
     private static func seconds(since a: Date, to b: Date = Date()) -> String { String(format: "%.1f", b.timeIntervalSince(a)) }
@@ -199,7 +209,7 @@ extension InstantLinksService {
         }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
-            let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions)
+            let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions())
             warmSession = nil
             do {
                 let answer = try await session.respond(to: phrase, generating: InstantLinksAnswer.self,

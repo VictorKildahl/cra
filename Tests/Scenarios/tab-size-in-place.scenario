@@ -1,0 +1,67 @@
+# Tab height, Text and Corners change the rows that are there (Victor, 24 Dec 2026: "in general setting feels slow and
+# laggy"). Each step of a slider made every row of the sidebar again, in every window, about a quarter of a second a step
+# with 270 tabs. Each row in place is, picture for picture, the row it would be made new.
+budget rss=700 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+cra://open?url=${PAGE}?n=four
+wait 2
+cra://action/pinTab
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://action/newFolder
+wait 1
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?rowsAsNew=arc
+expect-log rows as new arc: same=[4-9] different=0
+cra://debug?tabHeight=32
+wait 0.7
+cra://debug?rowsAsNew=low
+expect-log rows as new low: same=[4-9] different=0
+cra://debug?tabTextSize=12
+wait 0.7
+cra://debug?rowsAsNew=small
+expect-log rows as new small: same=[4-9] different=0
+cra://debug?cornerRoundness=0
+wait 0.7
+cra://debug?rowsAsNew=square
+expect-log rows as new square: same=[4-9] different=0
+cra://debug?cornerRoundness=200
+wait 0.7
+cra://debug?rowsAsNew=round
+expect-log rows as new round: same=[4-9] different=0
+# Again and again: the row handled first in a step could be laid out before its new text size was set, so its name sat a
+# point off, about one step in seven.
+cra://debug?tabTextSize=14
+wait 0.3
+cra://debug?rowsAsNew=again1
+expect-log rows as new again1: same=[4-9] different=0
+cra://debug?tabTextSize=12
+wait 0.3
+cra://debug?rowsAsNew=again2
+expect-log rows as new again2: same=[4-9] different=0
+cra://debug?tabTextSize=14
+wait 0.3
+cra://debug?rowsAsNew=again3
+expect-log rows as new again3: same=[4-9] different=0
+cra://debug?tabTextSize=12
+wait 0.3
+cra://debug?rowsAsNew=again4
+expect-log rows as new again4: same=[4-9] different=0
+cra://debug?tabTextSize=14
+wait 0.3
+cra://debug?rowsAsNew=again5
+expect-log rows as new again5: same=[4-9] different=0
+cra://debug?tabTextSize=12
+wait 0.3
+cra://debug?rowsAsNew=again6
+expect-log rows as new again6: same=[4-9] different=0
+# None of them was made again on the way but the ones that say they can't be resized as they stand.
+cra://debug?densityRedraws=after
+expect-log density redraws after: 10, ([0-9]|10) rows made$

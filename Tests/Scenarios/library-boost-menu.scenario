@@ -1,0 +1,20 @@
+# Right-clicking a Boost in Library ▸ Boosts offers Edit Boost… first (Discussion #2358, #2646; Arc has only Rename and
+# Delete), and it does what a click on the row does: the site in a Peek over the Library with the Boost's editor.
+budget rss=800 stalls50=15
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Test Boost","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""}]
+cra://open?url=${PAGE}?n=library-boost-menu
+expect-log n=library-boost-menu HTTP
+cra://debug?windowSize=1100x580
+cra://action/viewBoosts
+wait 1
+cra://debug?boostEditorWindow=before
+expect-log boost editor window before: none tools=none open=0$
+cra://debug?contextMenu=own&at=200,84&pick=Edit Boost…
+expect-log context menu own: Edit Boost…\|Rename\|Share Boost…( \(off\))?\|Delete$
+expect-log context menu pick own: Edit Boost…$
+wait 2
+cra://debug?boostEditorWindow=opened
+# Not the gap: a narrow screen puts the editor over the card. library-boost-opens-peek measures it.
+expect-log boost editor window opened: peek tools=peek open=1 gap=\S+ buttons=close,expand$
+cra://debug?libraryShown=opened
+expect-log library shown opened: boosts$

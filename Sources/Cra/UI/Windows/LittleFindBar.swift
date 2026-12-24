@@ -277,8 +277,8 @@ final class LittleFindBar {
             view.isHidden = ask.state.enabled
             card.isHidden = !ask.state.enabled
         }
-        // Little Arc's palette is dark whatever macOS uses; a Peek follows macOS.
-        panel.appearance = window()?.appearance
+        // Little's Find bar stays dark even on a light page. A Peek inherits its owner's appearance.
+        panel.appearance = kind == .littleWindow ? NSAppearance(named: .darkAqua) : window()?.appearance
         // In a Peek's card drawn in its browser window; a Little Window keeps the panel.
         if let w = window() as? LittleWindow { panel.draw(in: w) }
         self.panel = panel

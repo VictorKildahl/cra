@@ -33,10 +33,13 @@ public struct ProtectedVideoPrompt: Equatable, Sendable {
     public enum Choice: String, Equatable, Sendable {
         case once = "Once"
         case always = "Always"
+
+        /// The button's words, in Cra's language.
+        public var title: String { self == .once ? L10n.tr("Once") : L10n.tr("Always") }
     }
 
     /// It names the cost with the gain: the page's extensions stop.
-    public static let text = L10n.tr("Protected video: better quality with Safari's engine, no extensions")
+    public static var text: String { L10n.tr("Protected video: better quality with Safari's engine, no extensions") }
 
     public var site: MixedMediaSite
     /// An incognito page offers Once only: Always would write the site to disk.

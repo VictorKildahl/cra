@@ -38,6 +38,24 @@ struct TidyTabsTests {
         #expect(TidyTabs.headerTabs([p.id], today: pinned, item: item) == nil)
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2526"))
+    func aSingleLooseTodayTabCanStartAHeader() {
+        let sid = UUID()
+        var today = SidebarItem.container(.today(spaceID: sid))
+        let tab = SidebarItem.tab("https://one.example", parent: today.id)
+        let group = SidebarItem.tabGroup("Existing", parent: today.id)
+        let nested = SidebarItem.tab("https://nested.example", parent: group.id)
+        let pinned = SidebarItem.container(.pinned(spaceID: sid))
+        let pin = SidebarItem.tab("https://pinned.example", parent: pinned.id)
+        today.children = [tab.id, group.id]
+        let all = Dictionary(uniqueKeysWithValues: [today, tab, group, nested, pinned, pin].map { ($0.id, $0) })
+
+        #expect(TidyTabs.headerTabs([tab.id], today: today, item: { all[$0] }) == [tab.id])
+        for id in [nested.id, pin.id, group.id, UUID()] {
+            #expect(TidyTabs.headerTabs([id], today: today, item: { all[$0] }) == nil)
+        }
+    }
+
     @Test func offeredFromSixTodayTabsUntilTidied() {
         let six = ["a", "b", "c", "d", "e", "f"]
         #expect(TidyTabs.offers(todayTabs: 6, looseTabs: six, tidied: nil))
@@ -429,6 +447,25 @@ struct TidyGroupNamingTests {
         let named = plan.named(["linear algebra", nil], existingGroups: [algebra, film])
         #expect(named.joins == [film.id: [0], algebra.id: [3, 4]])
         #expect(named.newGroups == [.init(name: "Movies", tabs: [5, 6])])
+    }
+
+    /// A French Mac's groups are asked for in French, so they join its French-named groups; every other language
+    /// keeps the English wording.
+    @Test func aFrenchMacsGroupsAreAskedForInFrench() throws {
+        let tabs = [TidyTabs.Tab(id: UUID(), title: "Movie showtimes", host: "example.com"),
+                    TidyTabs.Tab(id: UUID(), title: "Toaster reviews", host: "example.org")]
+        let french = LinkGroupNames.language(preferred: ["fr-FR", "en-US"])
+        let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [], language: french))
+        #expect(request.modelInstructions.contains("en français"))
+        #expect(request.modelInstructions.contains("Grille-pain"))
+        #expect(request.promptBytes == request.modelInstructions.utf8.count + request.prompt.utf8.count)
+        #expect(request.reduced()?.modelInstructions == request.modelInstructions)
+        #expect(LinkGroupNames.instructions(language: french).contains("nom court en français"))
+        for other in ["English", "Danish", "Russian"] {
+            let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [], language: other))
+            #expect(request.modelInstructions == TidyTabs.instructions)
+            #expect(LinkGroupNames.instructions(language: other).contains("Write the name in \(other)."))
+        }
     }
 
     @Test func namesAreInTheMacsLanguage() {

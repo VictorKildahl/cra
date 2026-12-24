@@ -918,11 +918,12 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         let w = bounds.width
         menuButton.isHidden = !hasFilter || filtering
         searchBox.isHidden = filtering
-        let fw: CGFloat = 73
+        let labelSize = filterLabel.attributedStringValue.size()
+        let fw = LibraryFilterButton.filter.width(labelWidth: labelSize.width, availableWidth: w - 18)
         searchBox.frame = NSRect(x: 7, y: LibraryMetrics.searchTop, width: max(0, w - 7 - 8 - (hasFilter ? 3 + fw : 0)), height: LibraryMetrics.searchHeight)
         menuButton.frame = NSRect(x: w - 8 - fw, y: searchBox.frame.minY, width: fw, height: searchBox.frame.height)
         let labelHeight = ceil(filterLabel.intrinsicContentSize.height)
-        filterLabel.frame = NSRect(x: 27, y: (36 - labelHeight) / 2, width: fw - 27 - 8, height: labelHeight)
+        filterLabel.frame = NSRect(x: 27, y: (36 - labelHeight) / 2, width: max(0, fw - 35), height: labelHeight)
         let gw = searchGlyph.image?.size.width ?? 18
         searchGlyph.frame = NSRect(x: 13, y: 0, width: gw, height: 36)
         let fh = ceil(field.intrinsicContentSize.height)
@@ -1252,8 +1253,10 @@ extension LibraryListView: NSMenuDelegate {
                 BoostStore.shared.update(current)
             }
         case .boost(let b):
-            // Arc 1.172.1: Rename (in place) and Delete.
+            // Arc 1.172.1: Rename (in place) and Delete. Edit is Cra's own: what a click on the row does (Discussion #2358).
             let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? BoostRowCell
+            let openBoost = actions.openBoost
+            MenuItems.add(menu, L10n.tr("Edit Boost…")) { openBoost(b) }
             MenuItems.add(menu, L10n.tr("Rename")) { cell?.beginRename() }
             // Cra's own: the boost's look in a crabrowser.app link (SharedBoost), like Share Folder….
             let toast = actions.showToast

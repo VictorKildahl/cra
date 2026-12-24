@@ -149,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if last { CraWindow.stayBehindWhileComingForward = false; self.pipActivationBehind = nil }
             }
         }
+        PictureInPictureChrome.shared.windowsTakeKeysAgain = { CraWindow.stayBehindWhileComingForward = false }
         // macOS calls a window visible as a swipe to its Space starts, when it is still off the displays: a slow swipe
         // can outlast the second look, so the windows look once more when the swipe has ended (#2394).
         PictureInPictureChrome.shared.spaceChanged = { [unowned self] in mainWindows.forEach { $0.comeHomeIfBackInSight() } }
@@ -750,6 +751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             store.settings.websiteAppearance = appearance
         }
         observeChanges(of: { [store] in store.settings.soundEffects }) { CaptureSound.enabled = $0 }
+        installEngineLabels()
         observeLinkMenu()
         askBeforeRemoteDebugging()
         logSecureDNS()
@@ -808,7 +810,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func handleMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         var reclaimed = false
         for w in mainWindows where w.browsers.reclaimMemoryNow() { reclaimed = true; break }
-        if !reclaimed { _ = MCPServer.shared.reclaimMemoryNow() }
+        if !reclaimed { reclaimed = MCPServer.shared.reclaimMemoryNow() }
+        if !reclaimed, CraEngineRuntime.responds(to: #selector(CraEngineRuntime.trimMemory(appHidden:immediate:))) {
+            CraEngineRuntime.trimMemory(appHidden: false, immediate: true)
+        }
         let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter, recent: recent)
@@ -1005,6 +1010,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DarkWebsitesSetting.apply(store: store)
             // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
             ChromeSyncPromoSetting.apply(store: store)
+            // …and has Arc's site searches in its keywords, once (#2563).
+            SiteSearchSeeding.apply(store: store)
             // …and the sidebar in every profile's Chrome bookmarks.
             self?.bookmarksEngineReady = true
             self?.bookmarksMirror?.engineReady()
@@ -1032,6 +1039,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let inUse = main.map { [$0] } ?? []
         let ordered = inUse + mainWindows.filter { $0 !== main }
         return (ordered.filter { !$0.isIncognito } + ordered.filter(\.isIncognito)).compactMap(\.window)
+    }
+
+    /// Older engines keep their English text until the first engine with these hooks (#2608).
+    private func installEngineLabels() {
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setSplitViewTitle(_:littleWindowTitle:captureImageTitle:))) {
+            CraEngineRuntime.setSplitViewTitle(PageMenuLabels.splitView, littleWindowTitle: PageMenuLabels.littleWindow,
+                                               captureImageTitle: PageMenuLabels.captureImage)
+        }
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setManagedExtensionTitle(_:removalHint:))) {
+            CraEngineRuntime.setManagedExtensionTitle(SharedExtensions.managedTitle, removalHint: SharedExtensions.removalHint)
+        }
     }
 
     /// The page context menu's "Open Link in New Tab" (LinkMenu), read when the next menu opens:
@@ -1171,14 +1189,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// opens in a space shows its browser window itself (openExternalURL).
     private func keepWindowsBehindForLink() {
         let event = NSApp.currentEvent
-        let flags = event?.type == .appKitDefined && event?.subtype == .applicationActivated ? event?.data2 ?? 0 : 0
-        guard debugLinkOnComingForward || LittleWindowRaise.comesForwardForLink(activationFlags: flags),
+        let debugLink = debugLinkOnComingForward
+        debugLinkOnComingForward = nil
+        let activated = event?.type == .appKitDefined && event?.subtype == .applicationActivated
+        let flags = debugLink != nil ? 0x440 : activated ? event?.data2 ?? 0 : 0
+        // The window server is asked only for an activation that says a link is coming.
+        let missionControl = LittleWindowRaise.comesForwardForLink(activationFlags: flags) && MainWindowController.missionControlShowing()
+        if missionControl { CraLog.note("coming forward from Mission Control: the window picked stays in front") }
+        guard LittleWindowRaise.staysBehindForLink(activationFlags: flags, missionControl: missionControl),
               let before = beforeComingForward else { return }
-        debugLinkOnComingForward = false
         let behind = BrowserWindowsBehind(comingForward: NSApp.windows, stack: before.stack,
                                           displays: MainWindowController.activeDisplayBounds())
         behind.keepBehind()
         CraLog.note("coming forward for a link: stays behind: \(behind.names)")
+        // linkOnComingForward=1 stands for a link that hasn't arrived yet, however long the scenario looks at it.
+        if debugLink != "1" { awaitLink(behind: behind.numbers) }
+    }
+
+    /// The flag said a link was coming. When none does, Cra came forward for itself (a window switcher's pick),
+    /// and the window with the keyboard comes back in front of the app it was put behind (#2596).
+    private func awaitLink(behind: [Int]) {
+        linkAwaited?.cancel()
+        let wait = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            linkAwaited = nil
+            var key = NSApp.keyWindow ?? NSApp.mainWindow
+            while let parent = key?.parent ?? key?.sheetParent { key = parent }
+            guard let key, LittleWindowRaise.comesBackWithoutLink(craActive: NSApp.isActive,
+                                                                  window: key.windowNumber, putBehind: behind) else { return }
+            CraLog.note("coming forward for a link: none came, \(type(of: key)) comes in front")
+            key.orderFront(nil)
+        }
+        linkAwaited = wait
+        DispatchQueue.main.asyncAfter(deadline: .now() + LittleWindowRaise.linkWait, execute: wait)
     }
 
     func applicationDidResignActive(_ notification: Notification) {
@@ -1223,8 +1266,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// way, as AppKit does by itself at times (#659).
     var debugKeyOnComingForward = false
     /// cra://debug?linkOnComingForward=1: the next time Cra comes forward counts as for a link. A scenario's `cover link`
-    /// brings it forward without LaunchServices, so without the link's flag.
-    var debugLinkOnComingForward = false
+    /// brings it forward without LaunchServices, so without the link's flag. =none: one that never arrives (#2596).
+    var debugLinkOnComingForward: String?
+    /// Waits for the link Cra came forward for; the link cancels it (awaitLink).
+    private var linkAwaited: DispatchWorkItem?
     /// keyOnComingForward's window=<n>: the nth browser window (oldest first), made key as Cra has come forward
     /// (applicationDidBecomeActive). Made key on the way instead, AppKit gave the keys back to the window in use.
     weak var debugKeyOnComingForwardWindow: NSWindow?
@@ -1569,6 +1614,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func openExternalURL(_ url: String) {
+        linkAwaited?.cancel()
         // A link from another app soon after starting on a new tab: its tab is what the window
         // shows, so the bar that was waiting for a new tab goes.
         if store.settings.startOnNewTab, let m = main, m.commandBar.isOpen, m.selectedTab == nil { m.commandBar.close() }
@@ -2520,6 +2566,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             if let plan {
                 let r = store.apply(plan, includeArchive: q("archive") != "0", includeSettings: q("settings") != "0")
+                BoostStore.shared.adopt(plan.boosts)
                 favicons.reset()
                 NSLog("Cra: imported %d spaces, %d tabs, %d folders, %d archived, %d of %d tabs copied", r.spaces, r.tabs, r.folders, r.archived,
                       r.report[.tabs].copied, r.report[.tabs].total)
@@ -3852,8 +3899,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let actions = SettingsActions(
                 importData: { [weak self] in self?.main.showImport() },
                 rebuildArcProfiles: { [weak self] in
-                    guard let self else { return }
-                    ArcProfileRebuilder.run(store: self.store) { [weak self] in self?.relaunch() }
+                    // Once the click is over: its questions run modal, and their buttons take no click inside the SwiftUI
+                    // button's action that asked (#2650).
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        ArcProfileRebuilder.run(store: self.store) { [weak self] in self?.relaunch() }
+                    }
                 },
                 openURL: { [weak self] url in
                     guard let self else { return }
@@ -3973,7 +4024,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         menubar.addItem(submenu: file, title: L10n.tr("File"))
 
-        let edit = NSMenu(title: L10n.tr("Edit"))
+        let editTitle = L10n.lookup(L10n.key("Edit (menu)"), english: L10n.tr("Edit"))
+        let edit = NSMenu(title: editTitle)
         edit.addItem(std(L10n.tr("Undo"), Selector(("undo:")), "z"))
         edit.addItem(std(L10n.tr("Redo"), Selector(("redo:")), "z", [.command, .shift]))
         edit.addItem(.separator())
@@ -3990,7 +4042,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let find = NSMenu(title: L10n.tr("Find"))
         for id in ["find", "findNext", "findPrevious", "useSelectionForFind", "jumpToSelection"] { find.addItem(item(id)) }
         edit.addItem(submenu: find, title: L10n.tr("Find"))
-        menubar.addItem(submenu: edit, title: L10n.tr("Edit"))
+        menubar.addItem(submenu: edit, title: editTitle)
 
         let view = NSMenu(title: L10n.tr("View"))
         // Arc: View ▸ Appearance ▸ "Websites, Easels, and Notes will use:" Automatic / Light / Dark.

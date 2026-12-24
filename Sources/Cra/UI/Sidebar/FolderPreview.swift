@@ -766,7 +766,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
             MenuItems.add(m, action: "duplicateTab", title: L10n.tr("Duplicate")) { c.duplicate(entry.id) }
         }
         m.addItem(.separator())
-        MenuItems.add(m, L10n.tr("Archive")) { c.archive(entry.panes.map(\.id)) }
+        MenuItems.add(m, FolderPreviewEntry.archiveTitle) { c.archive(entry.panes.map(\.id)) }
         return m
     }
 

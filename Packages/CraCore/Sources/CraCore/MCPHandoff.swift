@@ -388,7 +388,7 @@ public enum MCPHandoffBanner {
     /// stripping userinfo and default ports, and sanitizing through `MCPProtocol.label(_:)`.
     public static func originDisplay(for urlString: String?) -> String {
         guard let raw = urlString?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
-            return "this page"
+            return L10n.tr("this page")
         }
         // Strip invisible bidi marks before prefix checks and Foundation parsing so a bidi char
         // never hides a scheme label or the real origin by falling back to "this page".
@@ -399,7 +399,7 @@ public enum MCPHandoffBanner {
         }
         let cleaned = String(String.UnicodeScalarView(cleanedScalars))
         let lower = cleaned.lowercased()
-        if lower.hasPrefix("about:") { return "this page" }
+        if lower.hasPrefix("about:") { return L10n.tr("this page") }
         if lower.hasPrefix("file:") { return "local file" }
         if lower.hasPrefix("data:") { return "data page" }
         guard let components = URLComponents(string: cleaned),
@@ -407,7 +407,7 @@ public enum MCPHandoffBanner {
               scheme == "http" || scheme == "https",
               let rawHost = components.host?.lowercased(),
               !rawHost.isEmpty else {
-            return "this page"
+            return L10n.tr("this page")
         }
         let host = rawHost.contains(":") && !rawHost.hasPrefix("[") ? "[\(rawHost)]" : rawHost
         let portSuffix: String
@@ -418,16 +418,16 @@ public enum MCPHandoffBanner {
             portSuffix = ""
         }
         let display = MCPProtocol.label("\(scheme)://\(host)\(portSuffix)")
-        return display.isEmpty ? "this page" : display
+        return display.isEmpty ? L10n.tr("this page") : display
     }
 
     public static func presentation(agentName: String, url: String?, reason: String?,
                                     waiterState: MCPHandoffWaiterState) -> Presentation {
         let cleanAgent = MCPProtocol.label(agentName)
-        let displayAgent = cleanAgent.isEmpty ? "Agent" : cleanAgent
+        let displayAgent = cleanAgent.isEmpty ? L10n.tr("Agent") : cleanAgent
         let cleanReason = reason.map(MCPProtocol.label).flatMap { $0.isEmpty ? nil : $0 }
         let origin = originDisplay(for: url)
-        let warningText = " — \(displayAgent) earlier (not isolated for sensitive passwords)"
+        let warningText = " — " + L10n.tr("\(displayAgent) earlier (not isolated for sensitive passwords)")
         let quotedReason = cleanReason.map { " “\($0)”" }
         let buttonTitle: String?
         let buttonVisible: Bool
@@ -468,13 +468,13 @@ public enum MCPHandoffBanner {
 
     public static func sidebarCardText(agentName: String, url: String?, reason: String?) -> String {
         let cleanAgent = MCPProtocol.label(agentName)
-        let displayAgent = cleanAgent.isEmpty ? "Agent" : cleanAgent
+        let displayAgent = cleanAgent.isEmpty ? L10n.tr("Agent") : cleanAgent
         let cleanReason = reason.map(MCPProtocol.label).flatMap { $0.isEmpty ? nil : $0 }
         let origin = originDisplay(for: url)
         if let cleanReason {
             return MCPProtocol.label("\(origin) — \(displayAgent): “\(cleanReason)”")
         }
-        return MCPProtocol.label("\(origin) — \(displayAgent) needs a hand")
+        return MCPProtocol.label("\(origin) — " + L10n.tr("\(displayAgent) needs a hand"))
     }
 }
 

@@ -144,16 +144,18 @@ extension SettingsArt {
         let t = ArtTint.mint
         let rows: [(Color, CGFloat)] = [(blue, 0.7), (red, 0.5), (yellow, 0.8), (green, 0.45), (purple, 0.65), (blue, 0.55), (red, 0.6)]
         let h = size.rowHeight * 9 / 40, text = size.textSize / 14
-        return ArtCanvas(tint: t) {
-            ArtSidebar(tint: t) {
-                ArtTabRow(favicon: green, title: 0.6, selected: true, height: h, text: text,
-                          corner: min(2.5 * size.roundness.factor, h / 2))
-                ForEach(rows.indices, id: \.self) { i in
-                    ArtTabRow(favicon: rows[i].0, title: rows[i].1, height: h, text: text)
+        return ArtKeyed(key: [size.rowHeight, size.textSize, size.roundness.factor]) {
+            ArtCanvas(tint: t) {
+                ArtSidebar(tint: t) {
+                    ArtTabRow(favicon: green, title: 0.6, selected: true, height: h, text: text,
+                              corner: min(2.5 * size.roundness.factor, h / 2))
+                    ForEach(rows.indices, id: \.self) { i in
+                        ArtTabRow(favicon: rows[i].0, title: rows[i].1, height: h, text: text)
+                    }
                 }
+                .clipped()
+                .at(18, 3)
             }
-            .clipped()
-            .at(18, 3)
         }
     }
 
@@ -161,15 +163,17 @@ extension SettingsArt {
     static func tabColors(_ on: Bool) -> some View {
         let t = ArtTint.mint
         let rows: [(Color, CGFloat, Color?)] = [(red, 0.5, red), (yellow, 0.8, nil), (green, 0.45, purple), (purple, 0.65, nil), (blue, 0.55, yellow)]
-        return ArtCanvas(tint: t) {
-            ArtSidebar(tint: t) {
-                ArtTabRow(favicon: green, title: 0.6, selected: true)
-                ForEach(rows.indices, id: \.self) { i in
-                    ArtTabRow(favicon: rows[i].0, title: rows[i].1, fill: on ? rows[i].2?.opacity(0.3) : nil)
+        return ArtKeyed(key: on) {
+            ArtCanvas(tint: t) {
+                ArtSidebar(tint: t) {
+                    ArtTabRow(favicon: green, title: 0.6, selected: true)
+                    ForEach(rows.indices, id: \.self) { i in
+                        ArtTabRow(favicon: rows[i].0, title: rows[i].1, fill: on ? rows[i].2?.opacity(0.3) : nil)
+                    }
                 }
+                .clipped()
+                .at(18, 3)
             }
-            .clipped()
-            .at(18, 3)
         }
     }
 
@@ -211,28 +215,30 @@ extension SettingsArt {
         let t = ArtTint.mint
         let logos = [blue, red, yellow, green, purple, blue, red, green, yellow, purple]
         let gap: CGFloat = 1.6, tileWidth = (34 - 3 * gap) / 4
-        return ArtCanvas(tint: t) {
-            ArtSidebar(tint: t, width: 40) {
-                VStack(spacing: gap) {
-                    ForEach(0..<2, id: \.self) { r in
+        return ArtKeyed(key: "stretchLastFavoritesRow") {
+            ArtCanvas(tint: t) {
+                ArtSidebar(tint: t, width: 40) {
+                    VStack(spacing: gap) {
+                        ForEach(0..<2, id: \.self) { r in
+                            HStack(spacing: gap) {
+                                ForEach(0..<4, id: \.self) { c in
+                                    ArtFavorite(logo: logos[r * 4 + c], width: tileWidth, height: 7.5, selected: r == 0 && c == 0)
+                                }
+                            }
+                        }
                         HStack(spacing: gap) {
-                            ForEach(0..<4, id: \.self) { c in
-                                ArtFavorite(logo: logos[r * 4 + c], width: tileWidth, height: 7.5, selected: r == 0 && c == 0)
+                            ForEach(8..<10, id: \.self) { i in
+                                ArtFavorite(logo: logos[i], width: (34 - gap) / 2, height: 7.5)
                             }
                         }
                     }
-                    HStack(spacing: gap) {
-                        ForEach(8..<10, id: \.self) { i in
-                            ArtFavorite(logo: logos[i], width: (34 - gap) / 2, height: 7.5)
-                        }
-                    }
+                    .frame(width: 34)
+                    .padding(.bottom, 1)
+                    ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                    ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
                 }
-                .frame(width: 34)
-                .padding(.bottom, 1)
-                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
-                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+                .at(24, 3)
             }
-            .at(24, 3)
         }
     }
 
@@ -242,37 +248,39 @@ extension SettingsArt {
         let t = ArtTint.peach
         let logos = [blue, red, yellow, green, purple, blue, red, green]
         let spaces = ["house.fill", "briefcase.fill", "star.fill", "book.fill", "music.note", "leaf.fill"]
-        return ArtCanvas(tint: t) {
-            ArtSidebar(tint: t, width: 40) {
-                HStack(spacing: 1) {
-                    ForEach(0..<7, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(Color.white.opacity(0.55)).frame(width: 3.86, height: 4)
-                            .overlay(Circle().fill(logos[i]).frame(width: 2, height: 2))
+        return ArtKeyed(key: "narrowSidebar") {
+            ArtCanvas(tint: t) {
+                ArtSidebar(tint: t, width: 40) {
+                    HStack(spacing: 1) {
+                        ForEach(0..<7, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(Color.white.opacity(0.55)).frame(width: 3.86, height: 4)
+                                .overlay(Circle().fill(logos[i]).frame(width: 2, height: 2))
+                        }
                     }
-                }
-                .padding(.bottom, 1)
-                VStack(spacing: 1.3) {
-                    ForEach(0..<2, id: \.self) { r in
-                        HStack(spacing: 1.3) {
-                            ForEach(0..<4, id: \.self) { c in
-                                ArtFavorite(logo: logos[r * 4 + c], width: 7.5, height: 7.5, selected: r == 0 && c == 0)
+                    .padding(.bottom, 1)
+                    VStack(spacing: 1.3) {
+                        ForEach(0..<2, id: \.self) { r in
+                            HStack(spacing: 1.3) {
+                                ForEach(0..<4, id: \.self) { c in
+                                    ArtFavorite(logo: logos[r * 4 + c], width: 7.5, height: 7.5, selected: r == 0 && c == 0)
+                                }
                             }
                         }
                     }
-                }
-                .padding(.bottom, 1)
-                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
-                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
-                Spacer(minLength: 0)
-                HStack(spacing: 1.6) {
-                    ForEach(spaces.indices, id: \.self) { i in
-                        ArtSymbol(name: spaces[i], size: 3.6, color: i == 0 ? t.ink : Color.black.opacity(0.35), weight: .bold)
-                            .frame(width: 4, height: 4)
+                    .padding(.bottom, 1)
+                    ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                    ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 1.6) {
+                        ForEach(spaces.indices, id: \.self) { i in
+                            ArtSymbol(name: spaces[i], size: 3.6, color: i == 0 ? t.ink : Color.black.opacity(0.35), weight: .bold)
+                                .frame(width: 4, height: 4)
+                        }
                     }
+                    .frame(width: 34)
                 }
-                .frame(width: 34)
+                .at(24, 3)
             }
-            .at(24, 3)
         }
     }
 

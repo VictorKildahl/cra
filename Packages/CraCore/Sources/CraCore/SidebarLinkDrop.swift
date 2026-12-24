@@ -60,7 +60,7 @@ public enum SidebarLinkDrop {
         // A path is searched for, not opened: dropped text never opens a file (#900).
         if TypedURL.looksLikeURL(query, filePaths: false) { return Easel.webAddress(TypedURL.fromInput(query)).map { Tab(url: $0, title: "") } }
         let name = searchName?.trimmingCharacters(in: .whitespaces) ?? ""
-        return Tab(url: search(query), title: name.isEmpty ? "" : "\(query) - \(name) Search")
+        return Tab(url: search(query), title: name.isEmpty ? "" : L10n.tr("\(query) - \(name) Search"))
     }
 
     /// Dropped text as one search: its words on one line, at most 512 characters.

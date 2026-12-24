@@ -336,6 +336,59 @@ struct L10nTests {
         #expect(L10nLanguage.pick(preferred: ["tr-DE", "de-DE"], shipped: ["ru", "tr"]) == "tr", "first on the list, it is")
     }
 
+    /// Settings ▸ General ▸ Language: the one chosen there comes before the Mac's, in either direction.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2539"))
+    func theLanguageChosenInSettingsComesBeforeTheMacs() {
+        func start(_ chosen: String?, preferred: [String] = ["de-DE", "tr-DE"], preview: String? = nil, pseudo: Bool = false) -> String {
+            L10nLanguage.startup(preferred: preferred, shipped: ["ru", "tr"], preview: preview, pseudo: pseudo,
+                                 available: ["fr", "ru", "tr"], chosen: chosen)
+        }
+        #expect(start(nil) == "en", "Same as Mac: German first, which Cra doesn't have")
+        #expect(start("tr") == "tr")
+        #expect(start("en", preferred: ["tr-TR"]) == "en", "English on a Turkish Mac")
+        #expect(start("fr", preferred: ["ru-RU"]) == "ru", "a language that doesn't ship (any more): the Mac's")
+        #expect(start("", preferred: ["ru-RU"]) == "ru")
+        #expect(start("tr", preview: "fr") == "fr", "a translator's preview still shows")
+        #expect(start("tr", pseudo: true) == "pseudo")
+    }
+
+    /// The menu in Settings: English, then the languages that ship, each by its own name for itself, so someone in a
+    /// language they can't read finds theirs.
+    @Test func theLanguageMenuNamesEachLanguageInItself() {
+        let choices = L10nLanguage.choices(shipped: ["zh-Hans", "zh-Hant", "tr", "ru"])
+        #expect(choices.map(\.code) == ["en", "tr", "ru", "zh-Hans", "zh-Hant"])
+        #expect(choices.map(\.name) == ["English", "Türkçe", "Русский", "简体中文", "繁體中文"])
+        #expect(L10nLanguage.choices(shipped: []).map(\.code) == ["en"])
+    }
+
+    /// Cra's text is made before settings.json is decoded, so the launch reads the one value it needs from the file.
+    @Test func theLaunchReadsTheChosenLanguageFromSettings() throws {
+        #expect(L10nLaunch.chosen(settings: Data(#"{"language": "tr", "showToolbar": false}"#.utf8)) == "tr")
+        #expect(L10nLaunch.chosen(settings: Data(#"{"showToolbar": false}"#.utf8)) == nil)
+        #expect(L10nLaunch.chosen(settings: Data(#"{"language": 7}"#.utf8)) == nil)
+        #expect(L10nLaunch.chosen(settings: Data("not json".utf8)) == nil)
+        #expect(L10nLaunch.chosen(settings: nil) == nil, "a first launch has no file")
+
+        var settings = AppSettings()
+        #expect(settings.language == nil, "Same as Mac")
+        #expect(!String(decoding: try JSONEncoder().encode(settings), as: UTF8.self).contains("\"language\""),
+                "settings.json stays as it was until one is chosen")
+        settings.language = "tr"
+        let file = try JSONEncoder().encode(settings)
+        #expect(L10nLaunch.chosen(settings: file) == "tr", "the launch finds what Settings saved")
+        #expect(try JSONDecoder().decode(AppSettings.self, from: file).language == "tr")
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data(#"{"language": 7}"#.utf8)).language == nil)
+    }
+
+    @Test func theChosenLanguageStaysOnItsMac() {
+        var here = AppSettings(), there = AppSettings()
+        here.language = "tr"
+        there.language = "ru"
+        #expect(here.forSync().language == nil)
+        #expect(here.applyingSynced(there).language == "tr")
+        #expect(AppSettings().applyingSynced(there).language == nil)
+    }
+
     @Test func onlyAShippedLanguageIsPicked() {
         #expect(L10nLanguage.pick(preferred: ["ru"], shipped: []) == "en", "translations below 90 % stay out")
     }
@@ -349,6 +402,17 @@ struct L10nTests {
         #expect(L10nLanguage.pick(preferred: ["pt-PT"], shipped: ["pt-BR", "pt"]) == "pt")
         #expect(L10nLanguage.candidates("zh-Hans-CN") == ["zh-Hans-CN", "zh-Hans", "zh-CN", "zh"])
         #expect(L10nLanguage.candidates("es-419") == ["es-419", "es"])
+    }
+
+    /// Serbian comes in two scripts: `sr` is Cyrillic, and a Mac in Latin letters doesn't get it (Discussion #240).
+    @Test func aLanguageInTwoScriptsShowsTheOneAskedFor() {
+        #expect(L10nLanguage.pick(preferred: ["sr-Latn-RS"], shipped: ["sr", "sr-Latn"]) == "sr-Latn")
+        #expect(L10nLanguage.pick(preferred: ["sr-Latn-RS"], shipped: ["sr"]) == "en")
+        #expect(L10nLanguage.pick(preferred: ["sr-Cyrl-RS"], shipped: ["sr", "sr-Latn"]) == "sr")
+        #expect(L10nLanguage.pick(preferred: ["sr-RS"], shipped: ["sr", "sr-Latn"]) == "sr")
+        #expect(L10nLanguage.pick(preferred: ["sr-RS"], shipped: ["sr-Latn"]) == "en")
+        #expect(L10nLanguage.candidates("zh-Hant-TW") == ["zh-Hant-TW", "zh-Hant", "zh-TW"])
+        #expect(L10nLanguage.pick(preferred: ["ru-Cyrl-RU"], shipped: ["ru"]) == "ru")
     }
 
     @Test func pseudoThenAPreviewThenTheMac() {
@@ -389,6 +453,11 @@ struct L10nTests {
         #expect(open("ios", preview: "fr") == "fr Ouvrir", "a translator previews a language that doesn't ship")
         #expect(open("mac", ["CRA_L10N_LANGUAGE": "fr"], preview: "ru") == "fr Ouvrir", "one run's language wins")
         #expect(open("mac", ["CRA_PSEUDO_L10N": "1"]).hasPrefix("pseudo ["))
+        #expect(L10nLaunch.shipped(in: root, platform: "mac") == ["ru"])
+        #expect(L10nLaunch.shipped(in: root.appendingPathComponent("none"), platform: "mac") == [])
+        let chosen = L10nLaunch.catalog(folder: root, platform: "mac", preferred: ["ru-RU"], environment: [:],
+                                        previewDefault: nil, chosen: "en")
+        #expect(chosen.text("Open") == "Open", "English chosen in Settings on a Russian Mac")
     }
 
     @Test func searchMatchesTheEnglishAndTheTranslation() {

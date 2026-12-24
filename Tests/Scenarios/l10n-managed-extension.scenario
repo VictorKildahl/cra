@@ -1,0 +1,15 @@
+# promise: #2608
+# A translated source label still leaves the disabled Remove row and its explanation visible (#595).
+env CRA_PSEUDO_L10N=1
+budget rss=800
+extension ${FIXTURES}/Extension
+cra://open?url=${PAGE}?n=before
+expect-log cra language: pseudo
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?extensionProfiles=before
+expect-log extension profiles before: ${EXTENSION_ID} .*
+cra://debug?shareExtension=${EXTENSION_ID}
+expect-log shared extension ${EXTENSION_ID}: shared with every profile
+cra://open?url=chrome://extensions/?id=${EXTENSION_ID}
+expect-log loaded extensions \(HTTP 200\)
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'detail:'+(s=>[(s?.querySelector('[id=remove-extension]:not([hidden])')?.disabled)?'disabled':'missing',s?.querySelector('[id=remove-extension]')?.getAttribute('sub-label'),s?.querySelector('[id=source]')?.textContent.trim(),s?.querySelector('[id=enable-section]')?.querySelector('cr-tooltip-icon')?.tooltipText].join('/'))(document.querySelector('extensions-manager')?.shadowRoot.querySelector('extensions-detail-view')?.shadowRoot)","returnByValue":true} Cra cdp Runtime.evaluate .*detail:disabled/\[Ćŕà ɱàñàĝéš .* ~+\]/\[Ṁàñàĝéď ƀý Ćŕà ~+\]/\[Ṁàñàĝéď ƀý Ćŕà ~+\]

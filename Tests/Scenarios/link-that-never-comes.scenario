@@ -1,0 +1,43 @@
+# promise: #2596
+# macOS said Cra came forward for a link and none followed, as with a window picked in Mission Control: Cra was in the menu
+# bar with its browser window left behind the other app's. `cover` is that app; mainOver=<n> counts other apps' windows
+# still over the browser window.
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cover
+cra://debug?yieldTo=${COVER}
+wait 1
+
+# Cra comes forward for a link that never comes: its window is put behind, then comes back in front.
+cra://debug?linkOnComingForward=none
+cover link
+wait 1
+until-log cra://debug?littleFocus=never little focus never: active=1 key=main .*mainOver=0
+expect-log coming forward for a link: stays behind: CraWindow
+expect-log coming forward for a link: none came, CraWindow comes in front
+
+# A link that does come still opens its Little Window with the browser window behind the other app (#607).
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?linkOnComingForward=none
+cover link
+cra://debug?externalURL=${PAGE}?n=link
+wait 1
+until-log cra://debug?littleFocus=came little focus came: active=1 key=little0 .*windows=1 mainOver=[1-9]
+
+# A window picked in Mission Control brings Cra forward with the same flag, Mission Control still on screen: never put behind.
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?missionControl=open
+expect-log mission control: showing after open
+cra://debug?linkOnComingForward=none
+cover link
+expect-log coming forward from Mission Control: the window picked stays in front
+cra://debug?missionControl=close
+expect-log mission control: not showing after close

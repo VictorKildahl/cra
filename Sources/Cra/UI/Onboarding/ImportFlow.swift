@@ -605,6 +605,7 @@ extension ImportFlowModel {
             : []
         let result = store.apply(selection, includeArchive: includeArchive, includeSettings: includeSettings,
                                  replacing: emptyBefore.map(\.id))
+        BoostStore.shared.adopt(selection.boosts)
         importedSpaceID = result.spaceIDs.first
         importedProfiles = result.profiles
         // What was typed in the browser's profiles comes with their spaces, so ⌘T completes as it did there (#809).

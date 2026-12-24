@@ -48,4 +48,22 @@ struct ExtensionPopupCornerTests {
         #expect(ExtensionPopupCorner.offset(dropped: CGPoint(x: 610, y: 850), anchor: anchor, edge: .topLeft, width: 300)
                 == CGPoint(x: 110, y: -50))
     }
+
+    /// "Attach popups to their icon" (#1379) with the toolbar hidden: a popup run from the menu bar or its shortcut has no
+    /// icon to point at, so it opens as with the setting off, in Arc's window at the window's corner.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2434"))
+    func aPopoverWithNoIconToPointAtOpensAsArcsWindow() {
+        let noIcon = ExtensionPopupStyle.popover.shown(pressedButton: false, toolbarShown: false)
+        #expect(noIcon == .window)
+        #expect(ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: false, popover: noIcon == .popover))
+        // The toolbar is there to point at, or a button was pressed (the sidebar's, with the toolbar hidden).
+        #expect(ExtensionPopupStyle.popover.shown(pressedButton: false, toolbarShown: true) == .popover)
+        #expect(ExtensionPopupStyle.popover.shown(pressedButton: true, toolbarShown: false) == .popover)
+        // Switched off, it is Arc's window whatever shows.
+        for pressed in [true, false] {
+            for toolbar in [true, false] {
+                #expect(ExtensionPopupStyle.window.shown(pressedButton: pressed, toolbarShown: toolbar) == .window)
+            }
+        }
+    }
 }
