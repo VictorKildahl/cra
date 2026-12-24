@@ -5,7 +5,7 @@ import Testing
 /// Headless Chromium launches (`--headless`, `--headless=new`), `--no-first-run`, and external `--user-data-dir`
 /// isolation so automation tools do not flood the Dock, play first-launch onboarding, open windows, or steal focus.
 struct HeadlessLaunchTests {
-    @Test(arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658"), arguments: [
         (["/Applications/Cra.app/Contents/MacOS/Cra", "--headless"], true),
         (["Cra", "--headless=new"], true),
         (["Cra", "--headless=NEW"], true),
@@ -26,7 +26,7 @@ struct HeadlessLaunchTests {
         #expect(HeadlessLaunch.isHeadless(arguments: arguments) == expected)
     }
 
-    @Test(arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658"), arguments: [
         (["Cra", "--no-first-run"], true),
         (["Cra", "--headless=new"], true),
         (["Cra", "--headless=new", "--no-first-run"], true),
@@ -38,7 +38,7 @@ struct HeadlessLaunchTests {
         #expect(HeadlessLaunch.skipsFirstRun(arguments: arguments) == expected)
     }
 
-    @Test func onboardingContractPreservesNormalFirstRunAndSkipsForFlags() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658")) func onboardingContractPreservesNormalFirstRunAndSkipsForFlags() {
         #expect(HeadlessLaunch.needsOnboarding(hasSeenImportPrompt: false, tabCount: 0, arguments: ["Cra"]))
         #expect(HeadlessLaunch.needsOnboarding(hasSeenImportPrompt: false, tabCount: 2, arguments: ["Cra"]))
         #expect(!HeadlessLaunch.needsOnboarding(hasSeenImportPrompt: true, tabCount: 0, arguments: ["Cra"]))
@@ -49,14 +49,14 @@ struct HeadlessLaunchTests {
                                                 arguments: ["Cra", "--headless=new", "--no-first-run"]))
     }
 
-    @Test func activationPolicyStaysProhibitedInHeadless() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658")) func activationPolicyStaysProhibitedInHeadless() {
         #expect(HeadlessLaunch.activationPolicyAtLaunch(headless: true, startedByAppLauncher: false) == .prohibited)
         #expect(HeadlessLaunch.activationPolicyAtLaunch(headless: true, startedByAppLauncher: true) == .prohibited)
         #expect(HeadlessLaunch.activationPolicyAtLaunch(headless: false, startedByAppLauncher: true) == .accessory)
         #expect(HeadlessLaunch.activationPolicyAtLaunch(headless: false, startedByAppLauncher: false) == .regular)
     }
 
-    @Test func desktopServicesStayOffInHeadless() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658")) func desktopServicesStayOffInHeadless() {
         #expect(!HeadlessLaunch.enablesDesktopServices(headless: true))
         #expect(HeadlessLaunch.enablesDesktopServices(headless: false))
         #expect(!HeadlessLaunch.dropsExtensionStartUpPages(headless: true))
@@ -65,14 +65,14 @@ struct HeadlessLaunchTests {
         #expect(HeadlessLaunch.promptsOrStaysOnQuit(headless: false))
     }
 
-    @Test func startupFailureNeverShowsModalOrActivatesInHeadless() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658")) func startupFailureNeverShowsModalOrActivatesInHeadless() {
         #expect(HeadlessLaunch.startupFailureAction(headless: true, anotherInstanceWasNotified: false) == .exitQuietly(code: 1))
         #expect(HeadlessLaunch.startupFailureAction(headless: true, anotherInstanceWasNotified: true) == .exitQuietly(code: 0))
         #expect(HeadlessLaunch.startupFailureAction(headless: false, anotherInstanceWasNotified: true) == .activateOtherInstanceAndExit)
         #expect(HeadlessLaunch.startupFailureAction(headless: false, anotherInstanceWasNotified: false) == .showModalAndExit)
     }
 
-    @Test func externalUserDataDirIsolatesDataFolder() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658")) func externalUserDataDirIsolatesDataFolder() throws {
         let defaultFolder = "/var/tmp/cra-default-support"
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--headless=new", "--user-data-dir=/tmp/pw-profile"],
                                           environment: [:], defaultFolder: defaultFolder) == "/tmp/pw-profile")
@@ -104,7 +104,7 @@ struct HeadlessLaunchTests {
         #expect(HeadlessLaunch.dataFolder(arguments: args, environment: [:], defaultFolder: link.path) == nil)
     }
 
-    @Test func headlessLaunchIsDistinctFromWebAppAndNeverActivates() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658")) func headlessLaunchIsDistinctFromWebAppAndNeverActivates() {
         let launch = LaunchStart.launch(firstRun: true, automaticUpdate: true, withLinks: true, byWebApp: true, headless: true)
         #expect(launch == .headless)
         #expect(!LaunchStart.showsBrowserWindows(launch))
