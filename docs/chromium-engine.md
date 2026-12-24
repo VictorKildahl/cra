@@ -740,3 +740,18 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - After three crashes of the GPU process close together (one is forgiven per five minutes), Chromium draws on the CPU
     until the app restarts. `+[CraEngineRuntime setGraphicsFallbackHandler:]` tells the app, once, from
     `GpuDataManagerObserver`. No patch. The app calls nothing yet; it checks `respondsToSelector:` first.
+- 24 Dec 2026: **engine-159.0.8154.113-23**: Zingzy's faster paths for work done on every request and
+  page load (#2639), and memory given back when Cra hides (#2638).
+  - The content blocker (`CraContentBlocker.h`) looks hosts up in one flat table, without a lock or an allocation. A new
+    list or a paused site swaps in a whole new table, and the old one goes once no lookup is running.
+    `scripts/test-content-blocker.sh` runs it under the thread and address sanitizers too.
+  - `fingerprinting-protection.patch`: the key for a page's noise is worked out once per page and seed, and WebGL's
+    readback takes the pack settings Blink already holds instead of asking the GPU process. The same drawing still reads
+    the same twice. Scenario `fingerprinting-protection`.
+  - `-[CraBrowser sampleToolbarInRect:…]` reads the toolbar's colour off the copied pixels in the bridge, with no image
+    made for the app. The app checks `respondsToSelector:` first and copies as before on an older engine.
+  - `cra::TrimMemory` (`+[CraEngineRuntime trimMemoryWithAppHidden:immediate:]`, `Cra.reclaimMemory`): hiding Cra drops
+    Chromium's spare renderer, asks background pages without sound to give memory back, and lets their frames go after
+    15 s unless Cra comes back first. The back/forward cache stays. Real memory pressure also flushes that cache and
+    trims the GPU's. The hidden DevTools and `windows.create` windows stop drawing, and a closed DevTools' window goes.
+    Scenarios `app-hidden-trim-and-bfcache`, `devtools-host-window-closes`.
