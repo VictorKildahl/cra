@@ -46,6 +46,8 @@ void InstallPackage(Profile* profile,
 using ProtocolReply = void (^)(NSString* result, NSString* error);
 // An event: its method and its params JSON.
 using ProtocolEvent = void (^)(NSString* method, NSString* params);
+// Whether a caller is currently observing protocol events on this page.
+using WantsProtocolEvents = bool (^)();
 
 // The page's media session changed: its state as CraEngine.h's CraMediaSessionState (0 inactive, 1 active,
 // 2 ducking, 3 suspended) and whether Chrome's global media controls offer it (MediaSessionImpl::IsControllable).
@@ -74,12 +76,13 @@ void DisconnectPageHost(content::WebContents* contents, void (^done)(NSString* a
 
 class PageSession : public content::DevToolsAgentHostClient {
  public:
-  PageSession(content::WebContents* contents, ProtocolEvent events);
+  PageSession(content::WebContents* contents, ProtocolEvent events, WantsProtocolEvents wants_events);
   PageSession(const PageSession&) = delete;
   PageSession& operator=(const PageSession&) = delete;
   ~PageSession() override;
 
   void Send(const std::string& method, const std::string& params_json, ProtocolReply reply);
+  bool IsAttached() const { return host_ != nullptr; }
 
   // True when the page's DevTools host is no longer the one this session is on. A prerendered page shown in the tab
   // brings its own host along, and Chrome disconnects the tab's old one from the page while its sessions stay
@@ -102,6 +105,7 @@ class PageSession : public content::DevToolsAgentHostClient {
   raw_ptr<content::WebContents> contents_;
   scoped_refptr<content::DevToolsAgentHost> host_;
   ProtocolEvent events_;
+  WantsProtocolEvents wants_events_;
   NSMutableDictionary<NSNumber*, ProtocolReply>* pending_;
   int next_id_ = 100000;  // clear of ids Chromium's own clients use
   base::WeakPtrFactory<PageSession> weak_factory_{this};

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which language Cra's own text is in (Discussion #240): the Mac's, the first in System Settings ▸ General ▸
-/// Language & Region, or the one chosen for Cra alone there. Cra has no language setting of its own.
+/// Language & Region, or the one chosen for Cra alone there; on the Mac, Settings ▸ General ▸ Language comes before both.
 ///
 /// Only a shipped language counts: one listed in `resources/l10n/shipped.txt`, which a language joins once its
 /// translators have covered 90 % of Cra's text (`scripts/l10n.py check` counts). A language that isn't shipped yet
@@ -19,18 +19,32 @@ public enum L10nLanguage {
     }
 
     /// The language Cra starts in. `pseudo` (CRA_PSEUDO_L10N=1) wins, then a translator's `preview` (a language
-    /// code; "en" to see English), then the Mac's languages.
-    public static func startup(preferred: [String], shipped: [String], preview: String?, pseudo: Bool, available: [String]) -> String {
+    /// code; "en" to see English), then the one `chosen` in Settings while it ships, then the Mac's languages.
+    public static func startup(preferred: [String], shipped: [String], preview: String?, pseudo: Bool, available: [String],
+                               chosen: String? = nil) -> String {
         if pseudo { return L10nCatalog.pseudoLanguage }
         if let preview = preview?.trimmingCharacters(in: .whitespaces), !preview.isEmpty {
             if preview == L10nCatalog.pseudoLanguage { return preview }
             if let match = candidates(preview).first(where: { $0 == "en" || available.contains($0) }) { return match }
         }
+        if let chosen, chosen == "en" || shipped.contains(chosen) { return chosen }
         return pick(preferred: preferred, shipped: shipped)
     }
 
+    /// What Settings ▸ General ▸ Language offers under "Same as Mac": English, then the `shipped` languages by name.
+    /// Each is named in itself ("Türkçe"), so someone facing a language they can't read finds their own.
+    public static func choices(shipped: [String]) -> [(code: String, name: String)] {
+        let others = shipped.filter { $0 != "en" }.map { code -> (code: String, name: String) in
+            let locale = Locale(identifier: code)
+            let name = locale.localizedString(forIdentifier: code) ?? code
+            return (code, name.prefix(1).uppercased(with: locale) + name.dropFirst())
+        }
+        return [("en", "English")] + others.sorted { $0.name < $1.name }
+    }
+
     /// The codes `language` (a BCP 47 tag, "zh-Hans-CN", "pt_BR") could be filed under, most exact first:
-    /// "zh-Hans-CN", "zh-Hans", "zh". A Chinese tag without a script gets one from its region.
+    /// "zh-Hans-CN", "zh-Hans", "zh". A Chinese tag without a script gets one from its region. A code without a script
+    /// means the language's usual one ("sr" is Cyrillic), so a tag that names another ("sr-Latn-RS") isn't filed under it.
     public static func candidates(_ language: String) -> [String] {
         let parts = language.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
         guard let base = parts.first?.lowercased(), !base.isEmpty else { return [] }
@@ -44,9 +58,15 @@ public enum L10nLanguage {
         }
         if let s = resolvedScript, let r = region { add("\(base)-\(s)-\(r)") }
         if let s = resolvedScript { add("\(base)-\(s)") }
-        if let r = region { add("\(base)-\(r)") }
-        add(base)
+        for code in [region.map { "\(base)-\($0)" }, base].compactMap({ $0 }) where resolvedScript == nil || usualScript(code) == resolvedScript {
+            add(code)
+        }
         return out
+    }
+
+    /// The script a code without one is written in: "sr" is "Cyrl", "zh-TW" is "Hant".
+    private static func usualScript(_ code: String) -> String? {
+        Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier).script?.identifier
     }
 
     /// The languages a `shipped.txt` lists: one code a line, `#` starts a comment.

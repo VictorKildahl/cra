@@ -284,7 +284,7 @@ final class ArcTooltipController {
         let colors = spaceTones.map(ArcTooltipLabel.Colors.init) ?? .little
         let label = ArcTooltipLabel(text: option ?? view.text, keys: option == nil ? view.keys : [],
                                     subtitle: option == nil ? view.subtitle : nil, badge: option == nil ? view.badge : nil,
-                                    colors: colors)
+                                    colors: colors, wrapsFullTitle: view.wrapsFullTitle)
         // Keys held for another app aren't this tip's, and Cra isn't told when they're let go.
         if NSApp.isActive { label.keys.hold(modifiers: NSEvent.modifierFlags.rawValue) }
         let size = label.frame.size
@@ -416,9 +416,12 @@ protocol ArcTooltipTarget: AnyObject {
     /// Waits its delay even when another tip was just up (Arc's tab tips, #944); other controls' tips show at once then.
     var alwaysWaits: Bool { get }
     var placement: ArcTooltipPlacement { get }
+    /// Lets help that carries several sentences display all its lines.
+    var wrapsFullTitle: Bool { get }
 }
 
 extension ArcTooltipTarget {
+    var wrapsFullTitle: Bool { false }
     var badge: String? { nil }
     var idleDelay: TimeInterval { ArcTooltipController.idleDelay }
     var alwaysWaits: Bool { false }
@@ -441,6 +444,7 @@ enum ArcTooltipPlacement {
 
 /// Tracks the pointer over an AppKit control without taking its clicks.
 final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
+    var wrapsFullTitle = false
     /// For scenarios (#1172): how many anchors have left their window, each one ending its tip's wait.
     static var debugDetaches = 0
     var text = ""
@@ -630,7 +634,7 @@ final class ArcTooltipLabel: NSView {
     private var pill: ProfilePill?
     private let multiline: Bool
 
-    init(text: String, keys: [String], subtitle: String? = nil, badge: String? = nil, colors: Colors = .little) {
+    init(text: String, keys: [String], subtitle: String? = nil, badge: String? = nil, colors: Colors = .little, wrapsFullTitle: Bool = false) {
         let wraps = Self.width(of: text) > Self.maxTextWidth
         multiline = wraps || subtitle != nil
         self.keys = TooltipKeys(caps: keys)
@@ -644,9 +648,9 @@ final class ArcTooltipLabel: NSView {
         title.textColor = colors.title
         title.stringValue = text
         // Long titles wrap at a fixed width (ArcTooltipConfiguration.maxWidth; Arc's value is unknown).
-        title.maximumNumberOfLines = wraps ? 3 : 1
+        title.maximumNumberOfLines = wraps ? (wrapsFullTitle ? 0 : 3) : 1
         title.lineBreakMode = wraps ? .byWordWrapping : .byClipping
-        title.cell?.truncatesLastVisibleLine = true
+        title.cell?.truncatesLastVisibleLine = !wrapsFullTitle
         addSubview(title)
         if let subtitle {
             sub.stringValue = subtitle
@@ -777,7 +781,7 @@ final class ArcTooltipLabel: NSView {
     }
 
     private var titleSize: NSSize {
-        let w = multiline && title.maximumNumberOfLines > 1 ? Self.maxTextWidth : ceil(Self.width(of: title.stringValue))
+        let w = min(Self.maxTextWidth, ceil(Self.width(of: title.stringValue)))
         let h = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: w + 2 * SidebarText.inset, height: 1000)).height ?? 15
         return NSSize(width: w, height: ceil(h))
     }

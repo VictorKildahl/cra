@@ -31,6 +31,9 @@ enum BehindWindowCaptureTests {
         let window = NSWindow(contentRect: frame, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isOpaque = false
+        // Cra copies the material's dark look in Light too (docs/arc-reverse-engineering.md, "Cra's recipe for light vibrant
+        // themes"). macOS saturates its light one by 1.9, not 1.6, so on a Mac in Light this compared two looks.
+        window.appearance = NSAppearance(named: .darkAqua)
         let view = NSVisualEffectView(frame: frame)
         view.material = .hudWindow
         view.blendingMode = .behindWindow

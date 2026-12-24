@@ -1,0 +1,32 @@
+# The native frame follows the strip's opening appearance, both for a link and after the
+# dark command card opens a page. Find keeps its own dark palette.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "websiteAppearance": "light", "defaultLinkDestination": {"littleWindow": {}}}
+
+cra://debug?externalURL=${PAGE}?n=light
+until-log cra://debug?littleShown=link little shown link: windows=1 .* card=0 .* frame=light light=1 buttons=light
+cra://action/closeLittleWindows
+until-log cra://debug?littleShown=gone little shown gone: windows=0
+
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=card little shown card: windows=1 .* card=1 .* frame=dark
+cra://debug?littleCard=go:${PAGE}?n=frame
+expect-log GET /page\.html\?n=frame
+until-log cra://debug?littleShown=page little shown page: windows=1 .* card=0 .* frame=light light=1 buttons=light
+
+cra://debug?littleFrame=20,20,720,540
+until-log cra://debug?littleShown=resized little shown resized: windows=1 .* size=720x540 .* frame=light
+cra://debug?key=f,3,1048576&page=1&target=little
+until-log cra://debug?littleFind=opened little find opened: visible=1 .* focused=1
+until-log cra://debug?littleShown=find little shown find: windows=1 .* find=dark frame=light
+cra://debug?key=%1B,53,0&target=littleFind
+until-log cra://debug?littleFind=closed little find closed: visible=0
+
+# An open window keeps its appearance. A new one picks up the change.
+cra://action/appearanceDark
+until-log cra://debug?themeShown=switched Cra theme shown switched: .* shell=dark
+until-log cra://debug?littleShown=switched little shown switched: windows=1 .* size=720x540 .* frame=light light=1 buttons=light
+cra://action/closeLittleWindows
+until-log cra://debug?littleShown=closed little shown closed: windows=0
+cra://debug?externalURL=${PAGE}?n=dark
+until-log cra://debug?littleShown=dark little shown dark: windows=1 .* card=0 .* frame=dark light=0 buttons=dark

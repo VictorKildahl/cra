@@ -185,6 +185,15 @@ open class CraBrowser {
     public func copyPicture(in rect: NSRect, pixels: NSSize, completion: @escaping (CGImage?) -> Void) {
         pictureCopies.append((rect, pixels, completion))
     }
+    public private(set) var toolbarSamples: [(corner: NSRect, overview: NSRect, overviewPixels: NSSize, canvasHex: String, completion: (String?, Bool) -> Void)] = []
+    @objc(sampleToolbarInRect:overviewRect:overviewPixels:canvasHex:completion:)
+    public func sampleToolbar(in cornerRect: NSRect, overview overviewRect: NSRect, overviewPixels: NSSize,
+                              canvasHex: String, completion: @escaping (String?, Bool) -> Void) {
+        toolbarSamples.append((cornerRect, overviewRect, overviewPixels, canvasHex, completion))
+    }
+    public func answerToolbarSample(hex: String?, painted: Bool = true) {
+        toolbarSamples.removeFirst().completion(hex, painted)
+    }
     public func answerCopy(with image: CGImage?) { pictureCopies.removeFirst().completion(image) }
     /// Scripts run in the page's own world (a Boost's JavaScript), in order.
     public private(set) var scripts: [String] = []

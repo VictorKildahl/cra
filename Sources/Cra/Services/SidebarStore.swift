@@ -114,6 +114,9 @@ final class SidebarStore {
 
     /// Spaces of Blank Windows (BlankWindow, #220): saved with the window, in no space list.
     private(set) var blankSpaceIDs: Set<UUID> = []
+    /// The Favorite each tab of a dragged-out window was opened from (#2589), this run only: after a relaunch a click on
+    /// the Favorite finds its tab by address.
+    private var draggedOutFavorites: [UUID: UUID] = [:]
 
     /// Told once when a window that shows no tab comes to show one (window, tab): set while Cra has just started on a
     /// new tab, so the log says what opened a tab then (#1298).
@@ -897,7 +900,7 @@ extension SidebarStore {
             invalidateTidySpace(sid)
             var ids = Set<UUID>()
             collectSubtree(of: space, into: &ids)
-            for i in ids { items[i] = nil }
+            for i in ids { items[i] = nil; draggedOutFavorites[i] = nil }
             spaces[sid] = nil
             incognitoSpaceIDs.remove(sid)
             closedIncognito.forget(sid)
@@ -930,8 +933,9 @@ extension SidebarStore {
         let sid = focusedSpaceID(window: window)
         guard isBlank(space: sid), let space = spaces[sid], items[id]?.isTab == true else { return }
         if children(of: space.todayContainerID).isEmpty {
-            let profile = profileID(item: id)
+            let profile = profileID(item: id), from = tornOffSource(of: id)
             spaces[sid]?.profileID = profile
+            spaces[sid]?.tornOffFromSpaceID = from
         }
         moveItem(id, to: space.todayContainerID, index: 0)
         guard items[id]?.parentID == space.todayContainerID else { return }
@@ -944,10 +948,59 @@ extension SidebarStore {
         let sid = focusedSpaceID(window: window)
         guard isBlank(space: sid), let space = spaces[sid], let tab = items[id]?.tab else { return }
         if children(of: space.todayContainerID).isEmpty {
-            let profile = profileID(item: id)
+            let profile = profileID(item: id), from = tornOffSource(of: id)
             spaces[sid]?.profileID = profile
+            spaces[sid]?.tornOffFromSpaceID = from
         }
-        createTab(url: tab.url, title: tab.savedTitle, in: sid, parent: space.todayContainerID, index: 0, window: window)
+        let made = createTab(url: tab.url, title: tab.savedTitle, in: sid, parent: space.todayContainerID, index: 0, window: window)
+        if isFavorite(id) { draggedOutFavorites[made.id] = id }
+    }
+
+    /// The space whose Favorites a window made by dragging `id` out can show (#2589): the tab's, or for a tab of a window
+    /// that was dragged out itself, that window's.
+    private func tornOffSource(of id: UUID) -> UUID? {
+        guard let from = spaceID(ofItem: id) else { return nil }
+        return isBlank(space: from) ? spaces[from]?.tornOffFromSpaceID : from
+    }
+
+    /// The Favorites list a space's sidebar shows: its own, or for a dragged-out window the one it looks up (#2589).
+    func shownFavoritesID(of space: Space) -> UUID { draggedOutFavoritesID(of: space) ?? space.favoritesContainerID }
+
+    private func draggedOutFavoritesID(of space: Space) -> UUID? {
+        guard space.tornOffFromSpaceID != nil else { return nil }
+        return BlankWindow.shownFavorites(of: space, enabled: settings.favoritesInDraggedOutWindows, shared: settings.sharedFavorites,
+                                          source: space.tornOffFromSpaceID.flatMap { spaces[$0] }, lists: profileFavorites)
+    }
+
+    /// The tab a dragged-out window has for a Favorite it shows, nil before the first click on it (#2589).
+    private func draggedOutTab(for favorite: UUID, in space: Space) -> UUID? {
+        guard let page = items[favorite]?.tab?.savedURL else { return nil }
+        return BlankWindow.openTab(for: favorite, page: page, tabs: tabs(under: space.todayContainerID).map { ($0.id, $0.tab?.url ?? "") },
+                                   openedFrom: draggedOutFavorites)
+    }
+
+    /// Whether the window's open tab is the one it opened from this Favorite: its tile is lit then.
+    func showsDraggedOutFavorite(_ id: UUID, window: UUID) -> Bool {
+        let sid = focusedSpaceID(window: window)
+        guard let space = spaces[sid], let open = selectedTabID(in: sid, window: window) else { return false }
+        return draggedOutTab(for: id, in: space) == open
+    }
+
+    /// A Favorite picked in a dragged-out window (#2589) opens its page as a tab of that window, or goes back to the tab it
+    /// opened there. false in every other window, which opens the Favorite itself.
+    @discardableResult
+    func openDraggedOutFavorite(_ id: UUID, window: UUID) -> Bool {
+        let sid = focusedSpaceID(window: window)
+        guard isBlank(space: sid), let space = spaces[sid], let shown = draggedOutFavoritesID(of: space),
+              rootContainerItem(of: id)?.id == shown, let tab = items[id]?.tab else { return false }
+        if let open = draggedOutTab(for: id, in: space) {
+            selectTab(open, window: window)
+            return true
+        }
+        let made = createTab(url: tab.savedURL.isEmpty ? tab.url : tab.savedURL, title: tab.homeTitle ?? tab.savedTitle, in: sid,
+                             parent: space.todayContainerID, window: window, container: tab.containerID)
+        draggedOutFavorites[made.id] = id
+        return true
     }
 
     /// A tab that came into a window's list from another window (a tear-off, or a drop on its

@@ -1,3 +1,5 @@
 #2539  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::aLanguageFurtherDownTheMacsListIsNotPicked  ce4d04df49d8
+#2539  Packages/CraCore/Tests/CraCoreTests/L10nTests.swift::theLanguageChosenInSettingsComesBeforeTheMacs  dc79802878a8
 #2539  Tests/Scenarios/language-chosen-for-cra.scenario  58ee4811264d
 #2539  Tests/Scenarios/language-first-only.scenario  214be3487433
+#2539  Tests/Scenarios/language-setting.scenario  24bfd9d709b0
