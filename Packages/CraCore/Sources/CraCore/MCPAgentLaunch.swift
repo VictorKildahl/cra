@@ -127,8 +127,9 @@ public enum MCPAgentLaunch {
     /// environmentKey): the bridge opens it hidden and in the background, and activating it unhid it, so an agent that
     /// only started had Cra's window in plain view (#1570). Nor when it is `measured` in the background (a scenario, a
     /// benchmark) or restarted into an update (`autoUpdate`) while the user was away.
-    public static func activatesAtLaunch(environment: [String: String], measured: Bool, autoUpdate: Bool) -> Bool {
-        environment[environmentKey] != "1" && !measured && !autoUpdate
+    public static func activatesAtLaunch(environment: [String: String], measured: Bool, autoUpdate: Bool,
+                                         headless: Bool = false) -> Bool {
+        !headless && environment[environmentKey] != "1" && !measured && !autoUpdate
     }
 
     /// The environment Cra restarts itself with (AppDelegate.relaunch keeps it for a copy on its own data folder):
