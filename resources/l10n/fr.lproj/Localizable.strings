@@ -3267,3 +3267,9 @@
 "Change the address" = "Modifier l’adresse";  // Sources/Cra/UI/Settings/CustomSearchEngineRows.swift:191
 "%@ MB" = "%@ Mo";  // Packages/CraCore/Sources/CraCore/Perf/PerfInsights.swift:153
 "%@ GB" = "%@ Go";  // Packages/CraCore/Sources/CraCore/Perf/PerfInsights.swift:154
+
+/* iPhone permission prompts. */
+"Cra opens the camera when a page asks you to take a photo or video, such as for an upload." = "Cra ouvre la caméra lorsqu’une page vous demande de prendre une photo ou de filmer une vidéo, par exemple pour l’envoyer.";  // iOS/Support/Info.plist:NSCameraUsageDescription
+"Cra listens when you search by voice." = "Cra utilise le microphone lorsque vous lancez une recherche vocale.";  // iOS/Support/Info.plist:NSMicrophoneUsageDescription
+"Cra saves the pictures you choose to save from a page to your photos." = "Cra ajoute à votre photothèque les images que vous choisissez d’enregistrer depuis une page.";  // iOS/Support/Info.plist:NSPhotoLibraryAddUsageDescription
+"Cra turns what you say into a search, on this device." = "Cra transforme vos paroles en recherche sur cet appareil.";  // iOS/Support/Info.plist:NSSpeechRecognitionUsageDescription
