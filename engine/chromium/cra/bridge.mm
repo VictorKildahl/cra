@@ -43,6 +43,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "base/no_destructor.h"
@@ -100,6 +102,7 @@
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/permissions/system/system_permission_settings.h"
 #include "chrome/browser/tab_group_sync/tab_group_sync_service_factory.h"
+#include "chrome/browser/history/history_tab_helper.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "chrome/browser/ui/exclusive_access/keyboard_lock_controller.h"
@@ -144,6 +147,7 @@
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_process_host_observer.h"
 #include "content/public/browser/site_instance.h"
+#include "content/public/common/referrer.h"
 #include "content/public/common/result_codes.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
@@ -378,6 +382,104 @@ std::map<content::WebContents*, base::WeakPtr<content::WebContents>>& OpenedFrom
   return *sources;
 }
 
+// A link clicked in a page, or picked in its menu, whose page the app opens itself: a Peek, a Little Window, a split pane,
+// a tab. The app loads the address afresh, as if typed, so its page had nothing of the link that opened it. What
+// Chromium's own new tab would have had waits here for that load (loadURL:), which the app makes during the delegate's
+// answer or just after it; a spare page or the filter lists' wait loads it a moment later.
+//  - `activates`: Chromium counts a page a click on a link of the same site opened as activated by that click, as a
+//    ⌘-clicked tab is, so its video may start with sound (GitHub #2103: YouTube's watch page stayed paused in a Peek).
+//  - `source`, `frame` and `referrer`: the page and the frame the link is in. Chromium keeps visited links apart by
+//    link, page and frame, so without them the link never turned the visited colour (GitHub #2609, Hacker News).
+struct OpenedLink {
+  GURL url;
+  base::TimeTicks at;
+  bool activates = false;
+  base::WeakPtr<content::WebContents> source;
+  std::optional<url::Origin> frame;
+  content::Referrer referrer;
+};
+
+OpenedLink& PendingLink() {
+  static base::NoDestructor<OpenedLink> link;
+  return *link;
+}
+
+// NavigationRequest's ShouldPropagateUserActivation: a click carries over from a page to the same host or the same
+// site, over http(s) only.
+bool ClickCarriesOver(const url::Origin& from, const GURL& to) {
+  if ((from.scheme() != "http" && from.scheme() != "https") || !to.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  if (from.host() == to.host()) {
+    return true;
+  }
+  using net::registry_controlled_domains::GetDomainAndRegistry;
+  using net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES;
+  std::string from_site = GetDomainAndRegistry(from, INCLUDE_PRIVATE_REGISTRIES);
+  return !from_site.empty() && from_site == GetDomainAndRegistry(to, INCLUDE_PRIVATE_REGISTRIES);
+}
+
+// Before the app is asked to open `url`, a link in `source`'s page: what the link gives the page waits for its load.
+void NoteLink(content::WebContents* source,
+              const GURL& url,
+              bool click,
+              const std::optional<url::Origin>& frame,
+              const content::Referrer& referrer) {
+  OpenedLink link;
+  link.url = url;
+  link.at = base::TimeTicks::Now();
+  link.activates = click && ClickCarriesOver(source->GetPrimaryMainFrame()->GetLastCommittedOrigin(), url);
+  link.source = source->GetWeakPtr();
+  link.frame = frame;
+  link.referrer = referrer;
+  PendingLink() = std::move(link);
+}
+
+// The load of `params.url` a link waits for, once, within a few seconds of the click: it goes as the link's own would.
+void TakeLink(content::WebContents* contents, content::NavigationController::LoadURLParams& params) {
+  if (!PendingLink().url.is_valid() || PendingLink().url != params.url) {
+    return;
+  }
+  OpenedLink link = std::exchange(PendingLink(), OpenedLink());
+  if (base::TimeTicks::Now() - link.at >= base::Seconds(5)) {
+    return;
+  }
+  if (link.activates) {
+    params.has_user_gesture = true;
+    params.was_activated = blink::mojom::WasActivatedOption::kYes;
+  }
+  // A page of another profile (Open Link in Incognito Window) learns nothing of the page it came from, as in Chrome.
+  content::WebContents* source = link.source.get();
+  if (!source || source->GetBrowserContext() != contents->GetBrowserContext() || !params.url.SchemeIsHTTPOrHTTPS()) {
+    return;
+  }
+  params.transition_type = ui::PAGE_TRANSITION_LINK;
+  params.initiator_origin = link.frame;
+  params.referrer = link.referrer;
+  // The page the link is in, for the visit's key: Chrome's history hears of it from a new tab Chrome opens.
+  HistoryTabHelper* history = HistoryTabHelper::FromWebContents(source);
+  if (history && source != contents && contents->GetController().IsInitialNavigation()) {
+    static_cast<content::WebContentsObserver*>(history)->DidOpenRequestedURL(
+        contents, source->GetPrimaryMainFrame(), params.url, link.referrer, WindowOpenDisposition::kNewForegroundTab,
+        ui::PAGE_TRANSITION_LINK, /*started_from_context_menu=*/false, /*renderer_initiated=*/true);
+  }
+}
+
+// The link a page Chromium just made is for (DidOpenRequestedURL): the frame it is in and its referrer, which
+// AddNewContents no longer has when it asks LinkOpen.
+OpenedLink& MadeForLink() {
+  static base::NoDestructor<OpenedLink> link;
+  return *link;
+}
+
+void NoteMadeForLink(const GURL& url, content::RenderFrameHost* frame, const content::Referrer& referrer) {
+  OpenedLink link;
+  link.url = url;
+  link.frame = frame->GetLastCommittedOrigin();
+  link.referrer = referrer;
+  MadeForLink() = std::move(link);
+}
+
 // Every CraBrowser that has a page, by its page.
 std::map<content::WebContents*, CraBrowser* __weak>& PagesByContents() {
   static auto* pages = new std::map<content::WebContents*, CraBrowser* __weak>();
@@ -587,6 +689,7 @@ class PageObserver : public content::WebContentsObserver,
     if (new_contents != web_contents()) {
       OpenedURLs()[new_contents] = url;
       OpenedFrom()[new_contents] = web_contents()->GetWeakPtr();
+      NoteMadeForLink(url, source, referrer);
     }
   }
   // Chromium calls this for a Document Picture in Picture window too (documentPictureInPicture.requestWindow): a
@@ -1935,6 +2038,14 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
   }
   id<CraBrowserDelegate> delegate = page.delegate;
   NSString* link = NS(params.link_url.spec());
+  if (command == kMenuOpenLinkNewTab || command == kMenuOpenLinkSplitView || command == kMenuOpenLinkLittleWindow ||
+      command == IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW) {
+    // As Chrome's own menu opens a link (RenderViewContextMenuBase::OpenURLWithExtraHeaders).
+    const GURL& document = params.frame_url.is_empty() ? params.page_url : params.frame_url;
+    NoteLink(contents, params.link_url, false, params.frame_origin,
+             content::Referrer::SanitizeForRequest(
+                 params.link_url, content::Referrer(document.GetAsReferrer(), params.referrer_policy)));
+  }
   switch (command) {
     case kMenuOpenLinkNewTab:
       [delegate browser:page requestsNewTabWithURL:link inBackground:g_link_menu_background];
@@ -2686,55 +2797,6 @@ GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
   return page.SchemeIsHTTPOrHTTPS() ? page : GURL();
 }
 
-// A click that opens a page in a Peek (GitHub #2103). Chromium counts a page a click on a link of the same site opened
-// as activated by that click, as a ⌘-clicked tab is, so its video may start with sound (YouTube's watch page autoplays).
-// A Peek loads the link afresh, as if typed, so its page had no click and its video stayed paused. The click, when it
-// carries over by Chromium's rule, waits here for the Peek's first load of that address (loadURL:), which the app makes
-// during the delegate's answer or just after it; a spare page or the filter lists' wait loads it a moment later.
-struct PeekClick {
-  GURL url;
-  base::TimeTicks at;
-};
-
-PeekClick& PendingPeekClick() {
-  static base::NoDestructor<PeekClick> click;
-  return *click;
-}
-
-// NavigationRequest's ShouldPropagateUserActivation: a click carries over from a page to the same host or the same
-// site, over http(s) only.
-bool ClickCarriesOver(const url::Origin& from, const GURL& to) {
-  if ((from.scheme() != "http" && from.scheme() != "https") || !to.SchemeIsHTTPOrHTTPS()) {
-    return false;
-  }
-  if (from.host() == to.host()) {
-    return true;
-  }
-  using net::registry_controlled_domains::GetDomainAndRegistry;
-  using net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES;
-  std::string from_site = GetDomainAndRegistry(from, INCLUDE_PRIVATE_REGISTRIES);
-  return !from_site.empty() && from_site == GetDomainAndRegistry(to, INCLUDE_PRIVATE_REGISTRIES);
-}
-
-// Before the app is asked whether `url` peeks: a click in `source`'s page that carries over waits for that load.
-void NotePeekClick(content::WebContents* source, const GURL& url, bool user_gesture) {
-  PendingPeekClick() = PeekClick();
-  if (user_gesture && ClickCarriesOver(source->GetPrimaryMainFrame()->GetLastCommittedOrigin(), url)) {
-    PendingPeekClick() = PeekClick{url, base::TimeTicks::Now()};
-  }
-}
-
-// The load of `url` a click waits for, once, within a few seconds of the click.
-bool TakePeekClick(const GURL& url) {
-  PeekClick& click = PendingPeekClick();
-  if (!click.url.is_valid() || click.url != url) {
-    return false;
-  }
-  bool fresh = base::TimeTicks::Now() - click.at < base::Seconds(5);
-  click = PeekClick();
-  return fresh;
-}
-
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in this order: another app's
 // address, a Little Window, a split pane, then a Peek for a clicked target=_blank link (Shift-click: Chrome's new
 // window). window.open with features (a sign-in pop-up) stays a pop-up. `keeps_opener`: a page window.open made
@@ -2745,7 +2807,10 @@ bool LinkOpen(content::WebContents* source,
               const GURL& gurl,
               WindowOpenDisposition disposition,
               bool user_gesture,
-              bool keeps_opener) {
+              bool keeps_opener,
+              const std::optional<url::Origin>& initiator_origin,
+              const content::Referrer& referrer) {
+  OpenedLink made = std::exchange(MadeForLink(), OpenedLink());
   CraBrowser* page = BrowserFor(source);
   if (!page || g_quitting) {
     return false;
@@ -2759,9 +2824,16 @@ bool LinkOpen(content::WebContents* source,
   if (AskAppLink(page, source, gurl, user_gesture, source->GetPrimaryMainFrame()->GetLastCommittedOrigin())) {
     return true;
   }
+  if (!initiator_origin && made.url == gurl) {
+    NoteLink(source, gurl, user_gesture, made.frame, made.referrer);
+  } else {
+    NoteLink(source, gurl, user_gesture, initiator_origin, referrer);
+  }
   if (OpensLittleWindow(page, url, disposition, user_gesture) || OpensSplitPane(page, url, disposition, user_gesture)) {
     return true;
   }
+  // From here the link is Chromium's to open unless it peeks.
+  base::ScopedClosureRunner chromium_opens(base::BindOnce([] { PendingLink() = OpenedLink(); }));
   if (keeps_opener && disposition == WindowOpenDisposition::kNewForegroundTab &&
       [page.delegate respondsToSelector:@selector(browser:keepsOpenedPageForURL:)] &&
       [page.delegate browser:page keepsOpenedPageForURL:url]) {
@@ -2773,13 +2845,12 @@ bool LinkOpen(content::WebContents* source,
       ![page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)]) {
     return false;
   }
-  NotePeekClick(source, gurl, user_gesture);
   bool peeks = [page.delegate browser:page
                       opensPeekForURL:url
                            shiftClick:disposition == WindowOpenDisposition::kNewWindow
                                newTab:disposition == WindowOpenDisposition::kNewForegroundTab];
-  if (!peeks) {
-    PendingPeekClick() = PeekClick();
+  if (peeks) {
+    std::ignore = chromium_opens.Release();
   }
   return peeks;
 }
@@ -2845,11 +2916,12 @@ class CraNavigationThrottle : public content::NavigationThrottle {
         ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) &&
         !(transition & ui::PAGE_TRANSITION_FORWARD_BACK) &&
         [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)]) {
-      NotePeekClick(handle->GetWebContents(), handle->GetURL(), true);
+      NoteLink(handle->GetWebContents(), handle->GetURL(), true, handle->GetInitiatorOrigin(),
+               content::Referrer(handle->GetReferrer()));
       if ([page.delegate browser:page opensPeekForURL:url shiftClick:NO newTab:NO]) {
         return CANCEL_AND_IGNORE;
       }
-      PendingPeekClick() = PeekClick();
+      PendingLink() = OpenedLink();
     }
     return HandsOff(handle, url) ? CANCEL_AND_IGNORE : PROCEED;
   }
@@ -2886,14 +2958,18 @@ void AddNavigationThrottles(content::NavigationThrottleRegistry& registry) {
 
 // Chromium makes an Option-clicked link a download of it; Arc opens it in Split View (#298). The click that asked
 // is the last one in this page, a moment ago.
-bool DownloadIntercept(content::WebContents* contents, const GURL& url) {
+bool DownloadIntercept(content::WebContents* contents, const GURL& url, const std::string& request_origin) {
   CraBrowser* page = BrowserFor(contents);
   if (!page || ![page.delegate respondsToSelector:@selector(browser:opensSplitForDownloadURL:clickModifiers:clickAge:)]) {
     return false;
   }
   NSEventModifierFlags modifiers = 0;
   NSTimeInterval age = LastPressInPage(page, &modifiers);
+  GURL frame(request_origin);
+  NoteLink(contents, url, false, frame.is_valid() ? std::make_optional(url::Origin::Create(frame)) : std::nullopt,
+           content::Referrer());
   if (![page.delegate browser:page opensSplitForDownloadURL:NS(url.spec()) clickModifiers:modifiers clickAge:age]) {
+    PendingLink() = OpenedLink();
     return false;
   }
   g_last_press_time = -1;  // one click, one pane
@@ -4083,11 +4159,8 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   }
   _filterWaitingURL = nil;
   params.transition_type = ui::PAGE_TRANSITION_TYPED;
-  // A Peek's page, which the click that opened it activates as it would the tab it would have opened (#2103).
-  if (cra::TakePeekClick(params.url)) {
-    params.has_user_gesture = true;
-    params.was_activated = blink::mojom::WasActivatedOption::kYes;
-  }
+  // A page a link opened (a Peek's, a Little Window's): it loads as the link's own new tab would (#2103, #2609).
+  TakeLink(_contents, params);
   // A new navigation, counted before Chrome ends the load still under way (which tells the app the page stopped
   // loading) and then starts this one: the app sees the new navigation's number first.
   ++_navigationStarts;

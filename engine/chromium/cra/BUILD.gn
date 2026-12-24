@@ -95,6 +95,7 @@ source_set("core") {
     "//components/sessions",
     "//extensions/browser",
     "//extensions/common:mojom",
+    "//chrome/browser/history",
     "//components/history/core/browser",
     "//chrome/browser/bookmarks",
     "//components/bookmarks/browser",
