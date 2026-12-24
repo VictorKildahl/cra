@@ -793,8 +793,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// lands, when the sidebar takes it over, docked.
     var hiddenLibrary: (view: LibraryView, page: LibraryPage, width: CGFloat, reveal: CGFloat)?
 
-    /// A swipe out of the Library that ended on a hidden sidebar: the rest of it pages nothing.
+    /// A swipe out of the Library that ended on a hidden sidebar, or one a drag sent the Library back from: the rest
+    /// of it pages nothing.
     var swipeSpent = false
+    /// Whether the swipe may go on past the spaces.
+    var swipeEnds = SidebarSwipeEnds()
 
     /// When the "+"'s ring became full, while it is.
     var newSpaceFullSince: CFTimeInterval?
