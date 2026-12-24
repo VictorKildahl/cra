@@ -519,6 +519,7 @@ final class LittleWindow: NSPanel {
     /// A non-activating panel takes clicks without bringing Cra forward; a window brings it. Also once it is an ordinary
     /// panel on a desktop (#581): a click comes the same way as before then (#641).
     override func sendEvent(_ event: NSEvent) {
+        tellKeyIfMismatched(before: event)
         if event.type == .keyDown, AgentPill.isTakeOverKey(event),
            (windowController as? LittleWindowController)?.takeOverHandoff() == true { return }
         if styleMask.contains(.nonactivatingPanel) || styleMask.contains(.titled), !NSApp.isActive,
