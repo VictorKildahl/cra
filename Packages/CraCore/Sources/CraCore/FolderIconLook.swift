@@ -25,3 +25,22 @@ public struct FolderIconLook: Equatable {
         return FolderIconLook(pick: pick, replacesFolder: pick != nil && folder.folderIconReplaces == true)
     }
 }
+
+/// How wide an icon picker is. Arc's is 272 pt, with eight 31 pt columns. A folder's has Inside Folder | Replace Folder
+/// under it, and where a translation of those needs more room than that, the picker grows to fit them and shows as
+/// many more columns as the new width holds.
+public enum IconPickerWidth {
+    public static let arc: Double = 272
+    public static let column: Double = 31
+    static let arcColumns = 8
+
+    /// `footer` is the width of the control under the picker, which keeps 12 pt on each side.
+    public static func fitting(footer: Double) -> Double {
+        let needed = footer + 24
+        return needed <= arc ? arc : max(needed, arc + column)
+    }
+
+    public static func columns(in width: Double) -> Int {
+        arcColumns + max(0, Int((width - arc) / column))
+    }
+}
