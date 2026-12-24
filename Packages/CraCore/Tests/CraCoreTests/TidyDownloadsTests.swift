@@ -8,7 +8,9 @@ struct TidyDownloadsTests {
         let request = TidyDownloads.Request(file: "download.pdf", downloadURL: "https://example.test/download.pdf", language: "French")
         let instructions = TidyDownloads.instructions(for: request)
         #expect(instructions.contains("Comparatif de grille-pain.pdf"))
-        #expect(instructions.contains("Conserve l’extension d’origine."))
+        #expect(instructions.hasPrefix(TidyDownloads.instructions), "Arc's own examples stay")
+        #expect(instructions.hasSuffix("Garde les noms propres et les dates du fichier."))
+        #expect(!instructions.contains("Write responses"))
     }
 
     @Test func promptIncludesLanguageAndURLFallback() {
