@@ -723,3 +723,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
     Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
     app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.
+- 24 Dec 2026, for engine -22: **the app hears when graphics fall back to the CPU** (#2637).
+  - After three crashes of the GPU process close together (one is forgiven per five minutes), Chromium draws on the CPU
+    until the app restarts. `+[CraEngineRuntime setGraphicsFallbackHandler:]` tells the app, once, from
+    `GpuDataManagerObserver`. No patch. The app calls nothing yet; it checks `respondsToSelector:` first.

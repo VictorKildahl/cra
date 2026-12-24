@@ -23,6 +23,7 @@
 #include "cra/extension_install_prompt.h"
 #include "cra/password_prompt.h"
 #include "cra/fetch.h"
+#include "cra/graphics_fallback.h"
 #include "cra/history.h"
 #include "cra/web_apps.h"
 #include "cra/managed_extensions.h"
@@ -36,6 +37,7 @@
 #include <fcntl.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -150,10 +152,12 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/browser_child_process_host_iterator.h"
 #include "content/public/browser/child_process_termination_info.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_process_host_observer.h"
 #include "content/public/browser/site_instance.h"
+#include "content/public/common/process_type.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/result_codes.h"
 #include "content/public/browser/web_contents.h"
@@ -3118,6 +3122,19 @@ bool HandleDebugMethod(content::WebContents* contents,
         },
         browser->GetWeakPtr()));
     result->Set("closing", true);
+    return true;
+  }
+  if (method == "Cra.debugCrashGpu") {
+    // Ends the GPU process as a crash does; three in a row and Chromium draws on the CPU (graphics_fallback.h, #2637).
+    // Answers with the process, so a scenario can wait for the next one, or nothing between two of them.
+    for (content::BrowserChildProcessHostIterator it(content::PROCESS_TYPE_GPU); !it.Done(); ++it) {
+      const base::Process& process = it.GetProcess();
+      if (process.IsValid()) {
+        result->Set("ended", static_cast<int>(process.Pid()));
+        kill(process.Pid(), SIGKILL);
+        break;
+      }
+    }
     return true;
   }
   if (method == "Cra.debugSystemPermission") {
@@ -6172,6 +6189,11 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          ? nullptr
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   return cra::DeleteHistoryURL(profile, url);
+}
++ (void)setGraphicsFallbackHandler:(void (^)(void))handler {
+  [self whenReady:^{
+    cra::WatchGraphicsFallback(handler);
+  }];
 }
 + (void)seedSiteSearches:(NSArray<NSDictionary<NSString*, NSString*>*>*)steps
                 profilePath:(NSString*)profilePath

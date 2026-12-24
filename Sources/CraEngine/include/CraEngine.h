@@ -936,6 +936,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// quitting (try again later); it never runs when Cra quits while the history takes the rows.
 + (void)importHistoryFrom:(NSString *)database query:(NSString *)query profilePath:(nullable NSString *)profilePath
                completion:(void (^)(NSInteger added))completion;
+/// Called on the main thread, at most once per run, when Chromium gives up on the GPU and draws on the CPU until the app
+/// restarts, as it does after three crashes of the GPU process close together (GitHub #2637). Never on a Mac whose GPU
+/// Chromium doesn't use to begin with. Not in an engine built before it: ask respondsToSelector: first.
++ (void)setGraphicsFallbackHandler:(void (^)(void))handler;
 /// Arc's site searches into the profile's keywords (nil profilePath is Default), where Arc put them (GitHub #2563):
 /// `steps` are CraCore SiteSearchSeed.Step's fields, each checked against the keywords once they have loaded, so one the
 /// table has overtaken does what fits it now. Doesn't load the profile. `completion` on the main queue: YES once the
