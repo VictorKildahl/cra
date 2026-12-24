@@ -1223,7 +1223,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 self.liveFrameCount += 1
                 if let item = self.item(id) { self.setNeedsDisplay(self.rect(item.frame).insetBy(dx: -2, dy: -2)) }
             }
-            live.isSeen = { [weak self] in self?.window?.occlusionState.contains(.visible) == true && self?.isInView(id) == true }
+            live.isSeen = { [weak self] in self.map { $0.windowIsSeen($0) && $0.isInView(id) } == true }
             live.onFail = { [weak self] in
                 guard let self else { return }
                 self.lives[id] = nil
@@ -1233,6 +1233,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             lives[id] = live
         }
     }
+
+    /// Whether the window can be seen. The harness stands in for it: its window never is.
+    var windowIsSeen: (EaselSheetView) -> Bool = { $0.window?.occlusionState.contains(.visible) == true }
 
     /// Whether any of an item is in the part of the canvas the pane shows.
     func isInView(_ id: UUID) -> Bool { item(id).map { rect($0.frame).intersects(visibleRect) } == true }

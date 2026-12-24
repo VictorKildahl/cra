@@ -1411,10 +1411,14 @@ enum EaselCanvasTests {
         liveSheet.setFrameSize(NSSize(width: 1000, height: 3000))
         pane.documentView = liveSheet
         window.contentView = pane
+        liveSheet.windowIsSeen = { _ in true }
         for (y, seen) in [(0, false), (810, true), (1300, true), (1390, true), (1410, false)] as [(CGFloat, Bool)] {
             pane.contentView.scroll(to: NSPoint(x: 0, y: y))
-            precondition(liveSheet.isInView(capture.id) == seen, "scrolled to \(y), the live card is \(seen ? "in" : "out of") view")
+            precondition(made[0].isSeen() == seen, "scrolled to \(y), the live card is \(seen ? "in" : "out of") view")
         }
+        pane.contentView.scroll(to: NSPoint(x: 0, y: 1300))
+        liveSheet.windowIsSeen = { _ in false }
+        precondition(!made[0].isSeen(), "a card in view takes no pictures while its window is out of sight")
         window.contentView = liveSheet
         made[0].onFrame(NSImage(size: NSSize(width: 200, height: 100)))
         precondition(liveSheet.liveImages[capture.id] != nil, "the page's pictures reach the card")
