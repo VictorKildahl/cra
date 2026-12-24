@@ -82,7 +82,7 @@ extension InstantLinksService {
         guard isAvailable(store), !TidyTabsService.fakeModel else { return }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), warmSession == nil {
-            let session = LanguageModelSession(instructions: InstantLinks.instructions)
+            let session = LanguageModelSession(instructions: InstantLinks.instructions())
             session.prewarm()
             warmSession = session
         }
@@ -199,7 +199,7 @@ extension InstantLinksService {
         }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
-            let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions)
+            let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions())
             warmSession = nil
             do {
                 let answer = try await session.respond(to: phrase, generating: InstantLinksAnswer.self,
