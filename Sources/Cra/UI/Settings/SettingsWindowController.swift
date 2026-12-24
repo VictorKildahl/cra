@@ -145,8 +145,9 @@ final class SettingsNavigation {
     }
 }
 
-/// Arc's Settings window (measured on Arc 1.172.2, 11 and 12 Nov 2026, GitHub #372): fixed, close button only, the
-/// tab's name as its title and a toolbar of tabs 32 pt down. It opens on the first tab every time, in the same place,
+/// Arc's Settings window (measured on Arc 1.172.2, 11 and 12 Nov 2026, GitHub #372): close button only, the
+/// tab's name as its title and a toolbar of tabs 32 pt down. Arc's is fixed; Cra's can be dragged taller, never shorter
+/// than it opens or wider (Discussion #2138). It opens on the first tab every time, in the same place,
 /// and a tab switch is instant. Arc's is 684 × 650; Cra's is wider by the list of pages down the left of a tab that
 /// has them, so the page beside it keeps Arc's width (Pacct's mockups, 11 Dec 2026). The tabs are drawn by the content view under a transparent title
 /// bar: macOS 26 would wrap toolbar items in a glass capsule that Arc's don't have.
@@ -198,17 +199,25 @@ final class SettingsWindowController: NSWindowController {
         if let pick, found.indices.contains(pick - 1) { nav.reveal(found[pick - 1]) }
     }
     func didShow() { nav.didShow() }
-    /// Arc opens Settings on its first tab each time it is opened, not on the one used last.
-    func showFirstTabIfClosed() { if window?.isVisible != true { nav.reset() } }
+    /// Arc opens Settings on its first tab each time it is opened, not on the one used last. A height it was dragged to
+    /// stays, within the screen.
+    func showFirstTabIfClosed() {
+        guard let window, !window.isVisible else { return }
+        nav.reset()
+        window.setFrame(SettingsWindowFrame.reopened(window.frame, openingHeight: SettingsMetrics.windowSize.height,
+                                                     screens: NSScreen.screens.map(\.visibleFrame)), display: false)
+    }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry, sync: SettingsSyncService, actions: SettingsActions) {
         nav = SettingsNavigation(store: store)
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
-                                    styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+                                    styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                                    backing: .buffered, defer: false)
         super.init(window: window)
         nav.gateState = { [weak store] in
             SettingsGate.State(settings: store?.settings ?? AppSettings(), localAgents: MCPServer.shared.enabled)
         }
+        window.openSearch = { [nav] in nav.startSearch() }
         window.title = SettingsTab.first.title(fullName: store.memberFullName)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -217,7 +226,8 @@ final class SettingsWindowController: NSWindowController {
         window.backgroundColor = SettingsPalette.window
         // Opened from a full-screen window, Settings comes over it on that window's Space, as Arc's and Safari's
         // do, instead of macOS swiping back to a Desktop to show it; one shown before follows to the active Space (#431).
-        window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
+        // Resizable windows can be tiled beside a full-screen one; this one stays out of that.
+        window.collectionBehavior = [.fullScreenAuxiliary, .fullScreenDisallowsTiling, .moveToActiveSpace]
         let root = SettingsRoot(nav: nav, actions: actions) { [weak window, weak store] tab in
             window?.title = tab.title(fullName: store?.memberFullName ?? NSFullUserName())
         }
@@ -226,6 +236,12 @@ final class SettingsWindowController: NSWindowController {
         host.sizingOptions = []
         window.contentViewController = host
         window.setContentSize(SettingsMetrics.windowSize)
+        // Only its height grows. On the view, not in contentMinSize and contentMaxSize: AppKit resets both once a
+        // window whose content is a hosting controller's is shown (macOS 27.3).
+        NSLayoutConstraint.activate([
+            host.view.widthAnchor.constraint(equalToConstant: SettingsMetrics.windowSize.width),
+            host.view.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.windowSize.height),
+        ])
         window.centerOnTestScreen()
         // On screen: shown and not entirely covered (the window needn't be key).
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
@@ -250,7 +266,28 @@ final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
 
-    /// Fixed-size dialog larger than yabai's 500×500 undersized threshold: AppKit reports a main-capable
+    var openSearch: () -> Void = {}
+    /// Only a key nothing in the window took gets here, so "/" in a text field is typed there.
+    override func keyDown(with event: NSEvent) {
+        if SettingsSearch.opens(typing: event.characters, modifiers: .init(rawValue: event.modifierFlags.rawValue)) {
+            openSearch()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    /// It is resizable only to be dragged taller: the green button stays off, each time it is shown, and Window ▸ Zoom
+    /// and a double-click on the title bar leave it alone.
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        super.makeKeyAndOrderFront(sender)
+        standardWindowButton(.zoomButton)?.isEnabled = false
+    }
+    override func zoom(_ sender: Any?) {}
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action != #selector(NSWindow.performZoom(_:)) && super.validateMenuItem(menuItem)
+    }
+
+    /// Dialog larger than yabai's 500×500 undersized threshold: AppKit reports a main-capable
     /// NSWindow as AXStandardWindow, so yabai tiled it into a BSP slot (#1956). Answering AXDialog lets
     /// yabai auto-float it while keeping it a real window and keeping AeroSpace's workspace placement.
     /// Clients ask by attribute name, which NSWindow answers without its getter, so both answer alike.
@@ -313,7 +350,7 @@ struct SettingsRoot: View {
                 .allowsHitTesting(false)
         }
         // Search (#1089, Cra's own, Victor's pick of three on 2 Dec): a magnifier at the title bar's right end, and
-        // ⌘F, put the field in the tabs' place; again, or Esc, puts the tabs back.
+        // ⌘F, put the field in the tabs' place; again, or Esc, puts the tabs back. "/" opens it too (SettingsWindow).
         .overlay(alignment: .topTrailing) {
             Button { nav.searching ? nav.endSearch() : nav.startSearch() } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))

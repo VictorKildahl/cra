@@ -1284,7 +1284,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         protectedVideoPrompt = wanted
         guard let wanted, let prompt, let window, window.isVisible else { return protectedVideoPrompt = nil }
         let answer = { [weak self] (choice: ProtectedVideoPrompt.Choice?) in
-            ShinyToast.Action(title: choice?.rawValue ?? "", run: { self?.answerProtectedVideo(wanted.tab, choice) }, answers: true)
+            ShinyToast.Action(title: choice?.title ?? "", run: { self?.answerProtectedVideo(wanted.tab, choice) }, answers: true)
         }
         toast.show(ProtectedVideoPrompt.text, action: prompt.choices.first.map(answer),
                    second: prompt.choices.count > 1 ? answer(prompt.choices[1]) : nil,

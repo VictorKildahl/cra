@@ -205,7 +205,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "downloadLocations", "newDocumentApps", "newTabPageAddress", "profileAutoArchive", "askToCleanUpTabs", "oldTabsCardAnswers", "hasSeenImportPrompt", "introPlayed", "toolbarDefaultMigrated", "newTabButtonDefaultMigrated", "commandBarScopeMigrated", "splitStacksDefaultMigrated", "backgroundTabsBelowCurrentDefaultMigrated",
         "littleWindowOnOptionCommandClickDefaultMigrated", "warnBeforeQuittingDefaultMigrated", "siteSearchHistoryDefaultMigrated",
         "autoArchiveDays", "sendAnonymousData", "shareUsageStats", "askedToShare", "askedToStar", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
-        "recentGroupColors", "homeHiddenSites", "homePage", "memberName", "customSearchEngines",
+        "recentGroupColors", "homeHiddenSites", "homePage", "memberName", "customSearchEngines", "siteSearchAddresses",
         "adaptiveDarkSites", "favoriteBadgeOffHosts", "lightWebsites", "pausedFilterHosts", "personalBlockFilters",
     ]
 

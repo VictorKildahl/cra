@@ -1019,7 +1019,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// can't be read (Arc: "Sign back in to GitHub.", "Login with SSO to unlock this folder").
     private static func liveStatus(_ item: SidebarItem, hasTabs: Bool) -> (text: String, url: String?)? {
         guard let live = item.liveFolder, !hasTabs else { return nil }
-        guard let plugin = live.plugin else { return nil }
+        guard let plugin = live.plugin?.localized else { return nil }
         if live.lastError == .notSignedIn, let text = plugin.signInWarning { return (text, plugin.signIn?.url) }
         if live.lastError != nil, let text = plugin.failureText { return (text, plugin.failureURL) }
         if let text = plugin.heldBackWarning { return (text, plugin.heldBackActions.first?.url) }

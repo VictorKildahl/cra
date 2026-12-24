@@ -1,0 +1,6 @@
+#2495  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::aSpaceMadeForSomethingElseLeavesTheShadowAndTheAskingEnds  09ba7d8bd666
+#2495  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::missionControlMayBeListedAMomentLater  9e286f76b3a0
+#2495  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::nothingPutsTheShadowBackWhileItIsOut  eb52130b87e0
+#2495  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::onlyMacOS15NeedsIt  4b465ee01867
+#2495  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::theShadowIsOutUntilMissionControlHasClosed  7e884c49df75
+#2495  Tests/Scenarios/window-shadow-mission-control-macos15.scenario  6ec215fc0f26

@@ -1,0 +1,42 @@
+# promise: #2585
+# AppKit's key window that says it isn't key (Cra went behind and came forward again at once): the page in it was never
+# told that its window is key, and Chromium refused it full screen until a reload, F and the player's button alike. The
+# next key or click tells the window first (CraCore KeyWindowMismatch), so the page's own F gets its full screen, and so
+# does a request after a click.
+requires screen
+# Cra has to come to the front to have a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/sound-video.html?n=video
+expect-log GET /sound-video.html\?n=video
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.addEventListener('keydown',e=>{if(e.key=='g')document.documentElement.requestFullscreen().then(()=>window.went='full screen',e=>window.went=e.message)}),'listens')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"listens"
+cra://debug?keyMismatch=1
+wait 1
+cra://debug?keyMismatch=apart
+expect-log key window apart: app says main, window says not key
+cra://debug?key=g,5,0&page=1&app=1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'key: '+window.went"}
+expect-log Cra cdp Runtime.evaluate .*"value":"key: full screen"
+cra://debug?keyMismatch=key
+expect-log key window key: app says main, window says key
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"left"
+wait 2
+cra://debug?keyMismatch=1
+wait 1
+cra://debug?keyMismatch=again
+expect-log key window again: app says main, window says not key
+cra://debug?clickAt=700,400
+wait 1
+cra://debug?keyMismatch=click
+expect-log key window click: app says main, window says key
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'click: full screen',e=>'click: '+e.message)","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"click: full screen"

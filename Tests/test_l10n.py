@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import plistlib
 import re
 import shutil
 import tempfile
@@ -400,6 +401,89 @@ class LiveFolderPlugins(unittest.TestCase):
         self.assertEqual(len(extracted), 1)
         self.assertEqual(extracted[0][1]["command"]["title"], "New Demo Live Folder")
         self.assertEqual(extracted[0][1]["command"]["description"], "Watch demo items.")
+
+
+class PluginAndPermissionTexts(unittest.TestCase):
+    """The rest of shiroemons' list on Discussion #240: what the live folder plugins say, and macOS's permission prompts."""
+
+    def test_what_the_bundled_plugins_say_is_translated(self):
+        found = _repo_keys()
+        for text in ("Review Requests", "Not signed in to GitHub", "Sign In to %@ with SSO…", "Last 24 hours", "Item Limit",
+                     "Repositories with active pull requests.", "Sign In to Google…", "No Jira issues match your filters",
+                     "New articles from this feed will show up here automatically", "Add an RSS Live Folder",
+                     "SSO ensures all of your organizations’ PRs appear", "Login with SSO to unlock this folder"):
+            self.assertIn(text, found)
+            self.assertIn("mac", found[text].platforms, text)
+
+    def test_a_plugins_text_is_read_off_its_script(self):
+        script = """
+const presentation = {folderTitle: "Tickets", icon: "icon.svg", filters: [{id: "mine", title: "My \\"own\\" 100%"}],
+    setup: {key: "server", placeholder: "https://a.com"}, statusMessages: {network: "No connection"}};
+return {warning: orgs.length ? "Log in first" : null, title: "Open " + org + " now…", message: text, instanceLabel: "A (" + host + ")"};
+"""
+        self.assertEqual([t for t, _ in l10n.plugin_texts(script)],
+                         ["Tickets", 'My "own" 100%%', "No connection", "Log in first", "Open %@ now…"])
+
+    def test_macos_permission_prompts_are_translated(self):
+        found = _repo_keys()
+        self.assertIn("Web sites you visit can ask to use the camera.", found)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "l10n" / "ru.lproj").mkdir(parents=True)
+            (root / "l10n" / "tr.lproj").mkdir()
+            (root / "l10n" / "shipped.txt").write_text("ru mac\n", encoding="utf-8")
+            for code in ("ru", "tr"):
+                (root / "l10n" / f"{code}.lproj" / "Localizable.strings").write_text(
+                    '"Use the \\"camera\\"." = "Камера \\"да\\".";\n"Close Tab" = "x";\n', encoding="utf-8")
+            (root / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleName": "Cra", "NSCameraUsageDescription": 'Use the "camera".', "NSMicrophoneUsageDescription": "Use the microphone."}))
+            saved, l10n.L10N = l10n.L10N, str(root / "l10n")
+            try:
+                l10n.write_info_strings(str(root / "Info.plist"), str(root / "out"), "mac")
+            finally:
+                l10n.L10N = saved
+            # Only what a shipped language translates: macOS shows Info.plist's English for the rest.
+            self.assertEqual(sorted(p.name for p in (root / "out").iterdir()), ["ru.lproj"])
+            entries, errors = l10n.read_strings(str(root / "out" / "ru.lproj" / "InfoPlist.strings"))
+            self.assertEqual(errors, [])
+            self.assertEqual([(k, v) for k, v, _ in entries], [("NSCameraUsageDescription", 'Камера "да".')])
+
+    def test_the_iphones_permission_prompts_are_translated(self):
+        prompts = l10n.permission_texts(str(ROOT / "iOS/Support/Info.plist"))
+        self.assertEqual(len(prompts), 5)
+        found = _repo_keys()
+        for text in prompts.values():
+            self.assertIn(text, found)
+            self.assertIn("ios", found[text].platforms, text)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for code in ("ru", "tr"):
+                (root / "l10n" / f"{code}.lproj").mkdir(parents=True)
+                (root / "l10n" / f"{code}.lproj" / "Localizable.strings").write_text('"Use the camera." = "x";\n', encoding="utf-8")
+            (root / "l10n" / "shipped.txt").write_text("ru mac\ntr ios\n", encoding="utf-8")
+            (root / "Info.plist").write_bytes(plistlib.dumps({"NSCameraUsageDescription": "Use the camera."}))
+            saved, l10n.L10N = l10n.L10N, str(root / "l10n")
+            try:
+                l10n.main(["l10n.py", "infoplist", str(root / "Info.plist"), str(root / "out"), "--platform", "ios"])
+            finally:
+                l10n.L10N = saved
+            self.assertEqual([p.name for p in (root / "out").iterdir()], ["tr.lproj"], "only the iPhone's languages")
+        # The app's build writes them into the app, where iOS reads them.
+        project = (ROOT / "iOS/Cra.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+        self.assertRegex(project, r"l10n\.py.* infoplist .*Support/Info\.plist.*UNLOCALIZED_RESOURCES_FOLDER_PATH.*--platform ios")
+
+    def test_the_apps_other_english_texts_are_translated(self):
+        found = _repo_keys()
+        for text in ("Once", "Always", "Default", "My Boost", "Other Bookmarks", "Container %@", "%@ in %@", "Expand", "Collapse",
+                     "Use Website Color", "Use Desktop Wallpaper", "That file is not an image.", "That folder has no manifest.json.",
+                     "Installed %@.", "Installed %@ and the skill for %@.", "Cra couldn’t write %@."):
+            self.assertIn(text, found)
+        app = ROOT / "Sources/Cra"
+        for path, english in (("UI/Sidebar/List/SidebarMenus.swift", r'named: "New Folder"|name: "Container'),
+                              ("Services/WebKit/WebKitBrowser.swift", r'buttons: \["OK"'),
+                              ("Services/ExtensionStore.swift", r'NSLocalizedDescriptionKey: "'),
+                              ("UI/Settings/GeneralPage.swift", r'\?\? "Default"')):
+            self.assertNotRegex((app / path).read_text(encoding="utf-8"), english, path)
 
 
 class CoreAndShownGuardrails(unittest.TestCase):

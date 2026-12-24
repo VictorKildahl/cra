@@ -389,7 +389,7 @@ extension LiveFolderManager {
                     }
                 }
                 if let title = snapshot.folderTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !title.isEmpty, store.item(id)?.title == entry.presentation.folderTitle {
+                   !title.isEmpty, entry.presentation.namedByDefault(store.item(id)?.title) {
                     store.rename(id, to: title)
                 }
             } catch {

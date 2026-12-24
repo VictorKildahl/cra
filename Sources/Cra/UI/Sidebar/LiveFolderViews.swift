@@ -33,6 +33,6 @@ enum LiveFolderText {
     }
 
     static func status(_ error: LiveFolderError, live: LiveFolderData) -> String {
-        LiveFolderPluginStore.shared.entry(for: live)?.presentation.statusMessages[error.rawValue] ?? L10n.tr("Failed to update")
+        LiveFolderPluginStore.shared.entry(for: live)?.shown.statusMessages[error.rawValue] ?? L10n.tr("Failed to update")
     }
 }
