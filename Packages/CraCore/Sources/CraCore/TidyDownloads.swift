@@ -76,7 +76,13 @@ public enum TidyDownloads {
 
     /// Arc ends its instructions with the language to answer in.
     public static func instructions(for request: Request) -> String {
-        instructions + "\nWrite responses (but not JSON keys) in \(request.responseLanguage)"
+        if request.responseLanguage == "French" {
+            return """
+            Renomme un fichier téléchargé avec un nom clair et court en français, même si le nom d’origine ou le titre de la page est en anglais. Utilise deux à quatre mots. Garde le sujet, les noms propres et les informations utiles. Si le nom est générique, précise le sujet avec le titre de l’onglet. Retire les identifiants générés, les suffixes de copie et les secondes des dates. Conserve l’extension d’origine.
+            Exemples : Toaster comparisons 426.pdf → Comparatif de grille-pain.pdf ; image_729.png avec le titre « Golden Gate Bridge at sunset » → Golden Gate au coucher du soleil.png.
+            """
+        }
+        return instructions + "\nWrite responses (but not JSON keys) in \(request.responseLanguage)"
     }
 
     /// The model's answer as a file name in the same folder, or nil when it isn't usable: empty,
