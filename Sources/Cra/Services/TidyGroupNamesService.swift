@@ -73,7 +73,7 @@ final class TidyGroupNamesService {
                                   isLinkGroup: folder.isLinkGroup, title: folder.title, tabs: tabs,
                                   siteNames: siteNames(of: id, tabs: tabs, store: store)),
               let asked = folder.title else { return }
-        let language = LinkGroupNames.language()
+        let language = L10n.modelResponseLanguage
         let request = Request(askedTitle: asked)
         requests[id] = request
         let generate = self.generate

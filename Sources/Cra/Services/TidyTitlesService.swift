@@ -97,9 +97,7 @@ extension TidyTitlesService {
         let shown = TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url)
         let title = item.displayTitle
         let url = tab.url
-        let language = Locale.preferredLanguages.first.flatMap {
-            Locale(identifier: "en_US").localizedString(forLanguageCode: $0)
-        } ?? "English"
+        let language = L10n.modelResponseLanguage
         // Programmatic pins fall back to the store's active window at pin time.
         let request = Request(shown: shown, homeURL: tab.savedURL,
                               windowID: store.pinningWindowID ?? store.activeWindowID, started: store.clock.now)

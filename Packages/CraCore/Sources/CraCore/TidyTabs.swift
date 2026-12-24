@@ -130,9 +130,26 @@ public enum TidyTabs {
         /// Whether the prompt names them, before the tabs (#2167). macOS 26's model filed almost every tab
         /// into listed groups (#443, 35 of 41); macOS 27's reuses them for tabs that fit and leaves the rest.
         public let listsExistingGroups: Bool
+        public let language: String
         public var tabIDs: [UUID] { tabs.map(\.id) }
         public var prompt: String { TidyTabs.prompt(tabs: tabs, listing: listsExistingGroups ? existingGroups : []) }
-        public var promptBytes: Int { TidyTabs.instructions.utf8.count + prompt.utf8.count }
+        public var modelInstructions: String {
+            switch language {
+            case "English": return TidyTabs.instructions
+            case "French":
+                return """
+                Classe les onglets par sujet, tâche, voyage ou projet. Donne un nom court en français à chaque groupe, \
+                même si les titres des pages sont en anglais. Attribue exactement le même nom aux onglets d’un même sujet, \
+                quel que soit leur site. Réutilise mot pour mot le nom d’un groupe existant quand il convient. \
+                Donne un nom distinct aux onglets isolés. Conserve les noms propres.
+                Exemple pour 0: Movie showtimes, 1: Toaster reviews, 2: Pavilion Theater :
+                {"assignments":[{"tab":0,"group":"Cinéma"},{"tab":1,"group":"Grille-pain"},{"tab":2,"group":"Cinéma"}]}
+                """
+            default:
+                return "Write new group names in \(language), regardless of the tab titles' language. Keep existing group names exactly as provided.\n" + TidyTabs.instructions
+            }
+        }
+        public var promptBytes: Int { modelInstructions.utf8.count + prompt.utf8.count }
         /// Room for one assignment per tab; a reserve and cap, not a promised tokenization.
         public var responseTokens: Int { max(TidyTabs.minimumResponseTokens, tabs.count * 32) }
         /// Older SDKs cannot count tokens. Treat each prompt byte as one token, plus fixed reserves.
@@ -154,21 +171,22 @@ public enum TidyTabs {
         public func reduced() -> Request? {
             guard tabs.count > 1 else { return nil }
             return Request(tabs: Array(tabs.prefix(tabs.count / 2)), existingGroups: existingGroups,
-                           listsExistingGroups: listsExistingGroups)
+                           listsExistingGroups: listsExistingGroups, language: language)
         }
     }
 
     /// The tabs that fit the prompt's budget, in the order given (unseen first: `requestOrder`). Listed
     /// groups (`listingExistingGroups`) count in the budget.
     public static func request(tabs: [Tab], existingGroups: [ExistingGroup],
-                               maximumBytes: Int = fallbackPromptBytes, listingExistingGroups: Bool = false) -> Request? {
-        var fitted = Request(tabs: [], existingGroups: existingGroups, listsExistingGroups: listingExistingGroups)
+                               maximumBytes: Int = fallbackPromptBytes, listingExistingGroups: Bool = false,
+                               language: String = "English") -> Request? {
+        var fitted = Request(tabs: [], existingGroups: existingGroups, listsExistingGroups: listingExistingGroups, language: language)
         for tab in tabs.prefix(maximumTabs) {
             let host = bounded(tab.host, bytes: 160)
             let title = bounded(tab.title, bytes: 160)
             let safe = Tab(id: tab.id, title: clip(title.isEmpty ? host : title, maximumTitleLength), host: host)
             let next = Request(tabs: fitted.tabs + [safe], existingGroups: existingGroups,
-                               listsExistingGroups: listingExistingGroups)
+                               listsExistingGroups: listingExistingGroups, language: language)
             guard next.promptBytes <= maximumBytes else { break }
             fitted = next
         }

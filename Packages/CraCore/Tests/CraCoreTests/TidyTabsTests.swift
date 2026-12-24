@@ -431,6 +431,23 @@ struct TidyGroupNamingTests {
         #expect(named.newGroups == [.init(name: "Movies", tabs: [5, 6])])
     }
 
+    @Test func newTidyNamesFollowTheAppLanguage() throws {
+        let fr = L10nCatalog(language: "fr", strings: [:])
+        let language = L10n.using(fr) { L10n.modelResponseLanguage }
+        #expect(language == "French")
+        let tabs = [TidyTabs.Tab(id: UUID(), title: "Movie showtimes", host: "example.com"),
+                    TidyTabs.Tab(id: UUID(), title: "Toaster reviews", host: "example.org")]
+        let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [], language: language))
+        #expect(request.modelInstructions.contains("en français"))
+        #expect(request.modelInstructions.contains("Grille-pain"))
+        #expect(request.promptBytes == request.modelInstructions.utf8.count + request.prompt.utf8.count)
+        #expect(request.reduced()?.modelInstructions == request.modelInstructions)
+        #expect(LinkGroupNames.instructions(language: language).contains("nom court en français"))
+        #expect(L10n.using(.english) { L10n.modelResponseLanguage } == "English")
+        #expect(L10n.using(L10nCatalog(language: L10nCatalog.pseudoLanguage, strings: [:])) { L10n.modelResponseLanguage } == "English")
+        #expect(L10n.using(L10nCatalog(language: "tr", strings: [:])) { L10n.modelResponseLanguage } == "Turkish")
+    }
+
     @Test func namesAreInTheMacsLanguage() {
         #expect(LinkGroupNames.language(preferred: ["da-DK", "en-DK"]) == "Danish")
         #expect(LinkGroupNames.language(preferred: []) == "English")
