@@ -1,5 +1,6 @@
 import CraCore
 import Foundation
+import JavaScriptCore
 import Testing
 
 /// Arc's Live Calendar on a Google Calendar favorite, read through the Calendar embed's client.
@@ -9,6 +10,24 @@ struct CalendarPreviewTests {
         c.timeZone = TimeZone(identifier: "UTC")!
         return c
     }()
+
+    /// A signed-out profile's embed goes to Google's sign-in page: "Not signed in" at once, not "Failed to update" after
+    /// 15 s. The embed itself keeps waiting for its client.
+    @Test func aSignedOutPageAnswersWithoutWaitingForTheClient() throws {
+        func answer(host: String) throws -> String? {
+            let js = try #require(JSContext())
+            js.evaluateScript("""
+            var window = this, answer = null;
+            var location = {hostname: '\(host)'};
+            function setTimeout() {}
+            """)
+            js.evaluateScript(CalendarPreview.fetchScript(from: Self.at(0), to: Self.at(23)) + ".then(a => { answer = a })")
+            #expect(js.exception == nil)
+            return js.objectForKeyedSubscript("answer").flatMap { $0.isNull ? nil : $0.toString() }
+        }
+        #expect(CalendarPreview.parse(try #require(try answer(host: "accounts.google.com"))) == .signedOut)
+        #expect(try answer(host: "calendar.google.com") == nil)
+    }
 
     static func at(_ h: Int, _ m: Int = 0) -> Date {
         utc.date(from: DateComponents(year: 2026, month: 11, day: 8, hour: h, minute: m))!
