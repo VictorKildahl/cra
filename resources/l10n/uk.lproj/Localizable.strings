@@ -1024,7 +1024,7 @@
 "Strict" = "Суворе";
 "Pick lists one by one, add a list by its address or write your own filters." = "Вибирайте списки по одному, додавайте їх за адресою або пишіть власні фільтри.";
 "Advanced…" = "Додатково…";
-"Allow Cra to Use Passkeys…" = "Дозволити Cra використовувати ключі доступу…";
+"Allow Cra to Use Passkeys…" = "Дозволити Cra використовувати ключі допуску…";
 "Open System Settings" = "Відкрити Системні параметри";
 "Show What’s Sent" = "Показати, що надсилається";
 "How Cra handles your data" = "Як Cra поводиться з вашими даними";
@@ -2261,10 +2261,10 @@
 "just now" = "щойно";
 "You can watch up to %@ pages. Remove one to watch this page." = "Можна стежити щонайбільше за такою кількістю сторінок: %@. Вилучіть одну, щоб стежити за цією.";
 "Cra is already watching this page." = "Cra вже стежить за цією сторінкою.";
-"This copy can’t use the Mac’s passkeys. Cra from crabrowser.app can." = "Ця копія не може використовувати ключі доступу Mac. Cra з crabrowser.app — може.";
-"Set up a passkey app in System Settings ▸ AutoFill & Passwords." = "Налаштуйте програму для ключів доступу в меню «Системні параметри» ▸ «Автозаповнення і паролі».";
-"Let websites use the passkeys saved on this Mac." = "Дозволити сайтам використовувати ключі доступу, збережені на цьому Mac.";
-"Websites can use the passkeys saved on this Mac." = "Сайти можуть використовувати ключі доступу, збережені на цьому Mac.";
+"This copy can’t use the Mac’s passkeys. Cra from crabrowser.app can." = "Ця копія не може використовувати ключі допуску Mac. Cra з crabrowser.app — може.";
+"Set up a passkey app in System Settings ▸ AutoFill & Passwords." = "Налаштуйте програму для ключів допуску в меню «Системні параметри» ▸ «Автозаповнення і паролі».";
+"Let websites use the passkeys saved on this Mac." = "Дозволити сайтам використовувати ключі допуску, збережені на цьому Mac.";
+"Websites can use the passkeys saved on this Mac." = "Сайти можуть використовувати ключі допуску, збережені на цьому Mac.";
 "Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers." = "Дозвольте Cra в меню «Приватність і безпека» ▸ «Доступ до ключів допуску для браузерів».";
 "Save this password?" = "Зберегти цей пароль?";
 "Save password for %@?" = "Зберегти пароль для %@?";
@@ -2954,7 +2954,7 @@
 "Create folders from the sidebar’s Live Folders menu. Disabling or removing a plugin keeps its existing folders and tabs." = "Створюйте папки в меню «Динамічні папки» на бічній панелі. Якщо вимкнути або вилучити плагін, його наявні папки та вкладки залишаться.";
 "Content blocking" = "Блокування вмісту";
 "Connection security" = "Безпека з’єднання";
-"Passkeys" = "Ключі доступу";
+"Passkeys" = "Ключі допуску";
 "Translation" = "Переклад";
 "Data" = "Дані";
 "uBlock Origin" = "uBlock Origin";
@@ -2962,7 +2962,7 @@
 "Block cookie banners" = "Блокувати банери cookie";
 "Fingerprinting protection" = "Захист від цифрових відбитків";
 "Always use secure connections" = "Завжди використовувати безпечні з’єднання";
-"Passkeys saved on this Mac" = "Ключі доступу, збережені на цьому Mac";
+"Passkeys saved on this Mac" = "Ключі допуску, збережені на цьому Mac";
 "Translate with Google" = "Перекладати через Google";
 "Clear browsing data" = "Видалення даних вебперегляду";
 "Send anonymous data to Cra" = "Надсилати анонімні дані Cra";
@@ -3406,7 +3406,7 @@
 "Web sites you visit can ask to use the microphone." = "Сайти, які ви відвідуєте, можуть просити доступ до мікрофона.";
 "Web sites you share your screen with can ask to include the sound your Mac plays." = "Сайти, яким ви показуєте екран, можуть просити доступ і до звуку, який відтворює ваш Mac.";
 "Web sites you visit can ask for your location." = "Сайти, які ви відвідуєте, можуть просити доступ до ваших геоданих.";
-"Web sites you visit can ask to connect to Bluetooth devices, and passkey sign-ins can use your phone nearby." = "Сайти, які ви відвідуєте, можуть просити підключення до пристроїв Bluetooth, а для входу з ключем доступу можна використати телефон поруч.";
+"Web sites you visit can ask to connect to Bluetooth devices, and passkey sign-ins can use your phone nearby." = "Сайти, які ви відвідуєте, можуть просити підключення до пристроїв Bluetooth, а для входу з ключем допуску можна використати телефон поруч.";
 "Video calls and other web sites can connect to devices on your network, like someone on the same Wi-Fi or your router's settings page." = "Відеодзвінки та інші сайти можуть підключатися до пристроїв у вашій мережі, наприклад до співрозмовника в тій самій мережі Wi-Fi або до сторінки налаштувань маршрутизатора.";
 "Cra reads the browser you picked to import from: its spaces, tabs, bookmarks, passwords and sign-ins, and the desktop apps its extensions talk to, like 1Password. Nothing leaves your Mac." = "Cra зчитує дані браузера, з якого ви вирішили імпортувати: простори, вкладки, закладки, паролі та дані для входу, а також дані програм, з якими працюють розширення, як-от 1Password. Жодні дані не залишають ваш Mac.";
 "Cra opens the camera when a page asks you to take a photo or video, such as for an upload." = "Cra відкриває камеру, коли сторінка просить зробити фото чи відео, наприклад щоб завантажити його на сайт.";
