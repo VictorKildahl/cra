@@ -1,5 +1,14 @@
 // French: macOS menus, commands and dialogs.
 
+// Packages/CraCore/Sources/CraCore/PageMenuLabels.swift
+"Open Link in Split View" = "Ouvrir le lien en vue scindée";
+"Open Link in Little Window" = "Ouvrir le lien dans une petite fenêtre";
+"Capture Image…" = "Capturer l’image…";
+
+// Packages/CraCore/Sources/CraCore/SharedExtensions.swift
+"Managed by Cra" = "Gérée par Cra";
+"Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions." = "Cra gère cette extension. Pour la supprimer ou choisir ses profils, ouvrez Réglages ▸ Extensions.";
+
 // Sources/Cra/App/AppDelegate.swift
 "Downloads in progress" = "Téléchargements en cours";
 "There are downloads in progress. Closing the application will cancel them." = "Quitter Cra annulera les téléchargements en cours.";
