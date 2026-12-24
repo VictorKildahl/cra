@@ -133,11 +133,6 @@ using BlockRequestHook = bool (*)(const GURL& url,
                                   const url::Origin* top_frame);
 inline BlockRequestHook g_block_request = nullptr;
 
-// Whether native domain blocking currently has active rules (enabled and count > 0).
-// When false (disabled, or DNR owns the rules), no throttle or proxy is attached.
-using BlockRequestActiveHook = bool (*)();
-inline BlockRequestActiveHook g_block_request_active = nullptr;
-
 // A Boost's colours for a page of Cra's: Arc's colorize as 6 comma-separated numbers (Boost.tint) that Blink draws
 // every colour of the page through but its images (GraphicsContext::SetCraTint), as Arc's Boosts do. Empty for none
 // (patches/cra-boost-tint.patch, #602).

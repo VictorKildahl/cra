@@ -1,233 +1,40 @@
-diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 518237e..a0bd945 100644
---- a/chrome/browser/chrome_content_browser_client.cc
-+++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -73,6 +73,7 @@
- #include "chrome/browser/browser_about_handler.h"
- #include "chrome/browser/browser_features.h"
- #include "chrome/browser/browser_process.h"
-+#include "chrome/browser/cra_engine_hooks.h"
- #include "chrome/browser/browsing_data/chrome_browsing_data_model_delegate.h"
- #include "chrome/browser/browsing_data/chrome_browsing_data_remover_constants.h"
- #include "chrome/browser/btm/btm_browser_signin_detector.h"
-@@ -422,7 +423,9 @@
- #include "mojo/public/cpp/bindings/remote.h"
- #include "net/base/data_url.h"
- #include "net/base/features.h"
-+#include "net/base/net_errors.h"
- #include "net/base/url_util.h"
-+#include "net/url_request/redirect_info.h"
- #include "net/cookies/cookie_setting_override.h"
- #include "net/cookies/site_for_cookies.h"
- #include "net/ssl/client_cert_store.h"
-@@ -441,6 +444,8 @@
- #include "services/network/public/cpp/permissions_policy/permissions_policy_features.h"
- #include "services/network/public/cpp/resource_request.h"
- #include "services/network/public/cpp/self_deleting_url_loader_factory.h"
-+#include "services/network/public/cpp/url_loader_completion_status.h"
-+#include "services/network/public/cpp/url_loader_factory_builder.h"
- #include "services/network/public/cpp/shared_url_loader_factory.h"
- #include "services/network/public/cpp/web_sandbox_flags.h"
- #include "services/network/public/mojom/fetch_api.mojom.h"
-@@ -6287,6 +6292,166 @@ std::unique_ptr<blink::URLLoaderThrottle> CreateGoogleURLLoaderThrottle(
-       std::move(dynamic_params));
- }
+diff --git a/extensions/browser/api/web_request/web_request_proxying_url_loader_factory.cc b/extensions/browser/api/web_request/web_request_proxying_url_loader_factory.cc
+--- a/extensions/browser/api/web_request/web_request_proxying_url_loader_factory.cc
++++ b/extensions/browser/api/web_request/web_request_proxying_url_loader_factory.cc
+@@ -4,6 +4,8 @@
  
-+namespace {
+ #include "extensions/browser/api/web_request/web_request_proxying_url_loader_factory.h"
+ 
++#include "chrome/browser/cra_engine_hooks.h"  // nogncheck: Cra's layer (engine/chromium)
 +
-+bool IsCraNativeBlockerActive() {
-+  return cra::g_block_request &&
-+         (!cra::g_block_request_active || cra::g_block_request_active());
-+}
-+
-+// Cra: lightweight throttle for subframe redirects and non-navigation throttled
-+// requests when native domain blocking has active rules.
-+class CraBlockingURLLoaderThrottle final : public blink::URLLoaderThrottle {
-+ public:
-+  CraBlockingURLLoaderThrottle(content::GlobalRenderFrameHostId frame_id,
-+                               std::optional<url::Origin> top_frame_origin,
-+                               bool is_navigation)
-+      : frame_id_(frame_id),
-+        top_frame_origin_(std::move(top_frame_origin)),
-+        is_navigation_(is_navigation) {}
-+
-+  void WillStartRequest(network::ResourceRequest* request,
-+                        bool* defer) override {
-+    if (is_navigation_ || request->is_outermost_main_frame ||
-+        !IsCraNativeBlockerActive()) {
-+      return;
-+    }
-+    const url::Origin* top_frame = TopFrameOrigin(request);
-+    if (cra::g_block_request(request->url, frame_id_, top_frame)) {
-+      delegate_->CancelWithError(net::ERR_BLOCKED_BY_CLIENT);
-+    }
-+  }
-+
-+  void WillRedirectRequest(
-+      net::RedirectInfo* redirect_info,
-+      const network::mojom::URLResponseHead& response_head,
-+      bool* defer,
-+      network::HttpRequestHeadersUpdateParams* headers_update_params) override {
-+    if (!IsCraNativeBlockerActive()) {
-+      return;
-+    }
-+    const url::Origin* top_frame =
-+        top_frame_origin_.has_value() ? &top_frame_origin_.value() : nullptr;
-+    if (cra::g_block_request(redirect_info->new_url, frame_id_, top_frame)) {
-+      delegate_->CancelWithError(net::ERR_BLOCKED_BY_CLIENT);
-+    }
-+  }
-+
-+ private:
-+  const url::Origin* TopFrameOrigin(const network::ResourceRequest* request) {
-+    if (request && request->trusted_params &&
-+        request->trusted_params->isolation_info.top_frame_origin()
-+            .has_value()) {
-+      top_frame_origin_ =
-+          request->trusted_params->isolation_info.top_frame_origin();
-+    }
-+    return top_frame_origin_.has_value() ? &top_frame_origin_.value() : nullptr;
-+  }
-+
-+  content::GlobalRenderFrameHostId frame_id_;
-+  std::optional<url::Origin> top_frame_origin_;
-+  bool is_navigation_;
-+};
-+
-+// Cra: lightweight subresource and subframe proxy attached only while native
-+// domain blocking has active rules (enabled && count > 0). Allowed requests
-+// pass their loader and client pipes straight to the target factory so response
-+// traffic never hops through the browser UI thread.
-+class CraBlockingURLLoaderFactory final
-+    : public network::SelfDeletingURLLoaderFactory {
-+ public:
-+  static void MaybeProxyRequest(
-+      content::RenderFrameHost* frame,
-+      content::ContentBrowserClient::URLLoaderFactoryType type,
-+      const net::IsolationInfo& isolation_info,
-+      network::URLLoaderFactoryBuilder& factory_builder) {
-+    if (!IsCraNativeBlockerActive()) {
-+      return;
-+    }
-+    if (type == content::ContentBrowserClient::URLLoaderFactoryType::kNavigation &&
-+        frame && !frame->GetParentOrOuterDocument()) {
-+      return;
-+    }
-+    auto [receiver, remote] = factory_builder.Append();
-+    base::MakeSelfDeleting<CraBlockingURLLoaderFactory>(
-+        frame ? frame->GetGlobalId() : content::GlobalRenderFrameHostId(),
-+        isolation_info.top_frame_origin(), type, std::move(receiver),
-+        std::move(remote));
-+  }
-+
-+  CraBlockingURLLoaderFactory(
-+      content::GlobalRenderFrameHostId frame_id,
-+      std::optional<url::Origin> top_frame_origin,
-+      content::ContentBrowserClient::URLLoaderFactoryType type,
-+      mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory_receiver,
-+      mojo::PendingRemote<network::mojom::URLLoaderFactory>
-+          target_factory_remote,
-+      base::SelfDeletingPassKey pass_key)
-+      : network::SelfDeletingURLLoaderFactory(std::move(factory_receiver),
-+                                              pass_key),
-+        frame_id_(frame_id),
-+        top_frame_origin_(std::move(top_frame_origin)),
-+        type_(type) {
-+    target_factory_.Bind(std::move(target_factory_remote));
-+    target_factory_.set_disconnect_handler(base::BindOnce(
-+        &CraBlockingURLLoaderFactory::OnTargetFactoryError,
-+        base::Unretained(this)));
-+  }
-+
-+  void CreateLoaderAndStart(
-+      mojo::PendingReceiver<network::mojom::URLLoader> loader_receiver,
-+      int32_t request_id,
-+      uint32_t options,
-+      const network::ResourceRequest& request,
-+      mojo::PendingRemote<network::mojom::URLLoaderClient> client,
-+      const net::MutableNetworkTrafficAnnotationTag& traffic_annotation)
-+      override {
-+    if (IsCraNativeBlockerActive() &&
-+        !(type_ == content::ContentBrowserClient::URLLoaderFactoryType::
-+                       kNavigation &&
-+          request.is_outermost_main_frame)) {
-+      const url::Origin* top_frame = nullptr;
-+      if (request.trusted_params &&
-+          request.trusted_params->isolation_info.top_frame_origin()
-+              .has_value()) {
-+        top_frame =
-+            &request.trusted_params->isolation_info.top_frame_origin().value();
-+      } else if (top_frame_origin_.has_value()) {
-+        top_frame = &top_frame_origin_.value();
-+      }
-+      if (cra::g_block_request(request.url, frame_id_, top_frame)) {
-+        mojo::Remote<network::mojom::URLLoaderClient> client_remote(
-+            std::move(client));
-+        network::URLLoaderCompletionStatus status(net::ERR_BLOCKED_BY_CLIENT);
-+        if (type_ == content::ContentBrowserClient::URLLoaderFactoryType::
-+                         kNavigation ||
-+            request.destination ==
-+                network::mojom::RequestDestination::kIframe ||
-+            request.destination == network::mojom::RequestDestination::kFrame) {
-+          status.should_collapse_initiator = true;
-+        }
-+        client_remote->OnComplete(status);
-+        return;
-+      }
-+    }
-+    target_factory_->CreateLoaderAndStart(std::move(loader_receiver),
-+                                          request_id, options, request,
-+                                          std::move(client),
-+                                          traffic_annotation);
-+  }
-+
-+ private:
-+  ~CraBlockingURLLoaderFactory() override = default;
-+  void OnTargetFactoryError() { DisconnectReceiversAndDestroy(); }
-+
-+  content::GlobalRenderFrameHostId frame_id_;
-+  std::optional<url::Origin> top_frame_origin_;
-+  content::ContentBrowserClient::URLLoaderFactoryType type_;
-+  mojo::Remote<network::mojom::URLLoaderFactory> target_factory_;
-+};
-+
-+}  // namespace
-+
- std::vector<std::unique_ptr<blink::URLLoaderThrottle>>
- ChromeContentBrowserClient::CreateURLLoaderThrottles(
-     const network::ResourceRequest& request,
-@@ -6427,6 +6592,22 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
-     result.push_back(std::move(glic_throttle));
+ #include <memory>
+ #include <optional>
+ #include <ostream>
+@@ -339,6 +341,27 @@ void WebRequestProxyingURLLoaderFactory::InProgressRequest::RestartInternal() {
    }
- 
-+  if (IsCraNativeBlockerActive() && !request.is_outermost_main_frame) {
-+    content::GlobalRenderFrameHostId frame_id;
-+    std::optional<url::Origin> top_frame;
-+    if (request.trusted_params &&
-+        request.trusted_params->isolation_info.top_frame_origin().has_value()) {
-+      top_frame = request.trusted_params->isolation_info.top_frame_origin();
+   redirect_url_ = GURL();
+   bool should_collapse_initiator = false;
++  // Cra: its ad and tracker blocking, before extensions see the request. A frame's navigation has no process,
++  // so the blocker gets the page it navigates in from the navigation's isolation info. A blocked frame
++  // collapses, as Chrome does for a frame its blockers stop, instead of showing an error page where the ad was.
++  if (cra::g_block_request &&
++      info_->web_request_type != WebRequestResourceType::MAIN_FRAME) {
++    const std::optional<url::Origin>* top_frame =
++        request_.trusted_params
++            ? &request_.trusted_params->isolation_info.top_frame_origin()
++            : nullptr;
++    if (cra::g_block_request(request_.url, info_->global_id,
++                             top_frame && top_frame->has_value()
++                                 ? &top_frame->value()
++                                 : nullptr)) {
++      OnRequestError(
++          CreateURLLoaderCompletionStatus(
++              net::ERR_BLOCKED_BY_CLIENT,
++              info_->web_request_type == WebRequestResourceType::SUB_FRAME),
++          state_on_error);
++      return;
 +    }
-+    if (content::WebContents* wc = wc_getter ? wc_getter.Run() : nullptr) {
-+      if (content::RenderFrameHost* main_frame = wc->GetPrimaryMainFrame()) {
-+        frame_id = main_frame->GetGlobalId();
-+      }
-+    }
-+    result.push_back(std::make_unique<CraBlockingURLLoaderThrottle>(
-+        frame_id, std::move(top_frame), navigation_id.has_value()));
 +  }
-+
-   return result;
- }
- 
-@@ -7016,6 +7197,11 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
-     network::mojom::URLLoaderFactoryOverridePtr* factory_override,
-     scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
-     bool is_for_network_service) {
-+  // Cra: native domain blocking runs before extensions when active, and adds
-+  // no proxy at all once DNR owns the rules or blocking is off.
-+  CraBlockingURLLoaderFactory::MaybeProxyRequest(frame, type, isolation_info,
-+                                                 factory_builder);
-+
- #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-   auto* web_request_api =
-       extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
+   int result = WebRequestEventRouter::Get(factory_->browser_context_)
+                    ->OnBeforeRequest(factory_->browser_context_, &info_.value(),
+                                      continuation, &redirect_url_,

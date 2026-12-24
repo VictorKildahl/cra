@@ -1,16 +1,7 @@
 diff --git a/cc/paint/color_filter.cc b/cc/paint/color_filter.cc
-index 47ceef0..905435e 100644
 --- a/cc/paint/color_filter.cc
 +++ b/cc/paint/color_filter.cc
-@@ -5,6 +5,7 @@
- #include "cc/paint/color_filter.h"
- 
- #include <algorithm>
-+#include <cmath>
- #include <utility>
- 
- #include "base/check_op.h"
-@@ -17,6 +18,7 @@
+@@ -17,6 +17,7 @@
  #include "third_party/skia/include/core/SkColorTable.h"
  #include "third_party/skia/include/effects/SkHighContrastFilter.h"
  #include "third_party/skia/include/effects/SkLumaColorFilter.h"
@@ -18,7 +9,7 @@ index 47ceef0..905435e 100644
  
  namespace cc {
  
-@@ -112,6 +114,98 @@ class TableColorFilter : public ColorFilter {
+@@ -112,6 +113,72 @@
    sk_sp<SkColorTable> table_;
  };
  
@@ -28,32 +19,6 @@ index 47ceef0..905435e 100644
 +  explicit CraColorizeColorFilter(const float params[6])
 +      : ColorFilter(Type::kCraColorize, Make(params)) {
 +    std::copy(params, params + 6, params_);
-+  }
-+
-+  SkColor4f FilterColorDirect(const SkColor4f& color) const {
-+    auto clamp01 = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
-+    auto channel = [](float p, float q, float t) {
-+      t -= std::floor(t);
-+      if (t < 1.0f / 6.0f) return p + (q - p) * 6.0f * t;
-+      if (t < 0.5f) return q;
-+      if (t < 2.0f / 3.0f) return p + (q - p) * (2.0f / 3.0f - t) * 6.0f;
-+      return p;
-+    };
-+    const float r = clamp01(color.fR);
-+    const float g = clamp01(color.fG);
-+    const float b = clamp01(color.fB);
-+    const float mx = std::max({r, g, b});
-+    const float mn = std::min({r, g, b});
-+    const float l = (mx + mn) * 0.5f;
-+    const float d = mx - mn;
-+    const float s = d <= 0.0f ? 0.0f : d / (1.0f - std::abs(2.0f * l - 1.0f));
-+    const float h = params_[0] + params_[1] * (1.0f - l);
-+    const float S = clamp01(params_[2] + params_[3] * s);
-+    const float L = clamp01(params_[4] + params_[5] * l);
-+    const float q = L < 0.5f ? L * (1.0f + S) : L + S - L * S;
-+    const float p = 2.0f * L - q;
-+    return SkColor4f{channel(p, q, h + 1.0f / 3.0f), channel(p, q, h),
-+                     channel(p, q, h - 1.0f / 3.0f), color.fA};
 +  }
 +
 + private:
@@ -117,7 +82,7 @@ index 47ceef0..905435e 100644
  class HighContrastColorFilter final : public ColorFilter {
   public:
    explicit HighContrastColorFilter(const SkHighContrastConfig& config)
-@@ -170,12 +264,20 @@ sk_sp<ColorFilter> ColorFilter::MakeLuma() {
+@@ -170,6 +237,10 @@
    return sk_make_sp<LumaColorFilter>();
  }
  
@@ -128,17 +93,7 @@ index 47ceef0..905435e 100644
  sk_sp<ColorFilter> ColorFilter::MakeHighContrast(
      const SkHighContrastConfig& config) {
    return sk_make_sp<HighContrastColorFilter>(config);
- }
- 
- SkColor4f ColorFilter::FilterColor(const SkColor4f& color) const {
-+  if (type_ == Type::kCraColorize) {
-+    return static_cast<const CraColorizeColorFilter*>(this)->FilterColorDirect(
-+        color);
-+  }
-   return sk_color_filter_
-              ? sk_color_filter_->filterColor4f(color, nullptr, nullptr)
-              : color;
-@@ -234,6 +336,16 @@ sk_sp<ColorFilter> ColorFilter::Deserialize(PaintOpReader& reader, Type type) {
+@@ -234,6 +305,16 @@
        reader.Read(&config);
        return MakeHighContrast(config);
      }
@@ -156,10 +111,9 @@ index 47ceef0..905435e 100644
        NOTREACHED();
    }
 diff --git a/cc/paint/color_filter.h b/cc/paint/color_filter.h
-index 389b55a..7e224c7 100644
 --- a/cc/paint/color_filter.h
 +++ b/cc/paint/color_filter.h
-@@ -38,6 +38,11 @@ class CC_PAINT_EXPORT ColorFilter : public SkRefCnt {
+@@ -38,6 +38,11 @@
    static sk_sp<ColorFilter> MakeTable(sk_sp<SkColorTable> table);
    static sk_sp<ColorFilter> MakeHighContrast(
        const SkHighContrastConfig& config);
@@ -171,7 +125,7 @@ index 389b55a..7e224c7 100644
  
    SkColor4f FilterColor(const SkColor4f& color) const;
  
-@@ -60,7 +65,8 @@ class CC_PAINT_EXPORT ColorFilter : public SkRefCnt {
+@@ -60,7 +65,8 @@
      kLuma,
      kTableARGB,
      kHighContrast,
@@ -182,27 +136,25 @@ index 389b55a..7e224c7 100644
  
    explicit ColorFilter(Type type, sk_sp<SkColorFilter> sk_color_filter);
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 9dc685b..509537d 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -4946,6 +4946,12 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -4923,6 +4923,12 @@
+     const uint64_t seed =
+         base::HashInts64(launch_secret, base::FastHash(id.str()));
      web_prefs->cra_fingerprinting_seed = seed ? seed : 1;
-   }
- 
++  }
++
 +  // Cra: the Boost colours of this tab's page, every colour but images (#602;
 +  // cra_engine_hooks.h). Asked again when Cra changes them.
 +  if (cra::g_boost_tint && web_contents) {
 +    web_prefs->cra_boost_tint = cra::g_boost_tint(web_contents);
-+  }
-+
+   }
+ 
    web_prefs->data_saver_enabled = IsDataSaverEnabled(profile);
-   web_prefs->battery_saver_enabled = battery::IsBatterySaverEnabled();
-   web_prefs->preloading_disabled = prefetch::GetPreloadPagesState(*prefs) ==
 diff --git a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
-index 78252e8..f1dd37a 100644
 --- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
 +++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
-@@ -102,6 +102,9 @@ bool StructTraits<blink::mojom::WebPreferencesDataView,
+@@ -102,6 +102,9 @@
    out->allow_running_insecure_content = data.allow_running_insecure_content();
    out->disable_reading_from_canvas = data.disable_reading_from_canvas();
    out->cra_fingerprinting_seed = data.cra_fingerprinting_seed();
@@ -213,10 +165,9 @@ index 78252e8..f1dd37a 100644
    out->allow_geolocation_on_insecure_origins =
        data.allow_geolocation_on_insecure_origins();
 diff --git a/third_party/blink/public/common/web_preferences/web_preferences.h b/third_party/blink/public/common/web_preferences/web_preferences.h
-index af7cffc..2f56d1b 100644
 --- a/third_party/blink/public/common/web_preferences/web_preferences.h
 +++ b/third_party/blink/public/common/web_preferences/web_preferences.h
-@@ -115,6 +115,10 @@ struct BLINK_COMMON_EXPORT WebPreferences {
+@@ -115,6 +115,10 @@
    // Cra: fingerprinting protection. Zero when off; otherwise a seed for this
    // profile and launch that Blink mixes with the top-level site.
    uint64_t cra_fingerprinting_seed = 0;
@@ -228,10 +179,9 @@ index af7cffc..2f56d1b 100644
    // mixed content, and disables embedder notifications that such content was
    // requested (thereby preventing user override).
 diff --git a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
-index 7ae97c8..e4038b0 100644
 --- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
 +++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
-@@ -263,6 +263,11 @@ struct BLINK_COMMON_EXPORT StructTraits<blink::mojom::WebPreferencesDataView,
+@@ -263,6 +263,11 @@
      return r.cra_fingerprinting_seed;
    }
  
@@ -244,10 +194,9 @@ index 7ae97c8..e4038b0 100644
        const blink::web_pref::WebPreferences& r) {
      return r.strict_mixed_content_checking;
 diff --git a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
-index 717f717..51fd94d 100644
 --- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
 +++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
-@@ -174,6 +174,8 @@ struct WebPreferences {
+@@ -174,6 +174,8 @@
    bool disable_reading_from_canvas;
    // Cra: fingerprinting protection seed, 0 when off.
    uint64 cra_fingerprinting_seed;
@@ -257,25 +206,23 @@ index 717f717..51fd94d 100644
    // mixed content, and disables embedder notifications that such content was
    // requested (thereby preventing user override).
 diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.cc b/third_party/blink/renderer/core/exported/web_settings_impl.cc
-index 2ed22a8..4dfa4cc 100644
 --- a/third_party/blink/renderer/core/exported/web_settings_impl.cc
 +++ b/third_party/blink/renderer/core/exported/web_settings_impl.cc
-@@ -663,6 +663,10 @@ void WebSettingsImpl::SetCraFingerprintingSeed(uint64_t seed) {
-   settings_->SetCraFingerprintingSeed(seed);
- }
+@@ -661,6 +661,10 @@
  
-+void WebSettingsImpl::SetCraBoostTint(const String& tint) {
-+  settings_->SetCraBoostTint(tint);
+ void WebSettingsImpl::SetCraFingerprintingSeed(uint64_t seed) {
+   settings_->SetCraFingerprintingSeed(seed);
 +}
 +
- void WebSettingsImpl::SetAllowCustomScrollbarInMainFrame(bool enabled) {
-   settings_->SetAllowCustomScrollbarInMainFrame(enabled);
++void WebSettingsImpl::SetCraBoostTint(const String& tint) {
++  settings_->SetCraBoostTint(tint);
  }
+ 
+ void WebSettingsImpl::SetAllowCustomScrollbarInMainFrame(bool enabled) {
 diff --git a/third_party/blink/renderer/core/exported/web_settings_impl.h b/third_party/blink/renderer/core/exported/web_settings_impl.h
-index 7b50006..2960060 100644
 --- a/third_party/blink/renderer/core/exported/web_settings_impl.h
 +++ b/third_party/blink/renderer/core/exported/web_settings_impl.h
-@@ -77,6 +77,8 @@ class CORE_EXPORT WebSettingsImpl final : public WebSettings {
+@@ -77,6 +77,8 @@
    void SetCookieEnabled(bool) override;
    // Cra: fingerprinting protection seed, 0 when off (settings.json5's craFingerprintingSeed).
    void SetCraFingerprintingSeed(uint64_t);
@@ -285,10 +232,9 @@ index 7b50006..2960060 100644
    void SetDNSPrefetchingEnabled(bool) override;
    void SetDOMPasteAllowed(bool) override;
 diff --git a/third_party/blink/renderer/core/exported/web_view_impl.cc b/third_party/blink/renderer/core/exported/web_view_impl.cc
-index 3a99203..9f1be94 100644
 --- a/third_party/blink/renderer/core/exported/web_view_impl.cc
 +++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
-@@ -1766,6 +1766,8 @@ void WebView::ApplyWebPreferences(const web_pref::WebPreferences& prefs,
+@@ -1719,6 +1719,8 @@
    settings->SetDisableReadingFromCanvas(prefs.disable_reading_from_canvas);
    web_view_impl->GetPage()->GetSettings().SetCraFingerprintingSeed(
        prefs.cra_fingerprinting_seed);
@@ -298,122 +244,79 @@ index 3a99203..9f1be94 100644
  
    settings->SetStrictlyBlockBlockableMixedContent(
 diff --git a/third_party/blink/renderer/core/frame/local_frame_view.cc b/third_party/blink/renderer/core/frame/local_frame_view.cc
-index 3acca6c..4030256 100644
 --- a/third_party/blink/renderer/core/frame/local_frame_view.cc
 +++ b/third_party/blink/renderer/core/frame/local_frame_view.cc
-@@ -3527,6 +3527,13 @@ void LocalFrameView::PaintTree(
+@@ -26,6 +26,8 @@
+ 
+ #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+ 
++#include <array>
++#include <optional>
+ #include <algorithm>
+ #include <memory>
+ #include <utility>
+@@ -198,6 +200,7 @@
+ #include "third_party/blink/renderer/platform/scheduler/public/frame_scheduler.h"
+ #include "third_party/blink/renderer/platform/web_test_support.h"
+ #include "third_party/blink/renderer/platform/widget/frame_widget.h"
++#include "third_party/blink/renderer/platform/wtf/text/string_to_number.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
+ #include "third_party/blink/renderer/platform/wtf/wtf_size_t.h"
+@@ -223,8 +226,33 @@
+   } while (false)
+ 
+ namespace blink {
++
+ namespace {
+ 
++// Cra: settings' craBoostTint, Arc's colorize as 6 comma-separated numbers
++// (#602, cc::ColorFilter::MakeCraColorize). False when it is empty or isn't 6
++// numbers.
++bool CraBoostTint(const Settings* settings, std::array<float, 6>& params) {
++  if (!settings || settings->GetCraBoostTint().empty()) {
++    return false;
++  }
++  Vector<String> parts = settings->GetCraBoostTint().Split(',');
++  if (parts.size() != 6) {
++    return false;
++  }
++  for (wtf_size_t i = 0; i < 6; ++i) {
++    std::optional<float> value = StringToFloat(parts[i].StripWhiteSpace());
++    if (!value) {
++      return false;
++    }
++    params[i] = *value;
++  }
++  return true;
++}
++
++}  // namespace
++namespace {
++
+ std::optional<cc::PaintRecord> GetCanvasSnapshot(DOMNodeId id) {
+   if (auto* nested_canvas =
+           DynamicTo<HTMLCanvasElement>(DOMNodeIds::NodeForId(id))) {
+@@ -3489,6 +3517,11 @@
                               paint_controller_persistent_data_.Get(),
                               benchmark_mode);
      GraphicsContext graphics_context(*paint_controller);
 +    // Cra: the page's Boost colours, every colour but images (#602).
-+    if (Settings* settings = frame_->GetSettings()) {
-+      if (const sk_sp<cc::ColorFilter>& filter =
-+              settings->GetCraBoostTintFilter()) {
-+        graphics_context.SetCraTint(filter);
-+      }
++    std::array<float, 6> cra_tint;
++    if (CraBoostTint(frame_->GetSettings(), cra_tint)) {
++      graphics_context.SetCraTint(cra_tint.data());
 +    }
  
      // Draw the WebXR DOM overlay if present.
      if (PaintLayer* full_screen_layer = GetXROverlayLayer()) {
-diff --git a/third_party/blink/renderer/core/frame/settings.cc b/third_party/blink/renderer/core/frame/settings.cc
-index 730bfb9..3b39f10 100644
---- a/third_party/blink/renderer/core/frame/settings.cc
-+++ b/third_party/blink/renderer/core/frame/settings.cc
-@@ -26,9 +26,41 @@
- 
- #include "third_party/blink/renderer/core/frame/settings.h"
- 
-+#include "cc/paint/color_filter.h"
-+#include "third_party/blink/renderer/platform/wtf/text/string_to_number.h"
-+#include "third_party/blink/renderer/platform/wtf/vector.h"
-+#include "third_party/blink/renderer/platform/wtf/wtf_size_t.h"
-+
- namespace blink {
- 
- Settings::Settings() = default;
-+Settings::~Settings() = default;
-+
-+const sk_sp<cc::ColorFilter>& Settings::GetCraBoostTintFilter() {
-+  const String& tint = GetCraBoostTint();
-+  if (tint == cached_cra_boost_tint_) {
-+    return cached_cra_boost_tint_filter_;
-+  }
-+  cached_cra_boost_tint_ = tint;
-+  cached_cra_boost_tint_filter_.reset();
-+  if (tint.empty()) {
-+    return cached_cra_boost_tint_filter_;
-+  }
-+  Vector<String> parts = tint.Split(',');
-+  if (parts.size() != 6) {
-+    return cached_cra_boost_tint_filter_;
-+  }
-+  float params[6];
-+  for (wtf_size_t i = 0; i < 6; ++i) {
-+    std::optional<float> value = StringToFloat(parts[i].StripWhiteSpace());
-+    if (!value) {
-+      return cached_cra_boost_tint_filter_;
-+    }
-+    params[i] = *value;
-+  }
-+  cached_cra_boost_tint_filter_ = cc::ColorFilter::MakeCraColorize(params);
-+  return cached_cra_boost_tint_filter_;
-+}
- 
- void Settings::SetPreferCompositingToLCDTextForTesting(bool enabled) {
-   SetLCDTextPreference(enabled ? LCDTextPreference::kIgnored
-diff --git a/third_party/blink/renderer/core/frame/settings.h b/third_party/blink/renderer/core/frame/settings.h
-index 712037f..86bfa12 100644
---- a/third_party/blink/renderer/core/frame/settings.h
-+++ b/third_party/blink/renderer/core/frame/settings.h
-@@ -33,6 +33,12 @@
- #include "third_party/blink/renderer/core/core_export.h"
- #include "third_party/blink/renderer/core/settings_base.h"
- #include "third_party/blink/renderer/platform/fonts/generic_font_family_settings.h"
-+#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
-+#include "third_party/skia/include/core/SkRefCnt.h"
-+
-+namespace cc {
-+class ColorFilter;
-+}  // namespace cc
- 
- namespace blink {
- 
-@@ -41,6 +47,7 @@ class CORE_EXPORT Settings : public SettingsBase {
- 
-  public:
-   Settings();
-+  ~Settings();
- 
-   // Default copy and assignment are forbidden because SettingsDelegate only
-   // supports 1:1 relationship with Settings.
-@@ -66,6 +73,10 @@ class CORE_EXPORT Settings : public SettingsBase {
-     return date_time_subfields_focusable_for_testing_;
-   }
- 
-+  // Cra: parsed Boost colorize filter cached across paints until craBoostTint
-+  // changes (#602).
-+  const sk_sp<cc::ColorFilter>& GetCraBoostTintFilter();
-+
-  private:
-   GenericFontFamilySettings generic_font_family_settings_;
-   // Overrides DateTimeChooser::ShouldSubfieldsBeFocusable() in tests:
-@@ -75,6 +86,8 @@ class CORE_EXPORT Settings : public SettingsBase {
-   // - false: Force date/time subfields and picker indicators to not be
-   //   focusable (so the host input element is focused directly instead).
-   std::optional<bool> date_time_subfields_focusable_for_testing_;
-+  String cached_cra_boost_tint_;
-+  sk_sp<cc::ColorFilter> cached_cra_boost_tint_filter_;
- };
- 
- }  // namespace blink
 diff --git a/third_party/blink/renderer/core/frame/settings.json5 b/third_party/blink/renderer/core/frame/settings.json5
-index e295f24..a123472 100644
 --- a/third_party/blink/renderer/core/frame/settings.json5
 +++ b/third_party/blink/renderer/core/frame/settings.json5
-@@ -851,6 +851,14 @@
+@@ -850,6 +850,14 @@
+       name: "craFingerprintingSeed",
        type: "uint64_t",
        initial: 0,
-     },
++    },
 +    // Cra: a Boost's colorize, Arc's 6 numbers comma-separated
 +    // (cc::ColorFilter::MakeCraColorize); empty when none. GraphicsContext draws every colour but images through it (#602).
 +    {
@@ -421,15 +324,13 @@ index e295f24..a123472 100644
 +      type: "String",
 +      initial: "",
 +      invalidate: ["Paint"],
-+    },
+     },
      {
        name: "strictMixedContentChecking",
-       initial: false,
 diff --git a/third_party/blink/renderer/platform/graphics/graphics_context.cc b/third_party/blink/renderer/platform/graphics/graphics_context.cc
-index e9f3fd7..e6cbf5a 100644
 --- a/third_party/blink/renderer/platform/graphics/graphics_context.cc
 +++ b/third_party/blink/renderer/platform/graphics/graphics_context.cc
-@@ -78,6 +78,9 @@ namespace {
+@@ -78,6 +78,9 @@
  SkColor4f DarkModeColor(GraphicsContext& context,
                          const SkColor4f& color,
                          const AutoDarkMode& auto_dark_mode) {
@@ -439,42 +340,38 @@ index e9f3fd7..e6cbf5a 100644
    if (auto_dark_mode.enabled && !context.IsAutoDarkModePaused()) {
      return context.GetDarkModeFilter()->InvertColorIfNeeded(
          color, auto_dark_mode.role,
-@@ -190,6 +193,19 @@ class GraphicsContext::DarkModeFlags final {
+@@ -190,6 +193,14 @@
    DarkModeFlags(GraphicsContext* context,
                  const AutoDarkMode& auto_dark_mode,
                  const cc::PaintFlags& flags) {
 +    // Cra: a Boost's colours on everything but images (#602). A draw that already
-+    // has a colour filter of its own keeps it. Solid draws without a shader
-+    // pre-filter their colour on CPU so the GPU skips the runtime HSL shader.
++    // has a colour filter of its own keeps it.
 +    if (context->HasCraTint() && !flags.getColorFilter()) {
 +      dark_mode_flags_ = flags;
-+      if (!flags.HasShader()) {
-+        dark_mode_flags_->setColor(context->CraTintColor(flags.getColor4f()));
-+      } else {
-+        dark_mode_flags_->setColorFilter(context->CraTintFilter());
-+      }
++      dark_mode_flags_->setColorFilter(context->CraTintFilter());
 +      flags_ = &dark_mode_flags_.value();
 +      return;
 +    }
      if (auto_dark_mode.enabled && !context->IsAutoDarkModePaused()) {
        dark_mode_flags_ = context->GetDarkModeFilter()->ApplyToFlagsIfNeeded(
            flags, auto_dark_mode.role,
-@@ -245,6 +261,10 @@ DarkModeFilter* GraphicsContext::GetDarkModeFilter() {
+@@ -243,6 +254,12 @@
+         std::make_unique<DarkModeFilter>(GetCurrentDarkModeSettings());
+   }
    return dark_mode_filter_.get();
- }
- 
-+void GraphicsContext::SetCraTint(sk_sp<cc::ColorFilter> filter) {
-+  cra_tint_filter_ = std::move(filter);
 +}
 +
++void GraphicsContext::SetCraTint(const float* colorize_params) {
++  cra_tint_filter_ = colorize_params
++                         ? cc::ColorFilter::MakeCraColorize(colorize_params)
++                         : nullptr;
+ }
+ 
  DarkModeFilter* GraphicsContext::GetDarkModeFilterForImage(
-     const ImageAutoDarkMode& auto_dark_mode) {
-   if (!auto_dark_mode.enabled)
 diff --git a/third_party/blink/renderer/platform/graphics/graphics_context.h b/third_party/blink/renderer/platform/graphics/graphics_context.h
-index aef17b9..c7c0abc 100644
 --- a/third_party/blink/renderer/platform/graphics/graphics_context.h
 +++ b/third_party/blink/renderer/platform/graphics/graphics_context.h
-@@ -200,6 +200,20 @@ class PLATFORM_EXPORT GraphicsContext {
+@@ -200,6 +200,20 @@
    DarkModeFilter* GetDarkModeFilterForImage(
        const ImageAutoDarkMode& auto_dark_mode);
  
@@ -483,7 +380,7 @@ index aef17b9..c7c0abc 100644
 +  // (cc::ColorFilter::MakeCraColorize, six parameters); images (DrawImage*)
 +  // don't, as in Arc. Set from the page's settings before it paints
 +  // (LocalFrameView); null for none.
-+  void SetCraTint(sk_sp<cc::ColorFilter> filter);
++  void SetCraTint(const float* colorize_params);
 +  bool HasCraTint() const { return !!cra_tint_filter_; }
 +  SkColor4f CraTintColor(const SkColor4f& color) const {
 +    return cra_tint_filter_->FilterColor(color);
@@ -495,7 +392,7 @@ index aef17b9..c7c0abc 100644
    // Pushes a dark mode inversion pause state on construction and pops it on
    // destruction, guaranteeing pushes and pops are always balanced. See the
    // comment on IsAutoDarkModePaused() for the semantics of the pause states.
-@@ -593,6 +607,7 @@ class PLATFORM_EXPORT GraphicsContext {
+@@ -593,6 +607,7 @@
  #endif
  
    std::unique_ptr<DarkModeFilter> dark_mode_filter_;

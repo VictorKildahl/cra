@@ -146,7 +146,6 @@
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_process_host_observer.h"
 #include "content/public/browser/site_instance.h"
-#include "content/public/browser/storage_partition.h"
 #include "content/public/common/referrer.h"
 #include "content/public/common/result_codes.h"
 #include "content/public/browser/web_contents.h"
@@ -1823,43 +1822,6 @@ bool TargetURL(content::WebContents* contents, const GURL& url) {
 // Cra's ad and tracker blocking (patches/cra-content-blocking.patch): a request third-party to its top-level
 // page, to a listed domain. The page is the asking frame's; a frame's navigation has none, and then it is the
 // navigation's top frame (up to engine -10 such frames were never blocked).
-bool BlockRequestActive() {
-  return cra_blocker::IsActive();
-}
-
-void ResetBlockerFactoriesIfNeeded(bool was_active) {
-  const bool now_active = cra_blocker::IsActive();
-  if (was_active == now_active || !g_ready || !g_browser_process) {
-    return;
-  }
-  auto reset_all = [] {
-    if (!g_browser_process) {
-      return;
-    }
-    ProfileManager* pm = g_browser_process->profile_manager();
-    if (!pm) {
-      return;
-    }
-    for (Profile* profile : pm->GetLoadedProfiles()) {
-      if (auto* partition = profile->GetDefaultStoragePartition()) {
-        partition->ResetURLLoaderFactories();
-      }
-      for (Profile* otr : profile->GetAllOffTheRecordProfiles()) {
-        if (auto* partition = otr->GetDefaultStoragePartition()) {
-          partition->ResetURLLoaderFactories();
-        }
-      }
-    }
-  };
-  if ([NSThread isMainThread]) {
-    reset_all();
-  } else {
-    dispatch_async(dispatch_get_main_queue(), ^{
-      reset_all();
-    });
-  }
-}
-
 bool BlockRequest(const GURL& url, const content::GlobalRenderFrameHostId& frame, const url::Origin* top_frame) {
   if (!cra_blocker::IsActive()) {
     return false;
@@ -2989,7 +2951,6 @@ void RunReadyBlocks() {
   g_page_window_active = &PageWindowActive;
   g_exclusive_access_notice = &ExclusiveAccessNotice;
   g_block_request = &BlockRequest;
-  g_block_request_active = &BlockRequestActive;
   g_boost_tint = &BoostTint;
   g_page_menu_built = &BuildArcMenu;
   g_page_menu_command = &PageMenuCommand;
@@ -5547,7 +5508,7 @@ class HeldTaskRunner : public base::TaskRunner {
       // old version folders; Sparkle installs after Cra quits, so Cra doesn't need the clone's protection.
       "MacAppCodeSignClone";
   // CraEngineMain adds AperitifHelpers to this one.
-  std::vector<std::string> enabled = {"WebContentsDiscard", "InfiniteTabsFreezing",
+  std::vector<std::string> enabled = {"ForceWebRequestProxyForTest", "WebContentsDiscard", "InfiniteTabsFreezing",
                                       "VideoPipForceTrustedForMediaPlaybackForTesting", "HideDelegatedFrameHostMac"};
   for (NSString* name in g_start_features) {
     enabled.push_back(UTF8(name));
@@ -5732,12 +5693,10 @@ class HeldTaskRunner : public base::TaskRunner {
       g_bundled_network_rules_expected.load());
 }
 + (void)setContentBlockingEnabled:(BOOL)enabled {
-  const bool was_active = cra_blocker::IsActive();
-  cra_blocker::Enabled().store(enabled, std::memory_order_relaxed);
-  ResetBlockerFactoriesIfNeeded(was_active);
+  cra_blocker::Enabled().store(enabled);
 }
 + (BOOL)contentBlockingEnabled {
-  return cra_blocker::Enabled().load(std::memory_order_relaxed);
+  return cra_blocker::Enabled().load();
 }
 
 + (void)setContentBlockingPausedHosts:(NSArray<NSString*>*)hosts {
@@ -5747,13 +5706,11 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 
 + (void)setBlockedDomains:(NSArray<NSString*>*)domains {
-  const bool was_active = cra_blocker::IsActive();
   auto* set = new cra_blocker::DomainSet();
   for (NSString* domain in domains) {
     cra_blocker::AddListLine(*set, domain.UTF8String ?: "");
   }
   cra_blocker::Publish(set);
-  ResetBlockerFactoriesIfNeeded(was_active);
 }
 + (void)loadBlockedDomainsFromFile:(NSString*)path completion:(void (^)(NSInteger))completion {
   void (^done)(NSInteger) = [completion copy];
@@ -5761,12 +5718,10 @@ class HeldTaskRunner : public base::TaskRunner {
     NSData* data = [NSData dataWithContentsOfFile:path];
     NSInteger count = 0;
     if (data) {
-      const bool was_active = cra_blocker::IsActive();
       cra_blocker::DomainSet* set =
           cra_blocker::ParseList(std::string_view(static_cast<const char*>(data.bytes), data.length));
       count = static_cast<NSInteger>(set->size());
       cra_blocker::Publish(set);
-      ResetBlockerFactoriesIfNeeded(was_active);
     }
     if (done) {
       dispatch_async(dispatch_get_main_queue(), ^{
