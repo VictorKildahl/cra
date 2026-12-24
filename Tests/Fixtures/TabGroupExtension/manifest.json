@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Tab Group Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: puts the first page opened with ?n=group in a tab group named Agent, once, as Claude in Chrome does with the tabs it works in.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfTTWPTP1vbdrNR6dvkC7HeWxJmh9EO0beThUndIGSkk0BFm77ydrnW48BX8SIBmWCyZPoiwWiDR3wR0oOb2rAIx/V85FXuH6qol4lTIQ54oRZ+lh/BpDbX+LnLRwRIP+Q8IeoTdKycjxPoNPrNX4c9uSSSSVI9Ld1s75yWdnMsb8TLKxWj7gV46cLk4JT77XcW08YpQwFVJwLgyiSGTrGn/QNxgi2z2fNVhhm37lutZd1g/GwKicX72AdaRpSrY4NNT1rKbphJODMZamx6qnNigQeXiGLoi3YjWxGqzwQANSp1nbLDwv7uEAtSUk7Bnu06T0ZGWQ0+NadQiJqu8rwIDAQAB",
+  "permissions": ["tabGroups", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"] }],
+  "action": { "default_title": "Cra Tab Group Fixture", "default_icon": { "16": "icons/toolbar-16.png", "32": "icons/toolbar-32.png" } }
+}

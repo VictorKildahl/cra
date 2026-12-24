@@ -1,0 +1,14 @@
+# promise: #2096
+# The group an extension makes shows that extension's icon as its toolbar button is set to show it: with Monochrome picked in
+# the button's Toolbar Icon menu (extension-icons.json) the card draws it as a template in the sidebar's ink, not in the
+# extension's colors.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "folderCards": true}
+seed extension-icons.json {"lohgohfpckflaeocoanciiobfbhplobp": {"monochrome": true}}
+extension ${FIXTURES}/TabGroupExtension
+wait 3
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=group
+until-log cra://debug?groupIcons=made group icons made: Agent=maker:tinted$
+cra://debug?checkStore=1
+reject-log fault:

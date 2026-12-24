@@ -23,7 +23,8 @@ final class GroupEmojiService {
         let s = store.settings, available = TidyTabsService.shared.modelAvailable
         let on = s.folderCards && s.groupEmoji && available
         let groups = on ? store.items.values.filter { $0.isFolder && !$0.isLiveFolder && !store.isIncognito(item: $0.id) } : []
-        let ask = watch.groupsToAsk(groups, item: store.item, cards: s.folderCards, enabled: s.groupEmoji, available: available)
+        let ask = watch.groupsToAsk(groups, item: store.item, cards: s.folderCards, enabled: s.groupEmoji, available: available,
+                                    makerIcon: { Self.hasMakerIcon($0, group: $1, store: store) })
         guard on else { cancelAll(); return }
         for id in ask {
             waits[id] = store.clock.after(Self.delay) { [weak self, weak store] in
@@ -56,7 +57,13 @@ final class GroupEmojiService {
         let s = store.settings
         return GroupEmoji.asks(group, item: store.item, sites: GroupAutoColor.sites(of: group, item: store.item).count,
                                cards: s.folderCards, enabled: s.groupEmoji,
-                               available: TidyTabsService.shared.currentModelAvailable, askedBefore: false)
+                               available: TidyTabsService.shared.currentModelAvailable, askedBefore: false,
+                               makerIcon: { Self.hasMakerIcon($0, group: $1, store: store) })
+    }
+
+    /// Whether the extension that made `group` has an icon to show on it (GroupIcon).
+    private static func hasMakerIcon(_ extensionID: String, group: UUID, store: SidebarStore) -> Bool {
+        ExtensionStore.shared.groupIcon(extensionID, inProfile: store.profileDirectoryName(item: group)) != nil
     }
 
     private func cancelAll() {
