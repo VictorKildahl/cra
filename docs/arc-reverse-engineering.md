@@ -5566,6 +5566,11 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
   an eighth turn by default) and dark pixels take `hue + darkHue`; moving the big handle carries the offset with
   it. Arc's model has no secondary saturation, so the small handle stays on the big one's circle. The exact
   radius behaviour while dragging it was not measured.
+- [O] Where Boosts are kept (#1858, bdbb's Arc 1.175 with 15 of them, 24 Dec 2026): not beside the sidebar but in the
+  account's Firestore cache, a LevelDB folder, `~/Library/Application Support/firestore/Arc/bcny-arc-server/main`: a
+  `remote_document` per Boost under `boosts/<UUID>`, whose string fields are `hostPattern`, `title`, `isActive`,
+  `lastModified` and `data`, JSON with what it changes. `StorableBoostsData.json` has only ids. The import reads the
+  files and never opens the database (CraCore `ArcBoostsImport`, `LevelDBFolder`).
 - [O live] Incognito (#620): an offline Arc on a fake home, every space on "Profile 2", each profile's Chromium
   `download.default_directory` its own folder. File ▸ New Incognito Window from that space, then a file:// zip:
   it landed in Profile 2's folder. Arc's incognito window is the incognito side of the opening space's profile.
