@@ -343,6 +343,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// fades it out (`dismissCard`).
     private(set) var isCard = false
     var cardFading = false
+
+    /// A page keeps the strip's opening appearance (#1178), even when opened from the dark card.
+    private var pageAppearance: NSAppearance? {
+        NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
+    }
+
     /// The size the window takes when the card opens a page: the one the user left it at, or the default.
     private let openSize: NSSize
     /// The size Cra last gave the window, or the last one remembered, and the displays then (LittleWindowPlacement.remembers).
@@ -418,7 +424,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.title = L10n.tr("Little Window")
-        window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = LittlePalette.barNS
         window.contentView = shell
         // Tab (with Full Keyboard Access) reaches a Peek's bar buttons as they are now (ToolbarKeyboard).
@@ -485,6 +490,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             // host has no URL yet but is a page.
             if let url, url.isEmpty || url == "about:blank", adoptedBrowser == nil { enterCard() } else { placeWindow() }
         }
+        window.appearance = isPeek || isCard ? NSAppearance(named: .darkAqua) : pageAppearance
         if let handoff {
             let presentation = MCPHandoffBanner.presentation(
                 agentName: handoff.agentName,
@@ -493,7 +499,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 waiterState: handoff.waiterState
             )
             let banner = LittleHandoffBannerView(presentation: presentation)
-            banner.appearance = NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
+            banner.appearance = pageAppearance
             banner.onReturn = { [weak self] in self?.returnHandoffToAgent() }
             shell.handoffBanner = banner
         }
@@ -930,6 +936,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func expandCard() {
         guard isCard, let window else { return }
         isCard = false
+        window.appearance = pageAppearance
         commandHost.card = nil
         commandPanel.appearance = nil
         shell.isCard = false
