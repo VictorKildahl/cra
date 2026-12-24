@@ -1049,7 +1049,8 @@ extension AppDelegate {
             if let w = settingsWindow {
                 CraLog.note("window state \(label): settings visible=\(flag(w.isVisible)) front=\(flag(settingsInFront)) "
                     + "tab=\(settingsController?.debugPane ?? "-") size=\(Int(w.frame.width))x\(Int(w.frame.height)) "
-                    + "resizable=\(flag(w.styleMask.contains(.resizable))) onSpace=\(flag(w.isOnActiveSpace)) "
+                    + "resizable=\(flag(w.styleMask.contains(.resizable))) "
+                    + "zoom=\(flag(w.standardWindowButton(.zoomButton)?.isEnabled == true)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace)))")
                 // Other apps' windows over Settings and the browser window, and whether Settings is over it (#1411).

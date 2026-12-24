@@ -39,10 +39,15 @@ public enum TabSwitcherKeys {
     /// Whether a press is Close Tab (`chords`, ⌘W unless changed) while the switcher is open: it closes the highlighted
     /// card's tab, as in Arc (#2473). `hold`: the modifiers that keep the switcher open. They are down whatever is
     /// pressed, so they count on neither side: ⌘W with ⌃ held comes as ⌃⌘W, and with ⌘ holding the switcher as ⌘W.
+    /// Arc's own key is W with only what holds the switcher (⌃W from ⌃Tab), so ⌘ may be left out.
     public static func closes(_ press: KeyChord.Press, hold: UInt, chords: [KeyChord], typable: (String) -> Bool) -> Bool {
         var bare = press
         bare.modifiers &= ~hold
-        return chords.contains { KeyChord(key: $0.key, modifiers: $0.modifiers & ~hold).match(bare, typable: typable) != nil }
+        return chords.contains { chord in
+            [hold, hold | KeyChord.Modifiers.command.rawValue].contains {
+                KeyChord(key: chord.key, modifiers: chord.modifiers & ~$0).match(bare, typable: typable) != nil
+            }
+        }
     }
 
     /// The card highlighted once card `index` has closed and `count` cards are left: the one that slides into its place,
