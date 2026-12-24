@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Delayed light app over dark body</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: rgb(17, 17, 17); }
+  #tick { position: fixed; right: 4px; bottom: 4px; width: 4px; height: 4px; }
+</style>
+<body>
+<div id="tick"></div>
+<script>
+  // Restyle periodically so dark-site check backoff reaches its 1500 ms cap before #app mounts.
+  let step = 0;
+  const tick = document.getElementById('tick');
+  const timer = setInterval(() => {
+    step += 1;
+    tick.style.opacity = step % 2 ? '0.4' : '0.8';
+  }, 200);
+  setTimeout(() => {
+    clearInterval(timer);
+    const app = document.createElement('div');
+    app.id = 'app';
+    app.style.cssText = 'position:fixed;inset:0;background:#fff;color:#202124;font:16px -apple-system,sans-serif';
+    const chip = document.createElement('div');
+    chip.id = 'chip';
+    chip.style.cssText = 'position:absolute;left:10px;top:10px;width:30px;height:30px;background:rgb(241,241,241)';
+    app.appendChild(chip);
+    const label = document.createElement('p');
+    label.style.margin = '80px 60px';
+    label.textContent = 'Loaded';
+    app.appendChild(label);
+    document.body.appendChild(app);
+    fetch('/page.html?n=delayed-app-shown', { mode: 'no-cors' });
+  }, 3500);
+</script>
+</body>
