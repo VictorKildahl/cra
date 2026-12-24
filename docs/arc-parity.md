@@ -467,8 +467,8 @@ Easel and a page on Safari's engine, which no extension sees, are in the sidebar
 next page in Chromium. What sync brings from another Mac does not go, nor does a color from "Add color to new tab
 groups", which leaves these groups alone. With cards off nothing goes. On an
 engine without `editTabGroup` nothing goes either: a rename, a color or a tab moved in Cra stays in Cra, and a later
-change from the extension leaves it (`EngineTabGroup.look`, scenarios tab-group-edits and
-tab-group-edits-reach-extension).
+change from the extension leaves it (`EngineTabGroup.look`, scenarios tab-group-edits, tab-group-edits-reach-extension and
+tab-group-edits-seen).
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

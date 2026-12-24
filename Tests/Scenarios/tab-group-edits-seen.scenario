@@ -1,0 +1,93 @@
+# promise: #2622
+# What a real extension sees of its tab group after the person changed the sidebar group (Settings ▸ Tabs ▸ "Open folders on
+# cards"): each tab with a page in Chromium, by its address and title, as one flat list. The fixture extension groups Beta
+# and Gamma as Agent when Gamma loads. Delta stays out of the group and asks it each time (postMessage), and it answers by
+# asking the fixture server for page.html?n=seen-<label>-<tabs in the group>-beside-<every other tab it sees>, so a tab it
+# must not see would show there as "other". A group in the group, a split's panes, a tab that is not loaded, and an Easel,
+# which it never sees until a web address is typed in it. Beta leaves the group as it moves to Safari's engine and joins it
+# again as it comes back to Chromium. Last, an extension with "tabGroups" only counts the tabs and reads no address or
+# title. Needs an engine with editTabGroup.
+budget rss=1100 stalls50=40
+port 47164
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","D0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=beta","savedTitle":"Fixture beta"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=gamma","savedTitle":"Fixture gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=delta","savedTitle":"Fixture delta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"easel://A5E10000-0000-0000-0000-000000000001","savedTitle":"Untitled Easel"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=asleep","savedTitle":"Fixture asleep"}}}},{"id":"D0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"split":{"_0":{"focusTabID":"E0000000-0000-0000-0000-000000000006"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=left","savedTitle":"Fixture left"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=right","savedTitle":"Fixture right"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Inner","children":["E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47164/page.html?n=nested","savedTitle":"Fixture nested"}}}}]}
+extension ${FIXTURES}/TabGroupSeenExtension
+extension ${FIXTURES}/TabGroupBareExtension
+wait 3
+cra://debug?windowSize=1280x800
+
+# Every page but Asleep's and the Easel's. Left opens the split, so Right loads too.
+cra://debug?selectTab=n=nested
+expect-log GET /page\.html\?n=nested HTTP
+cra://debug?selectTab=n=left
+expect-log GET /page\.html\?n=left HTTP
+expect-log GET /page\.html\?n=right HTTP
+cra://debug?selectTab=n=delta
+expect-log GET /page\.html\?n=delta HTTP
+cra://debug?selectTab=n=beta
+expect-log GET /page\.html\?n=beta HTTP
+cra://debug?selectTab=n=gamma
+until-log cra://debug?engineGroups=made engine groups made: handler=yes Agent color=orange in=today\[0\] tabs=Fixture (gamma,Fixture beta|beta,Fixture gamma)$
+cra://debug?selectTab=n=delta
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-made')"} GET /page\.html\?n=seen-made-beta\.gamma-beside-delta\.left\.nested\.right HTTP
+
+# A group in the group, then a split: each tab in them is a tab of the extension's group.
+cra://debug?reorder=inner&drag=F0000000-0000-0000-0000-000000000001&path=E0000000-0000-0000-0000-000000000002:0.2&hold=0&apply=1
+until-log cra://debug?groupRows=inner group rows inner: .*Inner d1, Fixture nested d2
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-inner')"} GET /page\.html\?n=seen-inner-beta\.gamma\.nested-beside-delta\.left\.right HTTP
+cra://debug?reorder=split&drag=D0000000-0000-0000-0000-000000000001&path=E0000000-0000-0000-0000-000000000002:0.9&hold=0&apply=1
+until-log cra://debug?groupRows=split group rows split: .*\? d1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-split')"} GET /page\.html\?n=seen-split-beta\.gamma\.left\.nested\.right-beside-delta HTTP
+
+# A tab with no page joins once it is opened.
+cra://debug?reorder=asleep&drag=E0000000-0000-0000-0000-000000000005&path=E0000000-0000-0000-0000-000000000002:0.9&hold=0&apply=1
+until-log cra://debug?groupRows=asleep group rows asleep: .*Fixture asleep d1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-asleep')"} GET /page\.html\?n=seen-asleep-beta\.gamma\.left\.nested\.right-beside-delta HTTP
+reject-log GET /page\.html\?n=asleep HTTP
+cra://debug?selectTab=n=asleep
+expect-log GET /page\.html\?n=asleep HTTP
+cra://debug?selectTab=n=delta
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-awake')"} GET /page\.html\?n=seen-awake-asleep\.beta\.gamma\.left\.nested\.right-beside-delta HTTP
+
+# An open Easel is in the sidebar group and nowhere in the extension.
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000004
+until-log cra://debug?browserWindows=easel Cra browser windows easel: kind=normal .*open=easel://A5E10000-\S+ page=1
+cra://debug?reorder=easel&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000002:0.9&hold=0&apply=1
+until-log cra://debug?groupRows=easel group rows easel: .*Untitled Easel d1
+cra://debug?selectTab=n=delta
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-easel')"} GET /page\.html\?n=seen-easel-asleep\.beta\.gamma\.left\.nested\.right-beside-delta HTTP
+
+# Gamma dragged out, under Delta; the others stay.
+cra://debug?reorder=out&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+until-log cra://debug?groupRows=out group rows out: .*Fixture gamma d0
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-out')"} GET /page\.html\?n=seen-out-asleep\.beta\.left\.nested\.right-beside-delta\.gamma HTTP
+
+# A web address typed in the Easel's tab: its next page is Chromium's and joins.
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000004
+until-log cra://debug?browserWindows=type Cra browser windows type: kind=normal .*open=easel://A5E10000-\S+ page=1
+cra://navigate?url=${ORIGIN}/page.html?n=typed
+expect-log GET /page\.html\?n=typed HTTP
+cra://debug?selectTab=n=delta
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-typed')"} GET /page\.html\?n=seen-typed-asleep\.beta\.left\.nested\.right\.typed-beside-delta\.gamma HTTP
+
+# Beta on Safari's engine: gone for the extension, still in the sidebar group. The site's other open pages stay in Chromium.
+cra://debug?selectTab=n=beta
+until-log cra://debug?browserWindows=beta-on Cra browser windows beta-on: kind=normal .*open=\S+n=beta page=1
+cra://debug?safariEngine=on
+until-log cra://debug?protectedVideo=state&step=safari protected video state safari: prompt none, engine webkit, row On
+until-log cra://debug?groupRows=safari group rows safari: .*Fixture beta d1
+cra://debug?selectTab=n=delta
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-safari')"} GET /page\.html\?n=seen-safari-asleep\.left\.nested\.right\.typed-beside-delta\.gamma HTTP
+cra://debug?selectTab=n=beta
+until-log cra://debug?browserWindows=beta-off Cra browser windows beta-off: kind=normal .*open=\S+n=beta page=1
+cra://debug?safariEngine=off
+until-log cra://debug?protectedVideo=state&step=chromium protected video state chromium: prompt none, engine chromium, row Off
+cra://debug?selectTab=n=delta
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"postMessage('ask-back')"} GET /page\.html\?n=seen-back-asleep\.beta\.left\.nested\.right\.typed-beside-delta\.gamma HTTP
+
+# An extension that may not read tabs: six tabs, no address, no title.
+cra://debug?renameGroup=Agent&to=Bare
+expect-log GET /page\.html\?n=bare-6-0-0 HTTP
+cra://debug?checkStore=1
+reject-log fault:
