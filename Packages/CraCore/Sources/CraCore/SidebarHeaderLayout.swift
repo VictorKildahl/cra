@@ -127,6 +127,27 @@ public enum SidebarMoreMenu {
     public static let titleX: Double = 50.5
     public static let shortcutTrailing: Double = 21
 
+    /// The least room between a title and its shortcut. Arc's longest row, Force Reload ⇧ ⌘ R, has just this much at 200 pt.
+    public static let shortcutGap: Double = 5
+
+    /// Keep the 200 pt panel unless a translated title and its own shortcut need more room.
+    public static func width(for rows: [(title: Double, shortcut: Double)]) -> Double {
+        rows.reduce(width) { widest, row in
+            let keys = row.shortcut > 0 ? shortcutGap + ceil(row.shortcut) : 0
+            return max(widest, ceil(titleX + row.title) + keys + shortcutTrailing)
+        }
+    }
+
+    /// Keep a wider menu in the window when it fits, with the arrow still under the button.
+    public static func placement(button: CGRect, size: CGSize, window: CGRect, screen: CGRect) -> (origin: CGPoint, arrowX: CGFloat) {
+        let visible = window.intersection(screen)
+        let bounds = visible.width >= size.width ? visible : screen
+        let x = max(bounds.minX, min((button.midX - size.width / 2).rounded(), bounds.maxX - size.width))
+        let margin = cornerRadius + arrowWidth / 2
+        let arrowX = min(max(button.midX - x, margin), size.width - margin)
+        return (CGPoint(x: x, y: button.minY - arrowGap - size.height), arrowX)
+    }
+
     public static func height(rows: Int) -> Double { 2 * inset + Double(rows) * rowHeight }
 
     /// One row: the key action it runs (its shortcut is the registry's), Arc's title for it, and whether it needs a page

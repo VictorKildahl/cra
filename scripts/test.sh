@@ -136,6 +136,7 @@ if [ "${1:-}" != core ]; then
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Arc glass" scripts/test-arc-glass.sh
   suite "Tidy title layout" scripts/test-tidy-title-layout.sh
+  suite "Responsive tab titles" scripts/test-responsive-titles.sh
   suite "Tidy title requests" scripts/test-tidy-titles.sh
   suite "Tidy title model" scripts/test-tidy-titles-model.sh
   suite "Tidy group names" scripts/test-tidy-group-names.sh

@@ -1,0 +1,7 @@
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::aConnectedSessionIsReplayedToTheNextCra  2350376ee71f
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::answerIDsAreFoundWithoutReadingTheRest  e3e31b3e353d
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::requestsCraLeftAreAnswered  fa3939f7d497
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::theReplayFollowsCrasOwnAnswer  c78f1b67dc86
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::turnedOffToolsAreReadForEachAnswer  4535aa633f19
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPWindowlessOptionsTests.swift::aBridgeWaitsForTheCraThatJustClosed  fca37ba8b22a
+#2567  Packages/CraCore/Tests/CraCoreTests/MCPWindowlessOptionsTests.swift::onlyACraThatGoesOnClosesOnPurpose  5d96ddf7f7e5

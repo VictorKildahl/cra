@@ -62,6 +62,7 @@ public enum MCPCommandLineCompact {
             var flags: [String] = []
             if tab["active"] as? Bool == true { flags.append("active") }
             else if tab["selected"] as? Bool == true { flags.append("selected") }
+            if !isWindowless && tab["owned"] as? Bool == true { flags.append("owned") }
             if tab["splitId"] != nil { flags.append("split") }
             if tab["dialog"] != nil { flags.append("dialog") }
             if tab["blocker"] != nil { flags.append("blocker") }

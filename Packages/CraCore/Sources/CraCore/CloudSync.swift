@@ -506,12 +506,13 @@ public enum CloudSync {
     /// through CloudKit, on the Documents container itself (#1670: Sync through CloudKit turned on while Sync with iCloud
     /// ran there). Not an older Cra's to take: taken, the service found its own old bundle in the mirror, wrote nothing
     /// over it, and the next round sent it up over the newer one. It's seen, and written over once the mirror is looked at.
-    public static func documentsStep(mirror: String?, documents: String?, documentsWhole: Bool, documentsSynced: String?,
+    /// `documentsWhole` reads the whole container, so it's asked only when the step depends on it.
+    public static func documentsStep(mirror: String?, documents: String?, documentsWhole: @autoclosure () -> Bool, documentsSynced: String?,
                                      zone: String?, synced: String?, mirrorUnlooked: Bool, documentsOwn: Bool = false) -> DocumentsStep {
         if let documents, documents != documentsSynced, documents != mirror {
             if documentsOwn { return mirror != nil && !mirrorUnlooked ? .copy : .wait }
             if documents == zone { return zone == synced && mirror != nil ? .copy : .wait }
-            return documentsWhole && !mirrorUnlooked ? .take : .wait
+            return !mirrorUnlooked && documentsWhole() ? .take : .wait
         }
         if let mirror, mirror != documents { return .copy }
         return .idle
@@ -534,9 +535,11 @@ public enum CloudSync {
     }
 
     /// Every path a manifest lists, sorted: the files a container bundle still being downloaded asks iCloud for.
-    public static func listedPaths(_ manifest: Data) -> [String] {
-        guard let listing = try? JSONDecoder().decode(Listing.self, from: manifest) else { return [] }
-        return listing.all.keys.sorted()
+    public static func listedPaths(_ manifest: Data) -> [String] { listedFiles(manifest).keys.sorted() }
+
+    /// Every path a manifest lists, with its hash; empty for one that doesn't decode.
+    public static func listedFiles(_ manifest: Data) -> [String: String] {
+        (try? JSONDecoder().decode(Listing.self, from: manifest))?.all ?? [:]
     }
 }
 

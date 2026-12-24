@@ -603,6 +603,7 @@ final class PaneToolbarView: NSView {
                               help: enabled ? (m.reloadIgnoresCache ? L10n.tr("Refresh (Ignore Cache) (⌘R)") : L10n.tr("Refresh (⌘R)")) : "", enabled: enabled, width: 37,
                               iconSize: shows == .stop ? navSize : reloadSize, weight: navWeight,
                               animated: enabled) { if !wide { $0.navigate("reload") } }
+                b.takesMiddleClick = true
                 // Reload commands act on the focused page, so focus this pane before opening the menu.
                 b.menuProvider = bar.reloadMenu ? { [weak self] in
                     guard let self else { return nil }
@@ -1044,6 +1045,11 @@ extension NSEvent {
     var isPointerPress: Bool {
         [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp].contains(type)
     }
+
+    /// The middle button going down, dragged or up. `buttonNumber` raises for an event that isn't the mouse's.
+    var isMiddleClick: Bool {
+        [.otherMouseDown, .otherMouseDragged, .otherMouseUp].contains(type) && buttonNumber == 2
+    }
 }
 
 extension ToolbarKeyboard {
@@ -1078,6 +1084,8 @@ final class ToolbarGlyphButton: NSView {
     var menuProvider: (() -> NSMenu?)?
     /// Right-click, ⌃-click or a held press (ButtonHold): Back and Forward's history (#416).
     var secondaryAction: ((NSView) -> Void)?
+    /// A middle click presses it as a click does (Reload, whose action tells the two apart: ReloadClick).
+    var takesMiddleClick = false
     private let hold = ButtonHold()
     private(set) var width: CGFloat = 26
     private let imageView = NSImageView()
@@ -1276,6 +1284,15 @@ final class ToolbarGlyphButton: NSView {
         // A popup can consume the down that dismisses it; its up still reaches this view.
         guard pressedHere else { return }
         if !contextClick, enabled, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override func otherMouseDown(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDown(with: event) : super.otherMouseDown(with: event)
+    }
+    override func otherMouseDragged(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseDragged(with: event) : super.otherMouseDragged(with: event)
+    }
+    override func otherMouseUp(with event: NSEvent) {
+        takesMiddleClick && event.isMiddleClick ? mouseUp(with: event) : super.otherMouseUp(with: event)
     }
     override func rightMouseDown(with event: NSEvent) {
         guard enabled, let secondaryAction else { return super.rightMouseDown(with: event) }

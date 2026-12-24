@@ -70,7 +70,8 @@ extension AppDelegate {
         if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return true }
         if let s = dict["freezeTabs"].flatMap(Double.init) {
             freezeAfter = s
-            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s) }
+            let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
+            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s, recent: recent) }
             return true
         }
         // One tab-sleeping pass with a short threshold (seconds), so it can be tried without waiting
@@ -194,6 +195,16 @@ extension AppDelegate {
         // index a scenario's files on every Mac (#1468). mediaLibraryOn=1|0: Library ▸ Media's Show Media pressed, or not.
         if let name = dict["spotlitScreenshot"] {
             ScreenshotWatcher.shared.addSpotlitForTests(named: name)
+            return true
+        }
+        // mediaIntroduction=<label>[&close=1]: "media introduction <label>: card=1|0 empty=<title> search=<alpha>", what
+        // Library ▸ Media shows, half a second after its × with close=1 (#2320).
+        if let label = dict["mediaIntroduction"] {
+            let list = (main.shell.sidebarHost as? SidebarView)?.debugLibrary
+            if dict["close"] == "1" { _ = list?.debugMediaIntroduction(close: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                CraLog.note("media introduction \(label): \(list?.debugMediaIntroduction(close: false) ?? "no library")")
+            }
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
@@ -507,7 +518,14 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if let v = dict["switcherEscapeDown"] { TabSwitcher.debugEscapeDown = v == "1"; return true }
+        // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
+        if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
+        // switcher=slide: how the cards slid after the last one closed (#2473), "tab switcher slide: 01111 moving=01111".
+        if dict["switcher"] == "slide" {
+            CraLog.note("tab switcher slide: \((main.tabSwitcherPanelIfLoaded?.contentView as? TabSwitcherView)?.lastSlide ?? "none")")
+            return true
+        }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
             let target = dict["window"] != nil ? debugWindow(dict) : main!
@@ -1563,6 +1581,11 @@ extension AppDelegate {
                         "recording=\(ShortcutRecorder.current?.recording?.action ?? "-") drawn=\(ShortcutsDetailProbe.chips["captureFullPage"] ?? "-") marked=\(marked.isEmpty ? "-" : marked.joined(separator: ","))")
             return true
         }
+        // shortcutRings=<label>: how many rings have left the chip that records now, 0 with none recording (#2156).
+        if let label = dict["shortcutRings"] {
+            CraLog.note("shortcut rings \(label): \(ShortcutsDetailProbe.rings)")
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
@@ -1583,6 +1606,11 @@ extension AppDelegate {
         // again; tooltipLeave=1: the pointer leaves that control (#2154).
         if let label = dict["tooltipKeys"] {
             CraLog.note("tooltip keys \(label): \(ArcTooltipController.shared.debugKeys)")
+            return true
+        }
+        // tooltipSink=<label>: what the caps' last change moved, "none" when they jumped (#2154).
+        if let label = dict["tooltipSink"] {
+            CraLog.note("tooltip sink \(label): \(ArcTooltipController.shared.debugSink)")
             return true
         }
         if dict["tooltipLeave"] == "1" { ArcTooltipController.shared.debugLeave(); return true }

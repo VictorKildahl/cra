@@ -139,12 +139,12 @@ public struct SplitGridLayout {
 
     /// The sizes after `divider` moved `delta` points from these factors, each axis with Arc's
     /// minimum and centre snap. The other axis keeps its stored shares.
-    public func dragging(_ divider: SplitPaneLayout.Divider, by delta: CGFloat) -> SplitGridFactors {
+    public func dragging(_ divider: SplitPaneLayout.Divider, by delta: CGFloat?) -> SplitGridFactors {
         draggingSnap(divider, by: delta).factors
     }
 
     /// `dragging`, and whether the divider snapped its two sides equal (`SplitSnapTick`).
-    public func draggingSnap(_ divider: SplitPaneLayout.Divider, by delta: CGFloat) -> (factors: SplitGridFactors, snapped: Bool) {
+    public func draggingSnap(_ divider: SplitPaneLayout.Divider, by delta: CGFloat?) -> (factors: SplitGridFactors, snapped: Bool) {
         let layout = axisLayout(divider.axis)
         let moved = layout.dragging(dividerAfter: divider.index, by: delta)
         let shares = layout.panes.map { Double(moved.factors[$0.id] ?? $0.factor) }

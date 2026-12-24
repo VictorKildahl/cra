@@ -1,0 +1,21 @@
+# promise: #1930
+# As external-link-stays-on-desktop, but AppKit still calls the window left on the other desktop showing (one macOS
+# desktop across three displays, macOS 27.3.1): only the window server's list of what is on screen leaves it out. The link
+# opens in the window that is really there, so macOS stays.
+budget rss=900 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"openExternalLinksInLittleWindow":false}
+
+cra://open?space=A0000000-0000-0000-0000-000000000002&url=${PAGE}?n=here
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=${PAGE}?n=left
+until-log cra://debug?browserWindows=before Cra browser windows before: kind=normal space=Home .*open=\S*n=left .*active=1
+
+cra://debug?mainOtherSpace=unlisted
+cra://debug?externalURL=${PAGE}?n=link
+until-log cra://debug?browserWindows=after Cra browser windows after: kind=normal space=Work .*open=\S*n=link .*active=1
+expect-log Cra browser windows after: kind=normal space=Home .*open=\S*n=left .*active=0
+reject-log Cra browser windows after: kind=normal space=Home .*open=\S*n=link

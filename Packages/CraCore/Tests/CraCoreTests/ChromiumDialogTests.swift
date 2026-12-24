@@ -28,6 +28,21 @@ struct ChromiumDialogTests {
         #expect(!ChromiumDialog.isParentless(className: className, styleMask: styleMask, isSheet: isSheet, hasParent: hasParent))
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2571"), arguments: [
+        // The Task Manager: Chromium's TYPE_WINDOW style.
+        ("NativeWidgetMacNSWindow", titled | closable | miniaturizable | resizable, false, true),
+        // The install prompt, a bubble, and a window hanging from another.
+        ("NativeWidgetMacNSWindow", titled | fullSizeContentView, false, false),
+        ("NativeWidgetMacNSWindow", 0, false, false),
+        ("NativeWidgetMacNSWindow", titled | closable, true, false),
+        // A page's hidden Chrome window and Cra's own browser window: ⌘W is the tab's.
+        ("BrowserNativeWidgetWindow", titled | closable | miniaturizable | resizable, false, false),
+        ("Cra.CraWindow", titled | closable | miniaturizable | resizable, false, false),
+    ])
+    func theTaskManagerTakesCloseTab(className: String, styleMask: UInt, hasParent: Bool, takes: Bool) {
+        #expect(ChromiumDialog.takesCloseCommand(className: className, styleMask: styleMask, hasParent: hasParent) == takes)
+    }
+
     /// The MacBook's screen (1728 × 1117 pt, menu bar 33 pt) and the window of the report.
     static let screen = CGRect(x: 0, y: 0, width: 1728, height: 1084)
     static let window = CGRect(x: 164, y: 153, width: 1400, height: 880)

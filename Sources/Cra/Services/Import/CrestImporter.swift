@@ -23,7 +23,7 @@ enum CrestImporter {
 
     static func plan() throws -> ImportPlan {
         guard isAvailable else { throw ImportError.notFound("Crest") }
-        guard let data = session() else { throw ImportError.unreadable("Crest's spaces") }
+        guard let data = session() else { throw ImportError.unreadableSpaces("Crest") }
         var plan = try plan(session: data, userData: userData)
         ImportFavicons.attach(to: &plan, folder: "cra-crest-favicons", from: ImportSource.Kind.crest.iconStores(dataDir: userData))
         return plan
@@ -41,7 +41,7 @@ enum CrestImporter {
     /// `userData` is where the Spaces' "Crest-<id>" profile folders are looked for.
     static func plan(session data: Data, userData: URL) throws -> ImportPlan {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let spaces = root["spaces"] as? [[String: Any]] else { throw ImportError.unreadable("Crest's spaces") }
+              let spaces = root["spaces"] as? [[String: Any]] else { throw ImportError.unreadableSpaces("Crest") }
         var plan = ImportPlan(source: "Crest")
         let folders = profileFolders(userData: userData)
         // The first Space signs in on Cra's Default profile; each other Chromium profile gets a Cra profile.

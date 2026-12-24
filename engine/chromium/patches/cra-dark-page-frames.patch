@@ -1,0 +1,76 @@
+diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
+--- a/third_party/blink/renderer/core/css/style_engine.cc
++++ b/third_party/blink/renderer/core/css/style_engine.cc
+@@ -104,6 +104,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/html_anchor_element.h"
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
++#include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
+ #include "third_party/blink/renderer/core/html/html_html_element.h"
+ #include "third_party/blink/renderer/core/html/html_slot_element.h"
+ #include "third_party/blink/renderer/core/html/track/text_track.h"
+@@ -4768,6 +4769,18 @@
+     PlatformColorsChanged();
+   }
+ 
++  // Cra (#2541): what the page's frames are told of its scheme depends on force
++  // dark too (HTMLFrameOwnerElement::GetColorScheme), also where the frame
++  // element's own style stays the same.
++  if (LocalFrame* frame = GetDocument().GetFrame()) {
++    for (Frame* child = frame->Tree().FirstChild(); child;
++         child = child->Tree().NextSibling()) {
++      if (auto* owner = DynamicTo<HTMLFrameOwnerElement>(child->Owner())) {
++        owner->SetColorScheme(owner->GetColorScheme());
++      }
++    }
++  }
++
+   UpdateColorSchemeMetrics();
+ }
+ 
+@@ -4881,6 +4894,9 @@
+             LocalFrameView::UseColorAdjustBackground::kIfBaseNotTransparent;
+       }
+     } else if (root_color_scheme != owner_color_scheme_ &&
++               // Cra (#2541): a frame that paints its own dark background needs
++               // no canvas under it, white behind a see-through one.
++               !root_paints_dark_ &&
+                // https://html.spec.whatwg.org/C#is-initial-about:blank
+                !view->GetFrame().Loader().IsOnInitialEmptyDocument()) {
+       // Iframes should paint a solid background if the embedding iframe has a
+diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.cc b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
+--- a/third_party/blink/renderer/core/html/html_frame_owner_element.cc
++++ b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
+@@ -850,7 +850,22 @@
+   }
+ }
+ 
++// Cra (#2541): force dark is on but left off for this page, which is dark of its
++// own without declaring it (StyleEngine::UpdateRootPaintsDark). Its frames are
++// still darkened, and told the page is light, a transparent one painted a solid
++// dark canvas over it. To its frames the page is dark, as if it had declared
++// color-scheme: dark.
++static bool CraPageIsDarkOfItsOwn(Document& document) {
++  const Settings* settings = document.GetSettings();
++  return settings && settings->GetForceDarkModeEnabled() &&
++         !document.GetStyleEngine().GetForceDarkModeEnabled() &&
++         !document.Printing();
++}
++
+ mojom::blink::ColorScheme HTMLFrameOwnerElement::GetColorScheme() const {
++  if (CraPageIsDarkOfItsOwn(GetDocument())) {
++    return mojom::blink::ColorScheme::kDark;
++  }
+   if (const auto* style = GetComputedStyle())
+     return style->UsedColorScheme();
+   return mojom::blink::ColorScheme::kLight;
+@@ -858,6 +873,9 @@
+ 
+ void HTMLFrameOwnerElement::SetColorScheme(
+     mojom::blink::ColorScheme color_scheme) {
++  if (CraPageIsDarkOfItsOwn(GetDocument())) {
++    color_scheme = mojom::blink::ColorScheme::kDark;
++  }
+   Document* doc = contentDocument();
+   if (doc && doc->GetFrame()) {
+     doc->WillChangeFrameOwnerProperties(

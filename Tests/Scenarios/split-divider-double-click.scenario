@@ -1,0 +1,72 @@
+# promise: #2320
+# A double-click on a split's divider evens only the two panes beside it, as Arc does; it reset every pane. The other
+# panes and the focused one stay as they were: in a row, in a stacked split (between its lines, or in one) and in the
+# grid, whose rows keep their sizes while two columns are evened. The sizes are CraCore's (SplitPaneLayoutTests,
+# SplitStackLayoutTests, SplitGridLayoutTests).
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "splitStacks": true}
+
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=three
+expect-log GET /page.html\?n=three
+wait 1
+
+# A row: the middle pane expanded, the others at Arc's 220 pt minimum. The first divider leaves the third pane at 220.
+cra://action/previousSplitPane
+cra://action/expandSplitPane
+cra://debug?paneLengths=expanded
+expect-log pane lengths expanded: 220\.0 \| \d{3}\.\d \| 220\.0 factors=\S+ focused=1 horizontal$
+cra://debug?splitDivider=0
+wait 1
+cra://debug?paneLengths=evened
+expect-log pane lengths evened: (\d{3})\.\d \| \1\.\d \| 220\.0 factors=(0\.\d\d),\2,0\.\d\d focused=1 horizontal$
+# Dragged apart and double-clicked again, the pair has the same room as before.
+cra://debug?splitDivider=0&by=80
+cra://debug?paneLengths=dragged
+expect-log pane lengths dragged: 491\.0 \| 331\.0 \| 220\.0 factors=\S+ focused=1 horizontal$
+cra://debug?splitDivider=0
+wait 1
+cra://debug?paneLengths=evenedAgain
+expect-log pane lengths evenedAgain: 411\.0 \| 411\.0 \| 220\.0 factors=\S+ focused=1 horizontal$
+
+# One pane on the left and two stacked on the right: the stack's divider keeps the columns, the columns' the stack.
+cra://debug?splitLayout=mainLeft
+wait 1
+cra://debug?splitDivider=0&by=120
+cra://debug?splitDivider=1&by=120
+cra://debug?paneFrames=stacked
+expect-log pane frames stacked: stacks 0,0,\d+x\d+ \| \d+,0,\d+x\d+ \| \d+,\d+,\d+x\d+ columns=- rows=-$
+cra://debug?splitDivider=0
+wait 1
+cra://debug?paneFrames=columnsEven
+reject-log pane frames columnsEven: stacks 0,0,\d+x\d+ \| (\d+),0,(\d+)x(\d+) \| \1,\d+,\2x\3 columns
+expect-log pane frames columnsEven: stacks 0,0,(\d+)x\d+ \| \d+,0,\1x\d+ \| \d+,\d+,\1x\d+ columns=- rows=-$
+cra://debug?splitDivider=1
+wait 1
+cra://debug?paneFrames=stackEven
+expect-log pane frames stackEven: stacks 0,0,(\d+)x\d+ \| (\d+),0,\1x(\d+) \| \2,\d+,\1x\3 columns=- rows=-$
+
+# The grid: the columns evened, the rows as dragged.
+cra://debug?splitStacks=off
+cra://debug?splitGrid=on
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=four
+expect-log GET /page.html\?n=four
+wait 2
+cra://debug?splitDivider=0&by=100
+cra://debug?splitDivider=1&by=100
+cra://debug?paneFrames=grid
+expect-log pane frames grid: grid .* columns=0\.(5[1-9]|6\d),0\.\d\d rows=0\.(5[1-9]|6\d),0\.\d\d$
+cra://debug?splitDivider=1
+wait 1
+cra://debug?paneFrames=gridEven
+expect-log pane frames gridEven: grid .* columns=0\.50,0\.50 rows=0\.(5[1-9]|6\d),0\.\d\d$
+reject-log fault:
