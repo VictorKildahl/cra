@@ -28,6 +28,8 @@ public struct FullScreenEntry {
     private var notOnSpaceSince: Date?
     /// The entry under way is already the second try.
     private var retrying = false
+    /// An entry failed behind the lock screen, and the unlock asks again (`unlocked`).
+    private var owedToUnlock = false
 
     public var entering: Bool { since != nil }
 
@@ -90,6 +92,7 @@ public struct FullScreenEntry {
     public mutating func ended() {
         since = nil
         retrying = false
+        owedToUnlock = false
     }
 
     public enum Failure: Equatable, Sendable {
@@ -100,12 +103,20 @@ public struct FullScreenEntry {
     }
 
     /// AppKit said the window failed to get to full screen. Behind a locked screen it fails every time, and the unlock asks
-    /// again (#426).
+    /// again (`unlocked`).
     public mutating func failed(screenLocked: Bool) -> Failure {
         since = nil
+        owedToUnlock = screenLocked
         guard !retrying, !screenLocked else { retrying = false; return .giveUp }
         retrying = true
         return .retry
+    }
+
+    /// The screen was unlocked. True, once: an entry failed behind the lock screen, so ask again after `retryAfter`. A Cra
+    /// that macOS starts before the unlock, as after a restart, otherwise kept its full-screen window windowed (#2587).
+    public mutating func unlocked() -> Bool {
+        defer { owedToUnlock = false }
+        return owedToUnlock
     }
 
     /// Whether a window in full screen took its screen, for cra.log's "full screen: in" line (#1318). On a screen with a
