@@ -64,6 +64,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/task_runner.h"
 #include "base/task/bind_post_task.h"
+#include "base/token.h"
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
@@ -1187,8 +1188,9 @@ class PageHost : public TabStripModelObserver {
   }
 
   // A tab group in this Browser changed. Chrome's own group UI is never seen here, so an extension changed it
-  // (chrome.tabs.group, chrome.tabGroups.update, chrome.tabs.ungroup). The app hears of each group once the change is
-  // done (SendGroups): TabStripModel tells observers of some steps while a group's tabs are still moving.
+  // (chrome.tabs.group, chrome.tabGroups.update, chrome.tabs.ungroup), or the app did (+editTabGroup:…). The app hears
+  // of each group once the change is done (SendGroups): TabStripModel tells observers of some steps while a group's
+  // tabs are still moving.
   void TabGroupedStateChanged(TabStripModel* model,
                               std::optional<tab_groups::TabGroupId> old_group,
                               std::optional<tab_groups::TabGroupId> new_group,
@@ -1217,6 +1219,35 @@ class PageHost : public TabStripModelObserver {
     return groups && groups->ContainsTabGroup(group);
   }
 
+  // The person changed a group this host holds in Cra's sidebar (+editTabGroup:title:color:addingPages:removingPages:):
+  // its title and colour (nil keeps one), then the pages that join it, then those that leave it, so a group that swaps
+  // all its pages stays open. Its pages afterwards. The tab strip tells its observers of each step, as for an
+  // extension's own change, so extensions hear of it (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated).
+  NSArray<CraBrowser*>* EditGroup(const tab_groups::TabGroupId& group,
+                                  NSString* title,
+                                  NSNumber* color,
+                                  NSArray<CraBrowser*>* adding,
+                                  NSArray<CraBrowser*>* removing) {
+    TabStripModel* model = browser_->GetTabStripModel();
+    const tab_groups::TabGroupVisualData before = *model->group_model()->GetTabGroup(group)->visual_data();
+    // Whether the group is closed is no part of the edit and stays. A colour Chrome doesn't know comes out grey.
+    const tab_groups::TabGroupVisualData after(title ? base::SysNSStringToUTF16(title) : before.title(),
+                                               color ? color.unsignedIntValue : static_cast<uint32_t>(before.color()),
+                                               before.is_collapsed());
+    if (after != before) {
+      model->ChangeTabGroupVisuals(group, after);
+    }
+    // AddToExistingGroup reads the first index, so it never gets an empty list.
+    if (std::vector<int> joining = IndicesOf(adding, group, /*in_group=*/false); !joining.empty()) {
+      model->AddToExistingGroup(joining, group, /*add_to_end=*/true);
+    }
+    // Looked up only now: the pages that joined moved the others.
+    if (std::vector<int> leaving = IndicesOf(removing, group, /*in_group=*/true); !leaving.empty()) {
+      model->RemoveFromGroup(leaving);
+    }
+    return PagesIn(group);
+  }
+
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
   // A page that was in the window before it became a host: a Cra tab, as an extension's tabs.create page is.
@@ -1225,6 +1256,34 @@ class PageHost : public TabStripModelObserver {
   }
 
  private:
+  // The group's pages of Cra's, in the tab strip's order; none when it closed or holds no page of Cra's.
+  NSArray<CraBrowser*>* PagesIn(const tab_groups::TabGroupId& group) {
+    TabStripModel* model = browser_->GetTabStripModel();
+    NSMutableArray<CraBrowser*>* pages = [NSMutableArray array];
+    for (int i = 0; i < model->count(); ++i) {
+      if (model->GetTabGroupForTab(i) == group) {
+        if (CraBrowser* page = BrowserFor(model->GetWebContentsAt(i))) {
+          [pages addObject:page];
+        }
+      }
+    }
+    return pages;
+  }
+
+  // Where those of `pages` that are in the group (or, with `in_group` false, aren't) are in this host's tab strip:
+  // sorted and each once, as TabStripModel wants them. A page in another host's tab strip has no place here.
+  std::vector<int> IndicesOf(NSArray<CraBrowser*>* pages, const tab_groups::TabGroupId& group, bool in_group) {
+    TabStripModel* model = browser_->GetTabStripModel();
+    std::vector<int> indices;
+    for (int i = 0; i < model->count(); ++i) {
+      CraBrowser* page = BrowserFor(model->GetWebContentsAt(i));
+      if (page && (model->GetTabGroupForTab(i) == group) == in_group && [pages containsObject:page]) {
+        indices.push_back(i);
+      }
+    }
+    return indices;
+  }
+
   void QueueGroup(const tab_groups::TabGroupId& group) {
     if (!g_tab_group_handler) {
       return;
@@ -1261,18 +1320,10 @@ class PageHost : public TabStripModelObserver {
         }
         continue;
       }
-      NSMutableArray<CraBrowser*>* pages = [NSMutableArray array];
-      for (int i = 0; i < model->count(); ++i) {
-        if (model->GetTabGroupForTab(i) == group) {
-          if (CraBrowser* page = BrowserFor(model->GetWebContentsAt(i))) {
-            [pages addObject:page];
-          }
-        }
-      }
       const tab_groups::TabGroupVisualData* visuals = groups->GetTabGroup(group)->visual_data();
       sent_groups_.insert(group);
       changes.push_back({identifier, base::SysUTF16ToNSString(visuals->title()),
-                         static_cast<NSInteger>(visuals->color()), pages});
+                         static_cast<NSInteger>(visuals->color()), PagesIn(group)});
     }
     // After the walk: the app's handler may change the tab strip.
     for (const Change& change : changes) {
@@ -5592,6 +5643,27 @@ class HeldTaskRunner : public base::TaskRunner {
   for (const auto& [made, extension] : GroupMakers()) {
     if (made.ToString() == group) {
       return NS(extension);
+    }
+  }
+  return nil;
+}
++ (NSArray<CraBrowser*>*)editTabGroup:(NSString*)groupID
+                                title:(NSString*)title
+                                color:(NSNumber*)color
+                          addingPages:(NSArray<CraBrowser*>*)adding
+                        removingPages:(NSArray<CraBrowser*>*)removing {
+  std::optional<base::Token> token = base::Token::FromString(base::SysNSStringToUTF8(groupID));
+  if (!token || g_quitting) {
+    return nil;
+  }
+  const tab_groups::TabGroupId group = tab_groups::TabGroupId::FromRawToken(*token);
+  for (PageHost* host : AllHosts()) {
+    if (host->Holds(group)) {
+      // A closing host is left to close, and the app never heard of an ephemeral group (SendGroups).
+      if (IsClosing(host->browser()) || host->browser()->GetTabStripModel()->IsEphemeralTabGroup(group)) {
+        return nil;
+      }
+      return host->EditGroup(group, title, color, adding, removing);
     }
   }
   return nil;

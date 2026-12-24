@@ -699,3 +699,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     video made with `disablePictureInPicture`. The flag now comes off for the request and goes back on when the video is
     home or the page refuses, as Cra's own request already does for a video in the page. Scenarios `pip-opted-out-frame`,
     `pip-opted-out-menu`.
+- 24 Dec 2026, for the next engine release: **a change in the sidebar to an extension's tab group reaches the engine**
+  (#2096's other direction).
+  - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
+    takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
+    Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
+    app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.
