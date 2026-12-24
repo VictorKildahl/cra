@@ -157,6 +157,9 @@ public struct Easel: Codable, Equatable, Sendable {
         /// A text box whose width a drag on its edge or corner set (Arc keeps it in the text's frame): its text wraps at
         /// that width rather than the box growing with its longest line (#680). nil: the box fits its text (#580).
         public var fixedWidth: Bool?
+        /// A circle or rectangle drawn as its line alone, to mark something without covering it (#2154, Cra's own: Arc
+        /// fills both). nil: filled.
+        public var outlined: Bool?
 
         public init(id: UUID = UUID(), kind: Kind, frame: Rect, color: String? = nil) {
             (self.id, self.kind, self.frame, self.color) = (id, kind, frame, color)

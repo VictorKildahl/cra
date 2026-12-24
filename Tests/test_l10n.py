@@ -448,6 +448,30 @@ return {warning: orgs.length ? "Log in first" : null, title: "Open " + org + " n
             self.assertEqual(errors, [])
             self.assertEqual([(k, v) for k, v, _ in entries], [("NSCameraUsageDescription", 'Камера "да".')])
 
+    def test_the_iphones_permission_prompts_are_translated(self):
+        prompts = l10n.permission_texts(str(ROOT / "iOS/Support/Info.plist"))
+        self.assertEqual(len(prompts), 5)
+        found = _repo_keys()
+        for text in prompts.values():
+            self.assertIn(text, found)
+            self.assertIn("ios", found[text].platforms, text)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for code in ("ru", "tr"):
+                (root / "l10n" / f"{code}.lproj").mkdir(parents=True)
+                (root / "l10n" / f"{code}.lproj" / "Localizable.strings").write_text('"Use the camera." = "x";\n', encoding="utf-8")
+            (root / "l10n" / "shipped.txt").write_text("ru mac\ntr ios\n", encoding="utf-8")
+            (root / "Info.plist").write_bytes(plistlib.dumps({"NSCameraUsageDescription": "Use the camera."}))
+            saved, l10n.L10N = l10n.L10N, str(root / "l10n")
+            try:
+                l10n.main(["l10n.py", "infoplist", str(root / "Info.plist"), str(root / "out"), "--platform", "ios"])
+            finally:
+                l10n.L10N = saved
+            self.assertEqual([p.name for p in (root / "out").iterdir()], ["tr.lproj"], "only the iPhone's languages")
+        # The app's build writes them into the app, where iOS reads them.
+        project = (ROOT / "iOS/Cra.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+        self.assertRegex(project, r"l10n\.py.* infoplist .*Support/Info\.plist.*UNLOCALIZED_RESOURCES_FOLDER_PATH.*--platform ios")
+
     def test_the_apps_other_english_texts_are_translated(self):
         found = _repo_keys()
         for text in ("Once", "Always", "Default", "My Boost", "Other Bookmarks", "Container %@", "%@ in %@", "Expand", "Collapse",

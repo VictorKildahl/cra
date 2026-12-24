@@ -45,3 +45,15 @@ public struct DownloadFilter: Equatable, Sendable {
     public var isEmpty: Bool { profiles.isEmpty }
     public func shows(profile: String?) -> Bool { profiles.isEmpty || profiles.contains(profile ?? "") }
 }
+
+/// Keeps the English controls' widths and leaves room beside longer localized labels.
+public enum LibraryFilterButton {
+    case filter, done
+
+    public func width(labelWidth: CGFloat, availableWidth: CGFloat) -> CGFloat {
+        let minimum: CGFloat = self == .filter ? 73 : 59
+        let insets: CGFloat = self == .filter ? 39 : 24
+        let maximum = min(120, max(0, floor(availableWidth / 2)))
+        return min(maximum, max(minimum, ceil(labelWidth) + insets))
+    }
+}

@@ -64,6 +64,11 @@ public enum SettingsIndex {}
 /// tabs, which rank above details and keywords; a title the whole query starts ranks first. In another language
 /// (#240) an entry is found by its English words and by its translation's.
 public enum SettingsSearch {
+    /// Whether a key no field or control in Settings took opens the search: "/", as on many websites.
+    public static func opens(typing characters: String?, modifiers: KeyChord.Modifiers) -> Bool {
+        characters == "/" && modifiers.isDisjoint(with: [.command, .control, .option])
+    }
+
     public static func results(for query: String, in entries: [SettingsEntry] = SettingsIndex.entries,
                                limit: Int = 60) -> [SettingsEntry] {
         let terms = words(query)

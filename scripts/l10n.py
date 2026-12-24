@@ -14,7 +14,7 @@ resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdic
     scripts/l10n.py status [code]    how much of Cra each language translates, Mac and iPhone; with a code, what's left
     scripts/l10n.py update <code>    adds what <code> doesn't translate yet to its file, commented out, for its translator
     scripts/l10n.py keys             every key, where it is written (--platform mac|ios)
-    scripts/l10n.py infoplist <Info.plist> <folder>  writes <folder>/<code>.lproj/InfoPlist.strings, the permission prompts
+    scripts/l10n.py infoplist <Info.plist> <folder> [--platform ios]  writes <folder>/<code>.lproj/InfoPlist.strings, the permission prompts
                                      macOS shows, for each language that ships on the Mac (scripts/build.sh runs this)
 
 A language ships (resources/l10n/shipped.txt) once it translates 90 % of Cra's text on that platform; after that a new
@@ -247,17 +247,18 @@ def plugin_texts(script):
 
 
 INFO_PLIST = os.path.join(ROOT, "resources", "Info.plist")
+IOS_INFO_PLIST = os.path.join(ROOT, "iOS", "Support", "Info.plist")
 
 
 def permission_texts(path):
-    """{key: English} for what an Info.plist tells people when macOS asks them for a permission."""
+    """{key: English} for what an Info.plist tells people when macOS or iOS asks them for a permission."""
     with open(path, "rb") as f:
         return {k: v for k, v in plistlib.load(f).items() if k.endswith("UsageDescription")}
 
 
 def write_info_strings(plist, out, platform):
-    """<out>/<code>.lproj/InfoPlist.strings for each language shipped on `platform`: macOS reads the prompts there, not
-    through L10n. A prompt without a translation is left out, and shows Info.plist's English."""
+    """<out>/<code>.lproj/InfoPlist.strings for each language shipped on `platform`: the system reads the prompts there,
+    not through L10n. A prompt without a translation is left out, and shows Info.plist's English."""
     texts = permission_texts(plist)
     for code, platforms in shipped().items():
         path = os.path.join(L10N, f"{code}.lproj", "Localizable.strings")
@@ -345,8 +346,9 @@ def keys():
         if os.path.isfile(script):
             for text, line in plugin_texts(read_text(script)):
                 add(text, "text", "mac", f"{os.path.relpath(script, ROOT)}:{line}")
-    for name, text in permission_texts(INFO_PLIST).items():
-        add(text.replace("%", "%%"), "text", "mac", f"resources/Info.plist ({name})")
+    for path, platform in ((INFO_PLIST, "mac"), (IOS_INFO_PLIST, "ios")):
+        for name, text in permission_texts(path).items():
+            add(text.replace("%", "%%"), "text", platform, f"{os.path.relpath(path, ROOT)}:{name}")
     return found
 
 
@@ -944,7 +946,7 @@ def main(argv):
         platform = argv[argv.index("--platform") + 1] if "--platform" in argv else None
         list_keys(platform)
     elif cmd == "infoplist" and len(argv) > 3:
-        write_info_strings(argv[2], argv[3], "mac")
+        write_info_strings(argv[2], argv[3], argv[argv.index("--platform") + 1] if "--platform" in argv else "mac")
     else:
         sys.exit(__doc__)
 

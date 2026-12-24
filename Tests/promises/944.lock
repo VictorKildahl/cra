@@ -31,6 +31,7 @@
 #944   Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::theFingersDirectionNotTheScrolls  f087e9c19384
 #944   Packages/CraCore/Tests/CraCoreTests/PinnedIconClickTests.swift::theBackToPinnedSubtitleSlidesAsFastAsArcs  5834c290237c
 #944   Packages/CraCore/Tests/CraCoreTests/TabTooltipTests.swift::oneTabPerWindowCarriesTheRenameHintOnEveryHover  584dcefb686b
+#944   Packages/CraCore/Tests/CraCoreTests/TooltipCornerTests.swift::aTabsTipPointsAtThePointer  aed9d7820f04
 #944   Tests/Scenarios/command-bar-keyword-space.scenario  50021460a316
 #944   Tests/Scenarios/cra-chrome-pages.scenario  d2f5f436951c
 #944   Tests/Scenarios/developer-extensions.scenario  66377fec5a3a
@@ -44,4 +45,4 @@
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
 #944   Tests/Scenarios/tab-leave-site.scenario  1a6671f297e6
 #944   Tests/Scenarios/tab-tooltip-rename-hint.scenario  387c8091179a
-#944   Tests/Scenarios/tooltip-pointed-corner.scenario  00fbf3a472ae
+#944   Tests/Scenarios/tooltip-pointed-corner.scenario  6ef3bc7c3dbd

@@ -535,12 +535,15 @@ extension AppDelegate {
             return true
         }
         // settingsHeight=<pt>: the Settings window that tall, its top where it was, so a capture holds a whole page
-        // (it can't be resized by hand); "settings height <pt>" in cra.log.
+        // or a scenario has it as a drag of its bottom edge leaves it; settingsWidth=<pt> with it asks for a width too,
+        // which the window refuses (Discussion #2138). "settings height <pt>", what it got, in cra.log.
         if let h = dict["settingsHeight"].flatMap(Double.init), let w = settingsWindow {
             var frame = w.frame
             frame.origin.y += frame.height - h
             frame.size.height = h
+            if let width = dict["settingsWidth"].flatMap(Double.init) { frame.size.width = width }
             w.setFrame(frame, display: true)
+            w.layoutIfNeeded()   // the window's limits are its content's constraints
             CraLog.note("settings height \(Int(w.frame.height))")
             return true
         }
