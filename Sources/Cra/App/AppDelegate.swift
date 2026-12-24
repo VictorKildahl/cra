@@ -810,7 +810,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func handleMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         var reclaimed = false
         for w in mainWindows where w.browsers.reclaimMemoryNow() { reclaimed = true; break }
-        if !reclaimed { _ = MCPServer.shared.reclaimMemoryNow() }
+        if !reclaimed { reclaimed = MCPServer.shared.reclaimMemoryNow() }
+        if !reclaimed, CraEngineRuntime.responds(to: #selector(CraEngineRuntime.trimMemory(appHidden:immediate:))) {
+            CraEngineRuntime.trimMemory(appHidden: false, immediate: true)
+        }
         let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter, recent: recent)

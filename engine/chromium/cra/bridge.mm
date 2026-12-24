@@ -46,14 +46,33 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 #include "base/no_destructor.h"
+#include "base/apple/scoped_cftyperef.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/feature_list.h"
+#include "base/memory/memory_pressure_level.h"
+#include "base/memory/weak_ptr.h"
+#include "base/memory_coordinator/memory_limit.h"
+#include "base/memory_coordinator/memory_pressure_source.h"
+#include "base/memory_coordinator/traits.h"
+#include "base/task/thread_pool.h"
+#include "base/timer/timer.h"
+#include "components/viz/client/frame_eviction_manager.h"
+#include "content/public/browser/back_forward_cache.h"
+#include "content/public/browser/browser_memory_coordinator.h"
+#include "content/public/browser/spare_render_process_host_manager.h"
+#include "content/public/browser/visibility.h"
+#include "content/public/common/child_process_id.h"
+#include "content/public/common/memory_coordinator/memory_coordinator_policy.h"
+#include "content/public/common/memory_coordinator/predicate_memory_coordinator_policy.h"
+#include "content/public/common/process_type.h"
+#include "partition_alloc/memory_reclaimer.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
@@ -200,6 +219,7 @@
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "skia/ext/skia_utils_mac.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/utils/mac/SkCGUtils.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/image/image.h"
@@ -1092,6 +1112,13 @@ void MakeHostWindow(NSWindow* window) {
   NeverKeyOrMain(window);
 }
 
+void StopWindowDrawing(NSWindow* window) {
+  views::Widget* widget = window ? views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window)) : nullptr;
+  if (ui::Compositor* compositor = widget ? widget->GetCompositor() : nullptr) {
+    compositor->SetVisible(false);
+  }
+}
+
 // Chrome's bubbles over a page (Google's "Continue as" sign-in, Save password, a site's prompt) have the hidden host
 // window as their parent. On the Mac Chrome draws a bubble's buttons disabled while neither the bubble nor its parent
 // is active, and the host never is (NeverKeyOrMain): Google's blue "Continue as" button had grey text (GitHub #1595).
@@ -1258,8 +1285,10 @@ class PageHost : public TabStripModelObserver {
     if (!own_window) {
       // The blank page: the Browser stays open with no page of Cra's in it. Never navigated, so it has no renderer
       // process; about:blank took one of its own for as long as Cra ran.
-      std::unique_ptr<content::WebContents> blank =
-          content::WebContents::Create(content::WebContents::CreateParams(browser->GetProfile()));
+      content::WebContents::CreateParams blank_params(browser->GetProfile());
+      blank_params.initially_hidden = true;
+      blank_params.desired_renderer_state = content::WebContents::CreateParams::kNoRendererProcess;
+      std::unique_ptr<content::WebContents> blank = content::WebContents::Create(blank_params);
       placeholder_ = blank->GetWeakPtr();
       // Not a tab to extensions (chrome.tabs.query, chrome.windows.getAll), as a spare page isn't.
       placeholder_->SetUserData(content::CraSparePageKey(), std::make_unique<base::SupportsUserData::Data>());
@@ -1276,13 +1305,7 @@ class PageHost : public TabStripModelObserver {
   // idle: 95 wakeups a second against CEF's 46-50; 41 without, docs/speed.md). Chrome's macOS widgets set their
   // compositor's visibility only with the NotifyCompositorOf* features, off, so it stays hidden. The bubbles are
   // windows with compositors of their own.
-  void StopDrawing() {
-    NSWindow* hidden = window();
-    views::Widget* widget = hidden ? views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(hidden)) : nullptr;
-    if (ui::Compositor* compositor = widget ? widget->GetCompositor() : nullptr) {
-      compositor->SetVisible(false);
-    }
-  }
+  void StopDrawing() { StopWindowDrawing(window()); }
 
   BrowserWindowInterface* browser() { return browser_; }
 
@@ -1928,18 +1951,27 @@ bool TargetURL(content::WebContents* contents, const GURL& url) {
 // page, to a listed domain. The page is the asking frame's; a frame's navigation has none, and then it is the
 // navigation's top frame (up to engine -10 such frames were never blocked).
 bool BlockRequest(const GURL& url, const content::GlobalRenderFrameHostId& frame, const url::Origin* top_frame) {
-  if (!cra_blocker::Enabled().load(std::memory_order_relaxed)) {
+  if (!cra_blocker::IsActive()) {
     return false;
   }
-  std::string page;
+  if (!url.SchemeIsHTTPOrHTTPS() && !url.SchemeIsWSOrWSS()) {
+    return false;
+  }
   if (content::RenderFrameHost* host = content::RenderFrameHost::FromID(frame)) {
-    page = cra_blocker::WebHost(host->GetOutermostMainFrame()->GetLastCommittedURL().spec());
-  } else if (top_frame && !top_frame->opaque()) {
-    page = cra_blocker::WebHost(top_frame->GetURL().spec());
-  } else {
-    return false;
+    const GURL& page_url = host->GetOutermostMainFrame()->GetLastCommittedURL();
+    if (!page_url.SchemeIsHTTPOrHTTPS() && !page_url.SchemeIsWSOrWSS()) {
+      return false;
+    }
+    return cra_blocker::ShouldBlockHosts(url.host(), page_url.host());
   }
-  return cra_blocker::ShouldBlock(cra_blocker::WebHost(url.spec()), page);
+  if (top_frame && !top_frame->opaque()) {
+    const GURL top_url = top_frame->GetURL();
+    if (!top_url.SchemeIsHTTPOrHTTPS() && !top_url.SchemeIsWSOrWSS()) {
+      return false;
+    }
+    return cra_blocker::ShouldBlockHosts(url.host(), top_url.host());
+  }
+  return false;
 }
 
 // The pop-ups Chrome's blocker holds back on a page, oldest first (patches/blocked-popups.patch), for Cra's
@@ -2362,6 +2394,7 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       // frontend takes focus (a click in it), and Cra's window, where the frontend is, lost the keys. Chromium then
       // dropped mouse moves (no splitter cursor, no hover) and the next click only made Cra's window key again.
       MakeHostWindow(window);
+      StopWindowDrawing(window);
       // Out of Mission Control and ⌘`: on screen, though never seen (Mission Control showed one empty window per page
       // that had DevTools, GitHub #778). Only DevTools': a profile's page host is the parent of extension popups,
       // which Cra finds by that chain, and keeps the collection behaviour it had.
@@ -2390,6 +2423,7 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
     // Never seen, and never a reason to leave a full-screen Space (GitHub #38).
     window.alphaValue = 0;
     window.ignoresMouseEvents = YES;
+    window.sharingType = NSWindowSharingNone;
     window.collectionBehavior = (window.collectionBehavior & ~NSWindowCollectionBehaviorFullScreenPrimary) |
                                 NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
     // Nor key or main: windows.create shows it with makeKeyAndOrderFront, and one that stays (nothing to adopt)
@@ -2432,12 +2466,16 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       // came (kAlphaInsteadOfCATransaction), over the 1 set on the window here: the window took the keys and was
       // never seen (GitHub #1823). The widget's opacity is the one Chrome puts back.
       if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window))) {
+        if (ui::Compositor* compositor = widget->GetCompositor()) {
+          compositor->SetVisible(true);
+        }
         widget->SetOpacity(1.f);
       }
       window.alphaValue = 1;
       window.ignoresMouseEvents = NO;
       return;
     }
+    StopWindowDrawing(browser->GetWindow()->GetNativeWindow().GetNativeNSWindow());
     devtools_[browser.get()] = page;
     [page devToolsOpened:browser.get()];
   }
@@ -2473,6 +2511,11 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
     // windows.create gave back named no window: windows.get, tabs.query and tabs.create on it all failed, and
     // windows.getAll never listed it.
     if (blank_only && tabs->count() > 0) {
+      NSWindow* window = browser->GetWindow()->GetNativeWindow().GetNativeNSWindow();
+      if (window) {
+        window.sharingType = NSWindowSharingNone;
+        StopWindowDrawing(window);
+      }
       return;
     }
     // A page opened by a page (a ⇧-clicked link, which Chromium puts in a window of its own when Shift-click Peek is
@@ -2702,6 +2745,41 @@ bool CDPPipeSetUp() {
   return true;
 }
 
+// Targets background non-audible renderer processes through Chromium's MemoryCoordinator without throttling active or
+// audible tabs.
+class CraRendererTrimPolicy : public content::PredicateMemoryCoordinatorPolicy {
+ public:
+  explicit CraRendererTrimPolicy(content::MemoryCoordinatorPolicyManager& manager)
+      : content::PredicateMemoryCoordinatorPolicy(
+            manager,
+            base::BindRepeating(&CraRendererTrimPolicy::Matches, base::Unretained(this))),
+        registration_(manager, *this) {}
+
+  void Trim(std::set<content::ChildProcessId> excluded_renderers) {
+    excluded_renderers_ = std::move(excluded_renderers);
+    SetLimit(base::MemoryLimit::ModeratePressureThreshold(), /*release_memory=*/true);
+    SetLimit(base::MemoryLimit::Default(), /*release_memory=*/false);
+    excluded_renderers_.clear();
+  }
+
+ private:
+  bool Matches(uint32_t consumer_id,
+               std::string_view consumer_name,
+               base::MemoryConsumerTraits traits,
+               content::ProcessType process_type,
+               content::ChildProcessId child_process_id) const {
+    return process_type == content::PROCESS_TYPE_RENDERER && !excluded_renderers_.contains(child_process_id);
+  }
+
+  std::set<content::ChildProcessId> excluded_renderers_;
+  content::MemoryCoordinatorPolicyRegistration registration_;
+};
+
+CraRendererTrimPolicy* g_renderer_trim_policy = nullptr;
+base::OneShotTimer* g_hidden_frame_eviction_timer = nullptr;
+id g_app_hide_observer = nil;
+id g_app_unhide_observer = nil;
+
 }  // namespace
 
 namespace cra {
@@ -2721,8 +2799,110 @@ void DropSparePages() {
   [SparePages() removeAllObjects];
 }
 
+void TrimMemory(bool app_hidden, bool immediate_frame_eviction) {
+  if (g_quitting || !g_browser_process) {
+    return;
+  }
+  // Off the UI thread: PartitionAlloc walks every partition.
+  base::ThreadPool::PostTask(FROM_HERE, {base::TaskPriority::BEST_EFFORT}, base::BindOnce([] {
+                               ::partition_alloc::MemoryReclaimer::Instance()->ReclaimAll();
+                             }));
+  if (!app_hidden && !immediate_frame_eviction) {
+    return;
+  }
+  NSLog(@"Cra: trim memory appHidden=%d pressure=%d", app_hidden ? 1 : 0, immediate_frame_eviction ? 1 : 0);
+  content::SpareRenderProcessHostManager::Get().CleanupSparesForTesting();
+
+  std::vector<base::WeakPtr<content::WebContents>> pages;
+  pages.reserve(PagesByContents().size());
+  for (const auto& entry : PagesByContents()) {
+    content::WebContents* contents = entry.first;
+    if (contents && !contents->IsBeingDestroyed()) {
+      pages.push_back(contents->GetWeakPtr());
+    }
+  }
+  if (immediate_frame_eviction) {
+    for (const base::WeakPtr<content::WebContents>& weak : pages) {
+      if (content::WebContents* contents = weak.get(); contents && !contents->IsBeingDestroyed()) {
+        contents->GetController().GetBackForwardCache().Flush(
+            content::BackForwardCache::NotRestoredReason::kCacheFlushed);
+      }
+    }
+  }
+
+  if (immediate_frame_eviction) {
+    if (g_hidden_frame_eviction_timer) {
+      g_hidden_frame_eviction_timer->Stop();
+    }
+    if (viz::FrameEvictionManager* eviction = viz::FrameEvictionManager::GetInstance()) {
+      eviction->PurgeAllUnlockedFrames();
+    }
+  } else if (app_hidden) {
+    if (!g_hidden_frame_eviction_timer) {
+      g_hidden_frame_eviction_timer = new base::OneShotTimer();
+    }
+    NSLog(@"Cra: frame eviction scheduled delay=15s");
+    g_hidden_frame_eviction_timer->Start(FROM_HERE, base::Seconds(15), base::BindOnce([] {
+                                           if (g_quitting || !NSApp.isHidden) {
+                                             return;
+                                           }
+                                           if (viz::FrameEvictionManager* eviction =
+                                                   viz::FrameEvictionManager::GetInstance()) {
+                                             eviction->PurgeAllUnlockedFrames();
+                                             NSLog(@"Cra: frame eviction ran");
+                                           }
+                                         }));
+  }
+
+  if (g_renderer_trim_policy) {
+    std::set<content::ChildProcessId> excluded;
+    for (const base::WeakPtr<content::WebContents>& weak : pages) {
+      content::WebContents* contents = weak.get();
+      if (!contents || contents->IsBeingDestroyed()) {
+        continue;
+      }
+      bool keep_warm =
+          contents->IsCurrentlyAudible() ||
+          (!app_hidden && contents->GetVisibility() == content::Visibility::VISIBLE);
+      if (!keep_warm) {
+        continue;
+      }
+      contents->GetPrimaryMainFrame()->ForEachRenderFrameHost([&](content::RenderFrameHost* frame) {
+        if (frame->IsRenderFrameLive()) {
+          excluded.insert(frame->GetProcess()->GetID());
+        }
+      });
+    }
+    g_renderer_trim_policy->Trim(std::move(excluded));
+  }
+
+  // Forward moderate pressure to GPU and NetworkService via BrowserChildProcessHostImpl, then restore the OS level.
+  // Only under real pressure: everything in this process hears it too, and the back/forward cache drops to 1 page for
+  // a hidden tab and 3 for a visible one (MemoryPressureListenerPolicy), so ⌘H would lose what was typed two pages back.
+  if (immediate_frame_eviction && base::MemoryPressureSource::Exists() &&
+      !base::MemoryPressureSource::AreNotificationsSuppressed()) {
+    base::MemoryPressureSuppressionToken suppress;
+    base::MemoryPressureSource::SimulatePressureNotification(base::MEMORY_PRESSURE_LEVEL_MODERATE);
+  }
+}
+
 void StopBridge() {
   g_quitting = true;
+  if (g_hidden_frame_eviction_timer) {
+    g_hidden_frame_eviction_timer->Stop();
+    delete g_hidden_frame_eviction_timer;
+    g_hidden_frame_eviction_timer = nullptr;
+  }
+  if (g_app_hide_observer) {
+    [NSNotificationCenter.defaultCenter removeObserver:g_app_hide_observer];
+    g_app_hide_observer = nil;
+  }
+  if (g_app_unhide_observer) {
+    [NSNotificationCenter.defaultCenter removeObserver:g_app_unhide_observer];
+    g_app_unhide_observer = nil;
+  }
+  delete g_renderer_trim_policy;
+  g_renderer_trim_policy = nullptr;
   DropSparePages();
   DetachHostWindows();
   MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()->RemoveObserver(&Captures());
@@ -3069,6 +3249,23 @@ void RunReadyBlocks() {
   Strays().Start();
   StartProfilePrefs();
   StartSidebarBookmarks();
+  g_renderer_trim_policy = new CraRendererTrimPolicy(content::BrowserMemoryCoordinator::Get().policy_manager());
+  g_app_hide_observer = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidHideNotification
+                                                                        object:NSApp
+                                                                         queue:NSOperationQueue.mainQueue
+                                                                    usingBlock:^(NSNotification*) {
+                                                                      cra::TrimMemory(/*app_hidden=*/true);
+                                                                    }];
+  g_app_unhide_observer = [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillUnhideNotification
+                                                                          object:NSApp
+                                                                           queue:NSOperationQueue.mainQueue
+                                                                      usingBlock:^(NSNotification*) {
+                                                                        if (g_hidden_frame_eviction_timer &&
+                                                                            g_hidden_frame_eviction_timer->IsRunning()) {
+                                                                          g_hidden_frame_eviction_timer->Stop();
+                                                                          NSLog(@"Cra: frame eviction cancelled");
+                                                                        }
+                                                                      }];
   g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
   g_ready = true;
   NSArray<void (^)(void)>* blocks = g_ready_blocks;
@@ -4608,6 +4805,11 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   _devToolsFrontendView = nil;
   [_devToolsHost.parentWindow removeChildWindow:_devToolsHost];
   [_devToolsHost orderOut:nil];
+  if (_devToolsHost) {
+    static_cast<CraDevToolsHostWindow*>(_devToolsHost).page = nil;
+    [_devToolsHost close];
+    _devToolsHost = nil;
+  }
   [_delegate browserDidCloseDevTools:self];
 }
 
@@ -5089,6 +5291,144 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
             done(rep.CGImage);
           },
           [completion copy])));
+}
+static bool ParseHexRGB(std::string_view hex, uint8_t& r, uint8_t& g, uint8_t& b) {
+  if (hex.size() != 7 || hex[0] != '#') {
+    return false;
+  }
+  auto digit = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  int v[6];
+  for (int i = 0; i < 6; ++i) {
+    v[i] = digit(hex[i + 1]);
+    if (v[i] < 0) return false;
+  }
+  r = static_cast<uint8_t>((v[0] << 4) | v[1]);
+  g = static_cast<uint8_t>((v[2] << 4) | v[3]);
+  b = static_cast<uint8_t>((v[4] << 4) | v[5]);
+  return true;
+}
+
+// The bitmap's pixels as 8-bit sRGB, converted by macOS and not by Skia's readPixels: a frame comes in the screen's own
+// colours, where a dark #0D1117 lies between two steps, and Skia rounded it to #0D1116. The app compares these with
+// colours macOS converted (the page's canvas, a screenshot's corner).
+static bool ReadBitmapSRGB(const SkBitmap& bitmap, std::vector<uint8_t>& rgba) {
+  const int w = bitmap.width();
+  const int h = bitmap.height();
+  if (w <= 0 || h <= 0 || bitmap.drawsNothing()) {
+    return false;
+  }
+  base::apple::ScopedCFTypeRef<CGImageRef> image(SkCreateCGImageRef(bitmap));
+  base::apple::ScopedCFTypeRef<CGColorSpaceRef> srgb(CGColorSpaceCreateWithName(kCGColorSpaceSRGB));
+  const size_t row_bytes = static_cast<size_t>(w) * 4;
+  rgba.assign(row_bytes * static_cast<size_t>(h), 0);
+  base::apple::ScopedCFTypeRef<CGContextRef> context(CGBitmapContextCreate(
+      rgba.data(), w, h, 8, row_bytes, srgb.get(), static_cast<uint32_t>(kCGImageAlphaNoneSkipLast)));
+  if (!image || !context) {
+    return false;
+  }
+  CGContextDrawImage(context.get(), CGRectMake(0, 0, w, h), image.get());
+  return true;
+}
+
+static bool MeanHexFromBitmap(const SkBitmap& bitmap, uint8_t& out_r, uint8_t& out_g, uint8_t& out_b) {
+  std::vector<uint8_t> rgba;
+  if (!ReadBitmapSRGB(bitmap, rgba) || rgba.size() < 4) {
+    return false;
+  }
+  const size_t n = rgba.size() / 4;
+  uint64_t sr = 0, sg = 0, sb = 0;
+  for (size_t i = 0; i < n; ++i) {
+    sr += rgba[i * 4];
+    sg += rgba[i * 4 + 1];
+    sb += rgba[i * 4 + 2];
+  }
+  out_r = static_cast<uint8_t>((sr + n / 2) / n);
+  out_g = static_cast<uint8_t>((sg + n / 2) / n);
+  out_b = static_cast<uint8_t>((sb + n / 2) / n);
+  return true;
+}
+
+static bool BitmapHasNonCanvasPixel(const SkBitmap& bitmap, uint8_t cr, uint8_t cg, uint8_t cb) {
+  std::vector<uint8_t> rgba;
+  if (!ReadBitmapSRGB(bitmap, rgba) || rgba.size() < 4) {
+    return false;
+  }
+  const size_t n = rgba.size() / 4;
+  for (size_t i = 0; i < n; ++i) {
+    if (rgba[i * 4] != cr || rgba[i * 4 + 1] != cg || rgba[i * 4 + 2] != cb) {
+      return true;
+    }
+  }
+  return false;
+}
+
+- (void)sampleToolbarInRect:(NSRect)cornerRect
+               overviewRect:(NSRect)overviewRect
+             overviewPixels:(NSSize)overviewPixels
+                  canvasHex:(NSString*)canvasHex
+                 completion:(void (^)(NSString* _Nullable, BOOL))completion {
+  content::RenderWidgetHostView* view = [self viewWithPicture];
+  gfx::Rect area = gfx::ToEnclosingRect(gfx::RectF(cornerRect));
+  gfx::Rect viewBounds;
+  if (view) {
+    viewBounds = gfx::Rect(view->GetViewBounds().size());
+    area.Intersect(viewBounds);
+  }
+  if (!view || area.IsEmpty()) {
+    completion(nil, NO);
+    return;
+  }
+  gfx::Rect overviewArea = gfx::ToEnclosingRect(gfx::RectF(overviewRect));
+  overviewArea.Intersect(viewBounds);
+  const gfx::Size overviewSize = gfx::ToRoundedSize(gfx::SizeF(overviewPixels.width, overviewPixels.height));
+  const std::string canvasStr = UTF8(canvasHex);
+  CraBrowser* __weak weakSelf = self;
+  void (^done)(NSString*, BOOL) = [completion copy];
+  view->CopyFromSurface(
+      area, gfx::Size(), base::Seconds(2),
+      base::BindPostTaskToCurrentDefault(base::BindOnce(
+          [](CraBrowser* __weak weakBrowser, gfx::Rect overviewArea, gfx::Size overviewSize,
+             std::string canvasStr, void (^done)(NSString*, BOOL),
+             const content::CopyFromSurfaceResult& result) {
+            uint8_t r = 0, g = 0, b = 0;
+            if (!result.has_value() || !MeanHexFromBitmap(result->bitmap, r, g, b)) {
+              done(nil, NO);
+              return;
+            }
+            NSString* hex = [NSString stringWithFormat:@"#%02X%02X%02X", r, g, b];
+            uint8_t cr = 0, cg = 0, cb = 0;
+            const bool matchesCanvas =
+                ParseHexRGB(canvasStr, cr, cg, cb) && r == cr && g == cg && b == cb;
+            if (!matchesCanvas || overviewArea.IsEmpty() || overviewSize.IsEmpty()) {
+              done(hex, !matchesCanvas);
+              return;
+            }
+            CraBrowser* strong = weakBrowser;
+            content::RenderWidgetHostView* view = strong ? [strong viewWithPicture] : nullptr;
+            if (!view) {
+              done(nil, NO);
+              return;
+            }
+            view->CopyFromSurface(
+                overviewArea, overviewSize, base::Seconds(2),
+                base::BindPostTaskToCurrentDefault(base::BindOnce(
+                    [](NSString* hex, uint8_t cr, uint8_t cg, uint8_t cb,
+                       void (^done)(NSString*, BOOL),
+                       const content::CopyFromSurfaceResult& overviewResult) {
+                      if (!overviewResult.has_value() || overviewResult->bitmap.drawsNothing()) {
+                        done(nil, NO);
+                        return;
+                      }
+                      done(hex, BitmapHasNonCanvasPixel(overviewResult->bitmap, cr, cg, cb));
+                    },
+                    hex, cr, cg, cb, done)));
+          },
+          weakSelf, overviewArea, overviewSize, canvasStr, done)));
 }
 - (void)executeJavaScript:(NSString*)script inDevTools:(BOOL)inDevTools {
   if (!inDevTools) {
@@ -6546,6 +6886,9 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setExtensionSettingsChangeHandler:(void (^)(void))handler {
   cra::SetExtensionSettingsHandler(handler);
+}
++ (void)trimMemoryWithAppHidden:(BOOL)appHidden immediate:(BOOL)immediate {
+  cra::TrimMemory(appHidden, immediate);
 }
 
 @end

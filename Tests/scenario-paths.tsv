@@ -9,7 +9,7 @@
 ^Sources/Cra/UI/Sidebar/List/SidebarMenus\.swift	tab-menu-arc,tab-menu-cast,pinned-url-rows,tab-group-menu
 ^Sources/Cra/UI/Sidebar/List/SpaceColumnView\.swift	incognito-space-menu,space-default-container,space-list-menu,sidebar-top-menus,dragged-out-favorites
 ^(Sources/Cra/Services/DownloadHistory\.swift|Packages/CraCore/Sources/CraCore/DownloadList\.swift)	download-stuck-bin,download-quiet-not-cancelled,download-finish-late-keeps-address
-^Sources/Cra/UI/Windows/DrawnWindowShadow\.swift	window-drawn-shadow,window-drawn-shadow-top,window-drawn-shadow-screen,window-drawn-shadow-menu-bar
+^Sources/Cra/UI/Windows/DrawnWindowShadow\.swift	window-drawn-shadow,window-drawn-shadow-appearance,window-drawn-shadow-top,window-drawn-shadow-screen,window-drawn-shadow-menu-bar
 ^resources/blocklist/(procedural|page-recovery)\.js	cookie-banners,filter-dialog-reuse,filter-helper-hidden,filter-page-scripts,filter-path-rules
 ^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardPopupRules|StandardYouTubeRules))\.swift	popup-filter-rules,popup-filter-standard,youtube-ads-standard
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
@@ -38,3 +38,4 @@
 ^(Sources/Cra/UI/Settings/(AirTrafficControlView|RouteDrag|RouteHandleView)|Packages/CraCore/Sources/CraCore/LinkRouteList)\.swift	air-traffic-reorder,air-traffic-edge-scroll
 ^Sources/Cra/UI/Sidebar/Library(View|BoostRow)\.swift	library-boost-menu,library-boost-switch
 ^(resources/l10n/shipped\.txt|Sources/Cra/UI/Settings/LanguageMenu\.swift|Packages/CraCore/Sources/CraCore/L10nLa(nguage|unch)\.swift)	language-setting
+^Sources/Cra/Services/(ToolbarSampler|PageCapture)\.swift	toolbar-colour-dark-canvas,page-picture-copy,toolbar-live-appearance

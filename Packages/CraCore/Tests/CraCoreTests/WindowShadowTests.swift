@@ -150,6 +150,44 @@ struct WindowShadowKindTests {
 }
 
 struct DrawnShadowLookTests {
+    @Test
+    func keyWindowMatchesTheNativeTopEdge() {
+        // At the top midpoint, the blur and Retina feather under the outline, then AppKit's
+        // finished edge (8-bit alpha, macOS 27.3.1). Use the captured backdrop across OS versions.
+        let samples = [(false, 1.0, 18.0, 54), (false, 2.0, 24.0, 70),
+                       (true, 1.0, 33.0, 239), (true, 2.0, 37.0, 239)]
+        for (dark, scale, backdrop, native) in samples {
+            let look = DrawnShadowLook.look(active: true, dark: dark, scale: scale)
+            let ring = (look.ringOpacity * 255).rounded()
+            let edge = ring + backdrop * (1 - ring / 255)
+            #expect(Int(edge.rounded()) == native)
+        }
+    }
+
+    @Test
+    func onlyTheKeyDarkWindowAtOneXHasASolidCorner() {
+        for active in [true, false] {
+            for scale in [1.0, 2.0] {
+                let light = DrawnShadowLook.look(active: active, dark: false, scale: scale)
+                let dark = DrawnShadowLook.look(active: active, dark: true, scale: scale)
+                #expect(light.corner == .plain)
+                #expect(dark.corner == (active && scale == 1 ? .solid : .blended))
+            }
+        }
+    }
+
+    @Test
+    func lightSoftensTheShadowWithoutMovingIt() {
+        for active in [true, false] {
+            let light = DrawnShadowLook.look(active: active, dark: false, scale: 2)
+            let dark = DrawnShadowLook.look(active: active, dark: true, scale: 2)
+            #expect(light.opacity < dark.opacity)
+            #expect(light.ringOpacity < dark.ringOpacity)
+            #expect(light.frame(around: .zero) == dark.frame(around: .zero))
+            #expect(light.drop == dark.drop && light.blur == dark.blur)
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theShadowReachesAsFarAsTheSystems() {
         // What screencapture -l adds round a 1400x900 window: 112 px each side, 76 above, 148 below on a 2x screen.

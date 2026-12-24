@@ -532,6 +532,15 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// once, on the main thread, with nil when there was nothing to copy; the image is good for the call.
 - (void)copyPictureInRect:(NSRect)rect pixels:(NSSize)pixels
                completion:(void (^)(CGImageRef _Nullable image))completion NS_SWIFT_NAME(copyPicture(in:pixels:completion:));
+/// Reads the toolbar colour from the copied frame, in sRGB as macOS converts it, and hands over no image. When
+/// `overviewRect` is non-empty and the corner matches `canvasHex`, reads the overview too and reports whether
+/// anything besides the canvas was painted.
+- (void)sampleToolbarInRect:(NSRect)cornerRect
+               overviewRect:(NSRect)overviewRect
+             overviewPixels:(NSSize)overviewPixels
+                  canvasHex:(NSString *)canvasHex
+                 completion:(void (^)(NSString * _Nullable hex, BOOL painted))completion
+    NS_SWIFT_NAME(sampleToolbar(in:overview:overviewPixels:canvasHex:completion:));
 /// Runs script in this browser's DevTools frontend, if open (debug aid behind cra://debug?devtoolsjs=).
 - (void)executeJavaScript:(NSString *)script inDevTools:(BOOL)inDevTools;
 /// Runtime.evaluate (`params` without a context) in the main frame's isolated world `world`,
@@ -968,6 +977,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Called on the main queue after a loaded profile's `extensions.settings` changed: an
 /// extension installed, enabled, disabled or removed.
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;
+/// Reclaims allocator, cache, spare renderer, compositor frame, and GPU/background-renderer memory across processes.
++ (void)trimMemoryWithAppHidden:(BOOL)appHidden immediate:(BOOL)immediate
+    NS_SWIFT_NAME(trimMemory(appHidden:immediate:));
 @end
 
 /// NSApplication subclass Chrome's framework requires (CRA_APPLICATION_SUPERCLASS above). Set as

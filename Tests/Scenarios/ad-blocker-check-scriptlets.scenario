@@ -1,0 +1,26 @@
+# promise: #2667
+# YouTube shows some signed-in accounts an inline script that takes an untouched fetch out of an empty frame, to see
+# whether an ad blocker changed the page's own, and then says "Ad blockers violate YouTube's Terms of Service" instead
+# of playing (GitHub #2667). uBlock filters has three rules for it. Cra cut only the matched words out of the script
+# and ran the rest, skipped the rule for the empty frame, and its changed fetch printed as "function () {…}". Here the
+# same rules run on a page that requires Trusted Types, as YouTube does: the script is gone, both empty frames hold the
+# page's fetch, and that prints as the browser's own. Without the rules the page finds a clean one.
+port 47667
+arg --host-resolver-rules=MAP check.example 127.0.0.1, MAP plain.example 127.0.0.1
+pace 0.5
+cra://debug?personalFilters=check.example%23%23%2Bjs%28rmnt%2C%20script%2C%20%27window%2C%22fetch%22%27%29%0Acheck.example%23%23%2Bjs%28trusted-prevent-dom-bypass%2C%20Node.prototype.appendChild%2C%20fetch%29%0Acheck.example%23%23%2Bjs%28trusted-rpfr%2C%20%27%22adSlots%22%27%2C%20%27%22no_ads%22%27%2C%20player%3F%29
+expect-log block lists: .*, 3 scriptlets
+wait 2
+cra://open?url=http://check.example:47667/ad-blocker-check.html?n=1
+expect-log loaded check\.example \(HTTP 200\)
+# The fixture answers before a new tab has its document-start scripts (youtube-ads-standard): the check runs on the
+# next load.
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'check:'+look()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"check:removed,page,page,native"
+cra://open?url=http://plain.example:47667/ad-blocker-check.html?n=2
+expect-log loaded plain\.example \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain:'+look()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"plain:ran,clean,clean,native"
