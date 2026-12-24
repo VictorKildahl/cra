@@ -237,6 +237,19 @@ struct ReaderTests {
         #expect(!article.text.contains("ignored"))
     }
 
+    @MainActor
+    @Test
+    func resizingKeepsTheVisiblePassage() async throws {
+        let html = String(repeating: "<p>Keepers watched the shore through the night.</p>", count: 100)
+        let article = ReaderArticle(title: "Lighthouses", html: html, text: "Keepers")
+        let page = try await FixturePage.load(html: article.page(), base: nil)
+        let position = "document.querySelectorAll('p')[40].getBoundingClientRect().top"
+        _ = try await page.evaluate("scrollBy(0, " + position + " - 20)")
+        _ = try await page.evaluate(ReaderArticle.restyleScript(ReaderSettings(size: 26, width: .narrow)))
+        let offset = try #require(try await page.evaluate(position) as? Double)
+        #expect(abs(offset - 20) < 10)
+    }
+
     /// The reader's page runs no script even in a web view that allows them: a script the article kept
     /// (it can't, but if it did) is refused by the page's own policy.
     @MainActor
