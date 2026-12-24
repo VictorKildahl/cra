@@ -235,6 +235,10 @@ final class SidebarUIState {
 
     /// A sidebar drag over the space's list and what releasing it would do.
     var listDrop: SidebarListDrop?
+
+    /// What a drag that rests in this window's sidebar opens and closes again (SidebarSpring), and the row it lights.
+    @ObservationIgnored var spring = SidebarSpring()
+    var springLit: UUID?
 }
 
 extension SidebarUIState {
