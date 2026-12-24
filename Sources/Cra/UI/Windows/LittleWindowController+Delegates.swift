@@ -415,6 +415,7 @@ extension LittleWindowController {
         state.isLoading = browser.showsPageLoading
         peekParent?.syncPeekAddress()
         guard !isIncognito else { return }
+        BrowserManager.watchDeletedPages(browser, store: store)
         store.recordVisit(url: url, title: title, profile: state.profileID)
     }
 

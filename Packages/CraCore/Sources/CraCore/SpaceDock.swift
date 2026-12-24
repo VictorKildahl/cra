@@ -53,6 +53,9 @@ public enum SpaceDock {
     /// so that is the last measurement of it. Cra waited 0.5 s, long enough to let go before the space opened.
     public static let dragSwitchDelay: TimeInterval = 0.2
 
+    /// The dropped items a space takes: the ones it doesn't list yet, in their order. An item already there keeps its place.
+    public static func taken<ID>(_ dropped: [ID], isInSpace: (ID) -> Bool) -> [ID] { dropped.filter { !isInSpace($0) } }
+
     /// An emoji's or symbol's size in a cell this wide: Arc's 13 pt from 18 pt of width, then three quarters
     /// of the width, never under 8 pt (a narrow sidebar's dock, Discussions #988).
     public static func iconSize(cellWidth w: CGFloat) -> CGFloat {

@@ -681,7 +681,7 @@ extension AppDelegate {
             var names: [Int: String] = [:]
             for (i, m) in mainWindows.enumerated() { if let w = m.window { names[w.windowNumber] = "main\(i)" } }
             for (i, l) in littleWindows.enumerated() where !l.isPeek { if let w = l.window { names[w.windowNumber] = "little\(i)" } }
-            let order = (NSWindow.windowNumbers(options: []) ?? []).compactMap { names[$0.intValue] }
+            let order = (NSWindow.windowNumbers(options: .allSpaces) ?? []).compactMap { names[$0.intValue] }
             CraLog.note("little order \(label): \(order.joined(separator: " "))")
             return true
         }

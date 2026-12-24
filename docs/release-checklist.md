@@ -949,6 +949,11 @@ built release app with a test profile. Note anything that fails in the release's
   `AddedListRulesTests` compile a list of EasyList's shape on the Mac, and
   `testAnAddedListsPathRuleStopsAScriptFromAnUnlistedDomain` pins a served list in the simulator.
 
+- **#2641, a paywall list:** on a real iPhone, add the Bypass Paywalls Clean filter under Default Site
+  Settings ▸ Block Lists. Its row counts most of its rules as rules in use, and a site it names shows the
+  article after a reload. Needs the real list and sites: `ListPageRulesTests` and the UI test
+  `testAnAddedListsScriptletsAndTextRulesRunOnThePage` pin the rules on made-up ones.
+
 - **PR #827, the filter helper's new permissions on an existing profile:** update a Mac from the previous
   release, with EasyList (or any list with network rules) on in Settings ▸ Privacy ▸ Block lists. After
   the update, chrome://extensions in that profile shows no disabled helper and no permission prompt,
