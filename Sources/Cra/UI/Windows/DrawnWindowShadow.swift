@@ -370,7 +370,7 @@ final class DrawnWindowShadow {
                                   space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
               let window = shapeImage(size: shapeRect.size, radius: key.radius * s),
-              let outline = shapeImage(size: outer.size, radius: key.radius * s + 1, cornerBlend: look.cornerBlend) else { return nil }
+              let outline = shapeImage(size: outer.size, radius: key.radius * s + 1, corner: look.corner) else { return nil }
         // Cast from outside the bitmap. Erasing a black shape with its own antialiased mask
         // leaves some black at every partially covered corner pixel.
         let shift = shapeRect.maxX
@@ -388,14 +388,28 @@ final class DrawnWindowShadow {
         ctx.setAlpha(1)
         // Nothing under the window itself: its see-through parts show what is behind it, as with the system's shadow.
         ctx.setBlendMode(.destinationOut)
-        ctx.draw(window, in: shapeRect)
+        let cutout = look.corner == .solid ? solidPart(of: window) ?? window : window
+        ctx.draw(cutout, in: shapeRect)
         let image = ctx.makeImage()
         images[key] = image
         return image
     }
 
+    // The window already antialiases its edge. Erasing those pixels a second time thins the 1× outline.
+    // Black on white gives a mask where only fully covered pixels are black.
+    private static func solidPart(of window: CGImage) -> CGImage? {
+        guard let mask = CGContext(data: nil, width: window.width, height: window.height, bitsPerComponent: 8,
+                                   bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: window.width, height: window.height)
+        mask.setFillColor(gray: 1, alpha: 1)
+        mask.fill(bounds)
+        mask.draw(window, in: bounds)
+        return mask.makeImage()?.copy(maskingColorComponents: [1, 255])
+    }
+
     /// The window's shape, black, with the continuous corners macOS gives windows.
-    private static func shapeImage(size: CGSize, radius: CGFloat, cornerBlend: CGFloat = 0) -> CGImage? {
+    private static func shapeImage(size: CGSize, radius: CGFloat, corner: DrawnShadowLook.Corner = .plain) -> CGImage? {
         let width = Int(size.width.rounded()), height = Int(size.height.rounded())
         guard width > 0, height > 0,
               let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -405,16 +419,22 @@ final class DrawnWindowShadow {
         layer.frame = CGRect(x: 0, y: 0, width: width, height: height)
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         layer.cornerCurve = .continuous
-        layer.masksToBounds = true
-        // Blend adjacent curves on the outline alone. The window cutout keeps its exact radius.
-        if cornerBlend > 0 {
-            ctx.setAlpha(cornerBlend)
+        layer.masksToBounds = corner != .solid
+        switch corner {
+        case .plain:
+            layer.cornerRadius = radius
+        case .solid:
+            // The border follows the fill's curve. Clipping the layer would soften it twice.
+            layer.cornerRadius = radius
+            layer.borderWidth = 1
+            layer.borderColor = CGColor(gray: 0, alpha: DrawnShadowLook.cornerBlend)
+        case .blended:
+            // Blend adjacent curves on the outline alone. The window cutout keeps its exact radius.
+            ctx.setAlpha(DrawnShadowLook.cornerBlend)
             layer.cornerRadius = radius - 1
             layer.render(in: ctx)
             ctx.setAlpha(1)
             layer.cornerRadius = radius + 1
-        } else {
-            layer.cornerRadius = radius
         }
         layer.render(in: ctx)
         return ctx.makeImage()

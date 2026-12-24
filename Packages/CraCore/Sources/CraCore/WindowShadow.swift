@@ -68,7 +68,9 @@ public struct DrawnShadowLook: Equatable, Sendable {
     /// One device pixel outside the window, with a faint second pixel on Retina.
     public var ringOpacity: Double
     public var feather = 0.0
-    public var cornerBlend = 0.65
+    public enum Corner: Equatable, Sendable { case plain, blended, solid }
+    public var corner: Corner = .blended
+    public static let cornerBlend = 0.65
     /// How far the shadow reaches past each side, as the system's does (what screencapture -l adds to the window).
     public var left: Double
     public var right: Double
@@ -101,7 +103,10 @@ public struct DrawnShadowLook: Equatable, Sendable {
         if !dark {
             look.opacity = active ? 0.40 : 0.22
             look.ringOpacity = scale > 1 ? 0.20 : 0.15
-            look.cornerBlend = 0
+            look.corner = .plain
+        } else if active && scale == 1 {
+            // The key window's one-pixel outline stays solid under the antialiased edge.
+            look.corner = .solid
         }
         if scale > 1 { look.feather = dark ? 0.02 : 0.025 }
         return look

@@ -151,6 +151,18 @@ struct WindowShadowKindTests {
 
 struct DrawnShadowLookTests {
     @Test
+    func onlyTheKeyDarkWindowAtOneXHasASolidCorner() {
+        for active in [true, false] {
+            for scale in [1.0, 2.0] {
+                let light = DrawnShadowLook.look(active: active, dark: false, scale: scale)
+                let dark = DrawnShadowLook.look(active: active, dark: true, scale: scale)
+                #expect(light.corner == .plain)
+                #expect(dark.corner == (active && scale == 1 ? .solid : .blended))
+            }
+        }
+    }
+
+    @Test
     func lightSoftensTheShadowWithoutMovingIt() {
         for active in [true, false] {
             let light = DrawnShadowLook.look(active: active, dark: false, scale: 2)

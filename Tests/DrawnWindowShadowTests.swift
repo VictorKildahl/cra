@@ -46,10 +46,20 @@ enum DrawnWindowShadowTests {
                     // On the 16 pt curve, sample the partial cutout in Light and the outer bend in Dark.
                     let dx = dark ? (scale == 1 ? 5 : 13) : (scale == 1 ? 14 : 24)
                     let dy = dark ? 2 * scale : scale - 1
-                    for x in [left + dx, right - dx] {
-                        for y in [top + dy, bottom - dy] {
-                            let a = alpha(x, y)
+                    for (x, sx) in [(left, 1), (right, -1)] {
+                        for (y, sy) in [(top, 1), (bottom, -1)] {
+                            let a = alpha(x + sx * dx, y + sy * dy)
                             precondition(dark ? a > 90 : a < 65, "\(state) shadow corner at \(x),\(y) has alpha \(a)")
+                            if dark && active && scale == 1 {
+                                // Where the curve meets the straight edge, AppKit averaged 203 above and 222 below.
+                                // The partially covered row keeps the outline. The next row is inside the window.
+                                let turn = (12...16).map { x + sx * $0 }
+                                let outside = turn.map { alpha($0, y - sy) }
+                                let mean = outside.reduce(0, +) / outside.count
+                                precondition(abs(mean - (y == top ? 203 : 222)) < 25, "\(state) thin outer curve \(outside)")
+                                precondition(turn.allSatisfy { alpha($0, y) > 210 && alpha($0, y + sy) == 0 },
+                                             "\(state) uneven cutout at \(x),\(y)")
+                            }
                         }
                     }
                 }
