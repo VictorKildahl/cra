@@ -1260,7 +1260,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let carrier = runtimes.values.first(where: { $0.browser.isCreated && !$0.browser.isClosed })?.browser else { return false }
         memoryReclaimWork?.cancel()
         memoryReclaimWork = nil
-        carrier.sendDevToolsMethod("Cra.reclaimMemory", params: "{}") { _, error in
+        carrier.sendDevToolsMethod("Cra.reclaimMemory", params: "{\"pressure\":true}") { _, error in
             if let error { CraLog.note("memory reclaim: \(error)") }
         }
         return true

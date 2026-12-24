@@ -11,6 +11,12 @@ public enum ExtensionPopupStyle: String, Equatable, Sendable {
     case popover
 
     public init(attachedToIcon: Bool) { self = attachedToIcon ? .popover : .window }
+
+    /// How one popup shows with this setting. Run without a button (its shortcut, the command bar, the menu bar's Extensions
+    /// menu) while no toolbar shows, a popover has no icon to point at: the popup opens as with the setting off (#2434).
+    public func shown(pressedButton: Bool, toolbarShown: Bool) -> ExtensionPopupStyle {
+        pressedButton || toolbarShown ? self : .window
+    }
 }
 
 /// Where a popover popup goes and what it draws, in AppKit's coordinates (y up). The page fills the body, which

@@ -49,6 +49,12 @@ public enum L10n {
         catalog.text(english)
     }
 
+    /// `english` in a language that translates it, else `otherwise`: a whole sentence that took over from one put
+    /// together, `L10n.tr("Export “\(name)” into Folder", otherwise: L10n.tr("Export “\(name)” into \(folder)"))`.
+    public static func tr(_ english: L10nString, otherwise: @autoclosure () -> String) -> String {
+        catalog.translation(of: english) ?? otherwise()
+    }
+
     /// English written somewhere else (a command's name, a Settings row's title, passed as a `String`) in Cra's
     /// language, or itself without a translation.
     public static func lookup(_ english: String) -> String {
@@ -57,6 +63,7 @@ public enum L10n {
 
     /// Text whose English is one word with two meanings ("Open", a button and a state), under a key of its own:
     /// `L10n.lookup(L10n.key("Open state"), english: "Open")` shows `Open` until a language translates `Open state`.
+    /// A key split off from a translated text gives that text as `english`, `L10n.tr("Open")`, so no language loses it.
     public static func lookup(_ key: String, english: String) -> String {
         catalog.lookup(key, english: english)
     }
