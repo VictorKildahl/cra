@@ -135,3 +135,4 @@ cra-crash-dump-rosetta.patch
 cra-hidden-compositor-cap.patch
 cra-prune-component-updater.patch
 cra-no-persistent-histograms.patch
+cra-native-scripts.patch

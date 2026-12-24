@@ -237,7 +237,6 @@ final class ExtensionActions {
         if method == "Target.targetDestroyed" {
             if let object = try? JSONSerialization.jsonObject(with: Data(params.utf8)) as? [String: Any],
                let id = object["targetId"] as? String {
-                videoFrames[id] = nil
                 popupPageTargets.remove(id)
             }
             return
@@ -264,12 +263,7 @@ final class ExtensionActions {
     private func popupPageCreated(_ params: String) {
         guard let p = try? JSONSerialization.jsonObject(with: Data(params.utf8)) as? [String: Any],
               let info = p["targetInfo"] as? [String: Any], let target = info["targetId"] as? String else { return }
-        if info["type"] as? String == "iframe", let parent = info["parentId"] as? String {
-            if videoFrames[target] == nil {
-                videoFrames[target] = (parent, false)
-                installVideoFrameObservers(under: tabsByPageTarget.keys)
-                if videoFrames[target]?.observing == false { resolvePageTargets() }
-            }
+        if info["type"] as? String == "iframe" {
             return
         }
         let address = info["url"] as? String ?? ""
@@ -313,9 +307,7 @@ final class ExtensionActions {
     private var liveTabs: () -> [(tab: UUID, browser: CraBrowser)] = { [] }
     private var watchingActions = false
     /// Page target → Cra tab: Chromium names the tab an action change is for by its page.
-    private var tabsByPageTarget: [String: UUID] = [:] {
-        didSet { installVideoFrameObservers(under: tabsByPageTarget.keys) }
-    }
+    private var tabsByPageTarget: [String: UUID] = [:]
     /// Page targets that were no Cra page when last looked up (Chrome's own pages).
     private var foreignPageTargets: Set<String> = []
     private var updatesAwaitingTabs: [ExtensionActionUpdate] = []
@@ -379,52 +371,6 @@ final class ExtensionActions {
                     ExtensionStore.shared.applyActionUpdate(update, tab: tab)
                 } else {
                     foreignPageTargets.insert(target)
-                }
-            }
-        }
-    }
-
-    /// A cross-site Chromium iframe is a separate target. Its parent's document-start scripts do
-    /// not run there. Install the same small observer only under a page that belongs to a Cra tab.
-    private var videoFrames: [String: (parent: String, observing: Bool)] = [:]
-
-    /// An iframe discovered in a Little Window can already be playing when its page becomes a tab.
-    func watchVideoFrames(in browser: CraBrowser) {
-        guard videoFrames.values.contains(where: { !$0.observing }), !(browser is NativePage),
-              PageEngines.engine(of: browser) == .chromium else { return }
-        Task {
-            guard let target = await pageTargetID(for: browser), liveTabs().contains(where: { $0.browser === browser }) else { return }
-            installVideoFrameObservers(under: [target])
-        }
-    }
-
-    private func pageTargetID(for browser: CraBrowser) async -> String? {
-        let info = try? await pageCall(browser, "Target.getTargetInfo")
-        return (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
-    }
-
-    private func installVideoFrameObservers(under pages: some Collection<String>) {
-        for (id, frame) in videoFrames where !frame.observing {
-            var root = frame.parent
-            while let enclosing = videoFrames[root] { root = enclosing.parent }
-            guard pages.contains(root) else { continue }
-            videoFrames[id]?.observing = true
-            Task {
-                var session: String?
-                do {
-                    let attached = try await call("Target.attachToTarget", ["targetId": id, "flatten": true])
-                    guard let attachedID = attached["sessionId"] as? String else { return }
-                    session = attachedID
-                    _ = try await call("Page.enable", session: attachedID)
-                    _ = try await call("Page.addScriptToEvaluateOnNewDocument",
-                                       ["source": PageScript.videoShadowRoots, "runImmediately": true], session: attachedID)
-                    _ = try await call("Page.addScriptToEvaluateOnNewDocument",
-                                       ["source": PageScript.videoPlayback, "worldName": PageScript.world,
-                                        "runImmediately": true], session: attachedID)
-                    // The registration belongs to this session. Chromium drops both with the frame.
-                } catch {
-                    if let session { _ = try? await call("Target.detachFromTarget", ["sessionId": session]) }
-                    videoFrames[id] = nil
                 }
             }
         }
