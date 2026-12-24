@@ -159,12 +159,18 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
     }
 
     func load(or fallback: () -> T) -> T {
-        guard let data = try? Data(contentsOf: url) else { return fallback() }
-        do { return try Perf.time(.jsonLoad) { try decoder.decode(T.self, from: data) } } catch {
+        loadWithData(or: fallback).value
+    }
+
+    /// Reads the file once, returning the decoded value alongside its raw bytes (nil when missing or unreadable)
+    /// and whether decoding failed (in which case the file is set aside as `.corrupt`).
+    func loadWithData(or fallback: () -> T, read: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> (value: T, data: Data?, corrupt: Bool) {
+        guard let data = try? read(url) else { return (fallback(), nil, false) }
+        do { return (try Perf.time(.jsonLoad) { try decoder.decode(T.self, from: data) }, data, false) } catch {
             // Corrupt file: keep it aside for forensics and start fresh.
             CraLog.fault("\(url.lastPathComponent) unreadable, set aside as .corrupt: \(error)")
             try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("corrupt"))
-            return fallback()
+            return (fallback(), data, true)
         }
     }
 

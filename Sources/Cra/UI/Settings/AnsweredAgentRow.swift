@@ -46,7 +46,7 @@ struct AnsweredAgentRow: View {
     var body: some View {
         let row = SettingsCardRow {
             VStack(alignment: .leading, spacing: 2) {
-                Text(agent.via.isEmpty ? agent.name : "\(agent.name) in \(agent.via)").font(.system(size: 13))
+                Text(agent.via.isEmpty ? agent.name : L10n.tr("\(agent.name) in \(agent.via)")).font(.system(size: 13))
                 Text(subtitle)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

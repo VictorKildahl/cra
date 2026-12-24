@@ -12,6 +12,8 @@ struct PictureInPictureActions {
     /// Arc's Minimize: out of Picture in Picture with the video playing on in its tab, which
     /// stays where it is; the sidebar player then has it (#434).
     var minimize: () -> Void = {}
+    /// The page's subtitle lines, once they differ from the ones given (nil: no answer).
+    var captions: (String, @escaping (String?) -> Void) -> Void = { _, _ in }
 }
 
 /// Arc's Picture in Picture window, reproduced over Chromium's.
@@ -38,6 +40,10 @@ final class PictureInPictureChrome {
     /// Where the video is and how long it is, in seconds, for the scrubber (0 long: no scrubber).
     var time: (position: Double, duration: Double) = (0, 0) {
         didSet { for o in overlays.values { o.controls.setTime(position: time.position, duration: time.duration) } }
+    }
+    /// The subtitles the video's page shows (PictureInPictureCaptions), drawn over the window.
+    var captions = "" {
+        didSet { for o in overlays.values { o.captions.text = captions } }
     }
     /// The page's host, centred in the top bar (Arc's; Chrome's own strip stays hidden, #246).
     var address = "" {
@@ -81,6 +87,10 @@ final class PictureInPictureChrome {
     /// has none): called just before the activation, it returns what to call as the activation lands, `last` on the
     /// final call.
     var windowsComingForward: (() -> (_ last: Bool) -> Void)?
+
+    /// Cra's windows may take the keyboard again, set by AppDelegate too: the user goes into Cra (Back to Tab, a click in
+    /// another of its windows) while it still comes forward for the window, or Cra went behind.
+    var windowsTakeKeysAgain: (() -> Void)?
 
     /// Another Space has come on screen, with a video out: the browser windows look whether they are back (#2394).
     var spaceChanged: (() -> Void)?
@@ -163,6 +173,8 @@ final class PictureInPictureChrome {
     private func endFront(_ change: (inout PictureInPictureFront) -> Void) {
         guard front.inFrontForWindow else { return }
         change(&front)
+        // Now, not once the activation has landed: Back to Tab came sooner, and Cra was in front with no key window (#2585).
+        windowsTakeKeysAgain?()
         frontUseMonitor.map(NSEvent.removeMonitor)
         frontUseMonitor = nil
     }
@@ -174,10 +186,33 @@ final class PictureInPictureChrome {
     private init() {}
 
     /// A video entered Picture in Picture; Chromium's window exists or is about to.
-    func videoEntered() { adopt(attempt: 0) }
+    func videoEntered() {
+        captions = ""
+        captionsWatch &+= 1
+        adopt(attempt: 0)
+        watchCaptions(after: "", watch: captionsWatch)
+    }
 
-    /// The video left; Chromium closes its window, the overlay follows it.
+    /// The video left; Chromium closes its window, the overlay follows it. The subtitles' question ends by itself, as
+    /// `actions.captions` asks only a page whose video is out: another tab's video may be in already.
     func videoLeft() { prune() }
+
+    private var captionsWatch: UInt = 0
+
+    /// One question at a time, answered when the page's lines change, until another video or none is out.
+    private func watchCaptions(after last: String, watch: UInt) {
+        guard watch == captionsWatch else { return }
+        actions?.captions(last) { [weak self] said in
+            guard let self, watch == self.captionsWatch else { return }
+            guard let said else {
+                // No answer: the page is between documents.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watchCaptions(after: last, watch: watch) }
+                return
+            }
+            self.captions = PictureInPictureCaptions.line(from: said)
+            self.watchCaptions(after: said, watch: watch)
+        }
+    }
 
     private func adopt(attempt: Int) {
         guard let window = chromiumWindow() else {
@@ -192,6 +227,7 @@ final class PictureInPictureChrome {
         overlay.controls.isPlaying = isPlaying
         overlay.controls.address = address
         overlay.controls.setTime(position: time.position, duration: time.duration)
+        overlay.captions.text = captions
         attach(overlay, to: window, failures: 0)
         let center = NotificationCenter.default
         let id = ObjectIdentifier(window)
@@ -262,7 +298,7 @@ final class PictureInPictureChrome {
         if window.responds(to: NSSelectorFromString("setPreventKeyWindow:")) {
             window.setValue(false, forKey: "preventKeyWindow")
         }
-        window.collectionBehavior.remove(.ignoresCycle)
+        window.collectionBehavior = window.collectionBehavior.subtracting(.ignoresCycle).union(.participatesInCycle)
     }
 
     /// Only the overlay takes the pointer, and Chromium's window is never key: a key PiP window
@@ -279,7 +315,10 @@ final class PictureInPictureChrome {
         }
         // A window that never takes the keyboard has no place in ⌘`'s cycle: on macOS 27 ⌘` from the browser window
         // picked it, it refused the keys and Settings never came forward (#1051).
-        if !window.collectionBehavior.contains(.ignoresCycle) { window.collectionBehavior.insert(.ignoresCycle) }
+        // Chromium's own `.participatesInCycle` goes too: with both, macOS still picks the window, and ⌘` stuck on one
+        // browser window with a video playing over it (#2530).
+        let behavior = window.collectionBehavior.subtracting(.participatesInCycle).union(.ignoresCycle)
+        if window.collectionBehavior != behavior { window.collectionBehavior = behavior }
         // Chromium's view tracks the pointer over a floating window whatever is in front of it
         // (an always-active tracking area, crbug.com/1214013), and `ignoresMouseEvents` doesn't
         // take the area away. Its mouse-entered and -moved events fade Chrome's own controls in,
@@ -353,6 +392,20 @@ final class PictureInPictureChrome {
         ]
     }
 
+    /// A browser window closes while a video's window is up: the next one takes the keys (KeysAfterClose), once the
+    /// closed one has given them up.
+    func handKeysOn(from closing: NSWindow) {
+        guard windowUp else { return }
+        DispatchQueue.main.async { [weak closing] in
+            let windows = NSApp.orderedWindows
+            let next = KeysAfterClose.next(windows.map { w in
+                KeysAfterClose.Window(isVideo: self.isVideoWindow(w), isClosing: w === closing, onScreenHere: w.isVisible && w.isOnActiveSpace,
+                                      takesKeys: w.canBecomeKey, isPanel: w.parent != nil || !w.canBecomeMain)
+            }, appActive: NSApp.isActive, someWindowHasKeys: NSApp.keyWindow != nil)
+            if let next { windows[next].makeKeyAndOrderFront(nil) }
+        }
+    }
+
     /// Every window rests on one display again, inside its limits (`PictureInPictureLayout.rest`).
     private func settle() {
         for o in overlays.values { (o.contentView as? PictureInPictureOverlayView)?.dropped() }
@@ -394,7 +447,7 @@ final class PictureInPictureChrome {
         let shown = overlays.values.compactMap { o in o.parent.map { (o, $0) } }
         guard !shown.isEmpty else { return "windows=0" }
         return "windows=\(shown.count) " + shown.map { o, w in
-            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.contains(.ignoresCycle) ? 0 : 1)"
+            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.intersection([.ignoresCycle, .participatesInCycle]) == .ignoresCycle ? 0 : 1)"
         }.joined(separator: " | ")
     }
 
@@ -524,6 +577,11 @@ final class PictureInPictureChrome {
                 if let event { NSApp.postEvent(event, atStart: false) }
             }
         }
+    }
+
+    /// `cra://debug?pipCaptions=1`: the subtitle lines on the window.
+    func captionsReadout() -> String {
+        overlays.values.first?.captions.readout ?? "no window"
     }
 
     /// `cra://debug?pipShow=1`: the hover controls shown as the pointer shows them, and kept up.
@@ -764,11 +822,16 @@ final class PictureInPictureOverlay: NSPanel {
         controls.frame = root.bounds
         controls.autoresizingMask = [.width, .height]
         root.addSubview(controls)
+        captions.frame = root.bounds
+        captions.autoresizingMask = [.width, .height]
+        root.addSubview(captions)
+        controls.onShownChange = { [weak captions] in captions?.controlsShown = $0 }
         contentView = root
         acceptsMouseMovedEvents = true
     }
 
     let controls = PictureInPictureControlsView(frame: .zero)
+    let captions = PictureInPictureCaptionsView(frame: .zero)
 
     /// Showing PiP leaves the page key. Only an explicit press selects the overlay for playback.
     private var takingPlaybackFocus = false

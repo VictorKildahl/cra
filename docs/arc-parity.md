@@ -29,7 +29,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Services menu | Arc ▸ Services | done | GitHub #2205: Cra ▸ Services under Check for Updates…, where Arc 1.178.2 has it, is AppKit's Services menu, so Services and Shortcuts-app keyboard shortcuts work in Cra and its Settings window (`AppMenu`, scenario services-menu). |
 | Tabs menu: Arc's rows and groups, extras kept as shortcuts | Tabs | done | GitHub #622: the visible menu has Arc 1.173.1's three groups. Cra's additional actions stay available through hidden shortcut rows, Settings ▸ Shortcuts, the command bar and tab menus. Rows are dimmed when choosing them would do nothing; unlike Arc, Next and Previous are dimmed in a fully empty space or with one tab (a deviation Victor approved, 20 Nov 2026). |
 | Capture Full Page / Portrait Mode | File, URL-bar menu | done | Capture in Portrait Mode is Arc 1.176.1's (GitHub #1295): a popover off the page's left edge with a preview, a watermark switch, Use Website Color, a colour slider and Use Desktop Wallpaper (remembered); its button copies the visible page framed in glass on that background, 5088 px wide, "Captured with Cra" under it (`PortraitCapture`, `PortraitCapturePopover`, scenario portrait-capture). It was a 390 × 844 pt phone-width shot before. |
-| Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | The camera is Arc's "Capture a portion of this page", its tip with the shortcut (#2154). Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Edit / Retake / New Easel (CaptureOverlay). Edit's card comes out of the capture and goes back into it, and its text sits on Arc's black band (#2154; Arc's darkens the whole window, Cra's the page). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
+| Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | The camera is Arc's "Capture a portion of this page", its tip with the shortcut (#2154). Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Edit / Retake / New Easel (CaptureOverlay). Edit's card comes out of the capture and goes back into it, and its text sits on Arc's black band (#2154; Arc's darkens the whole window, Cra's the page). Cra's own there: a circle or rectangle can be Outline instead of Filled, from the picker over it (#2154, Victor 24 Dec 2026). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
 | Copy URL without trackers | Copy URL ⇧⌘C ("Copy the current tab's URL without trackers") | done | utm_* and click ids dropped (CleanURL). |
 | Moving a tab to a space on another profile | Move to ▸, a drag, the command bar | done | GitHub #2320, item 02: Arc's question ("Move tab to Work?", Don't ask again, Cancel, Move it) before every move a person makes; none within a profile, for a container's tab (it has its own question), an agent or Air Traffic Control (`ProfileMove`, scenario `tab-move-other-profile-asks`). |
 | Menu on several picked tabs | ⌘/⇧-click tabs, right-click one | done | Arc 1.17x's rows, read over AX (PickedTabsMenu, #356): Copy Links, Share N Items… \| Change Icon… (dimmed), Mute \| Open in Split View (dimmed past four), Duplicate, Move to ▸ (spaces, New Space…), New Folder with N Items \| Archive Tabs (pinned picks too), Archive Tabs Below (dimmed, Today rows only); with an Easel among the picks the short menu ending in Archive Items. Share asks first with Arc's "Send this Folder to anyone, on any browser." sheet (AppDialog.shareLink), as Share Folder… now does. |
@@ -129,10 +129,12 @@ Before that walk, ⌘W on a Today tab follows Arc 1.177 and Dia 1.60 (10 Dec 202
 The window is Arc's since GitHub #372 (684 × 650 pt, eight tabs in a toolbar, measured on Arc 1.172.2: see "Arc Settings window" in
 arc-reverse-engineering.md). Arc's seven tabs after Account are Cra's in Arc's order; Cra's first tab has the member card, sync and Share Cra in Account's place (no account) and carries the user's first name, and
 Privacy and Extensions follow Advanced. Tabs, Plugins and Performance have no tab: their rows sit in General, Extensions and Advanced.
-Cra's own, not in Arc (Discussion #1089): a magnifier at the title bar's right end, and ⌘F, put a search field in the
+Cra's own, not in Arc (Discussion #1089): a magnifier at the title bar's right end, ⌘F, and "/" outside a text field put a search field in the
 tabs' place; every word typed has to start a word of a row's name, details, section or tab (`SettingsSearch`), and a
 picked result opens its tab scrolled to the row, lit for a moment. The index is generated from the panes
 (`scripts/settings-index.py`; scripts/test.sh fails when it is stale).
+Also Cra's own, where Arc's window is fixed (Discussion #2138): its edge can be dragged to make it taller, never shorter
+than it opens (650 pt), and its width stays. It keeps that height until Cra quits (`SettingsWindowFrame`, scenario `settings-window`).
 
 | Arc tab | Rows Cra lacks |
 |---|---|
@@ -223,6 +225,11 @@ off by default. A plain click on a pinned tab opens its saved page in a new, sel
 existing tabs" on, and the pinned tab stays as it was. A click with ⌘, ⇧, ⌃ or ⌥, a favorite and a pinned split keep Arc's
 click. A pinned folder's menu starts with Open All in New Tabs, with the switch on or off: its saved pages, nested folders'
 too, open in Today in the folder's order with the first one in front (`PinnedTabOpening`, scenario pinned-in-today).
+
+Cra's own, not in Arc (Victor's yes, 23 Dec 2026, Discussion #2485): the Picture in Picture window shows the subtitles the
+site's player shows, above the scrubber while the controls are up. The site's own subtitle switch turns them on and off. They
+come from a standard text track, or from the player's own text on YouTube and Prime Video (`PictureInPictureCaptions`,
+scenario pip-subtitles). Safari's Engine uses the system's window, unchanged.
 
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
@@ -427,6 +434,8 @@ off it isn't there (`TabGroupEdits.groupToClose`, scenario tab-group-close-comma
 Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). The
 New Group with Tab shortcut and command bar action group every picked row in sidebar order too, clearing the picks so
 Escape closes the new group's name field (`TabGroupEdits.targetsForNewGroup`, scenario tab-group-new-group-picks, #2368). New
+Folder's shortcut, the Tabs menu and the command bar take the picks the same way: with cards off in a folder at the end of
+Pinned, as in Arc 1.152.0, and on cards in a group, as New Group with N Tabs (scenario new-folder-picked-tabs, #2516). New
 Folder in the + menu, the Tabs menu, a space's menu and the command bar reads New Group and makes an empty group at the
 top of Today (scenario tab-group-new-group-empty). ⌘Z right after New Group with Tab or New Group with N Tabs removes
 the group and puts each tab back where it was, also from the group's name field until a name is typed

@@ -17,9 +17,16 @@ public enum TabGroupEdits {
 
     /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
     /// Folder…, and on cards Share Group…, as New Group in the same menu says Group. Its question and its toast say the
-    /// same word (`containerName`).
+    /// same word (`containerName`). Whole sentences: the word for a folder takes its article with it in French.
     public static func shareRow(cards: Bool) -> String {
-        L10n.tr("Share \(containerName(cards: cards))…")
+        L10n.lookup(cards ? L10n.key("Share Group…") : L10n.key("Share Folder…"),
+                    english: L10n.tr("Share \(containerName(cards: cards))…"))
+    }
+
+    /// A space's Export row, by the same words.
+    public static func exportRow(cards: Bool, space: String) -> String {
+        let old = L10n.tr("Export “\(space)” into \(containerName(cards: cards))")
+        return cards ? L10n.tr("Export “\(space)” into Group", otherwise: old) : L10n.tr("Export “\(space)” into Folder", otherwise: old)
     }
 
     /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
@@ -509,6 +516,7 @@ public enum TabGroupEdits {
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
     /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
     public static func createFolderHelp(cards: Bool) -> String {
-        L10n.tr("Create \(containerName(cards: cards))")
+        L10n.lookup(cards ? L10n.key("Create Group") : L10n.key("Create Folder"),
+                    english: L10n.tr("Create \(containerName(cards: cards))"))
     }
 }

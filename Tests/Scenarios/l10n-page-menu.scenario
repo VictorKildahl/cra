@@ -1,0 +1,21 @@
+# promise: #2608
+# The three rows Cra adds to Chromium's menus go through L10n. Chromium's own rows stay in its language.
+env CRA_PSEUDO_L10N=1
+budget rss=800 stalls50=15
+cra://open?url=${ORIGIN}/whole-page-link.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+expect-log cra language: pseudo
+wait 1
+cra://debug?menuShown=next
+expect-log Cra menu shown: waiting
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"right","buttons":0,"clickCount":1}
+expect-log Cra menu shown: .*\[Őþéñ Ĺíñķ íñ Šþĺíţ Ṽíéŵ ~+\]\|\[Őþéñ Ĺíñķ íñ Ĺíţţĺé Ŵíñďőŵ ~+\]
+cra://open?url=${ORIGIN}/copy-image.html
+expect-log GET /icon-orange.png
+wait 1
+cra://debug?menuShown=next
+expect-log Cra menu shown: waiting
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":200,"y":200,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":200,"y":200,"button":"right","buttons":0,"clickCount":1}
+expect-log Cra menu shown: .*\[Ćàþţúŕé Íɱàĝé… ~+\]

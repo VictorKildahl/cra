@@ -71,6 +71,15 @@ CRA_CRACORE_WAIT=1 cracore
 ! grep -q "Incremental compilation" "$T/cracore.log" || fail "a build used the incremental folder while another held it"
 [ "$(built)" != "$before" ] && [ -s "$R/build/harness-cracore/$(built)/libCraCore.dylib" ] || fail "the build beside made no library"
 rm -rf "$inc.lock"
+# Two harnesses that keep the library for coverage.py at once: each copies it under a name of its own and renames it, so
+# neither writes to the file the other is putting there. This cp fails on the shared name, as CI's did under the other's.
+mkdir -p "$T/keep" "$T/cp"
+printf '%s\n' '#!/bin/bash' 'to="${!#}"' "case \"\$to\" in \"$T/keep/\"|\"$T/keep\"|\"$T/keep/libCraCore.dylib\") echo \"cp: \$to: No such file or directory\" >&2; exit 1 ;; esac" \
+  'exec /bin/cp "$@"' > "$T/cp/cp"
+chmod +x "$T/cp/cp"
+CRA_TEST_KEEP="$T/keep" PATH="$T/cp:$PATH" cracore
+[ "$(ls -A "$T/keep")" = libCraCore.dylib ] || fail "the kept library isn't there alone: $(ls -A "$T/keep")"
+cmp -s "$T/keep/libCraCore.dylib" "$(ls -d "$R"/build/harness-cracore/live-*)/libCraCore.dylib" || fail "the kept library isn't the one harnesses link"
 # A miss compiles incrementally (build/harness-inc): each harness's folder is new and its sources may be in it, yet
 # the second build, from another folder with one file changed, compiles only that file.
 prog() {  # prog <folder> <a's value> [env...]: main.swift prints a(), b.swift is never changed

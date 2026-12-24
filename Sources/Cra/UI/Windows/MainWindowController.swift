@@ -464,7 +464,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             hiddenByResize = false
             // Responsive tab titles hold in this window until the drag ends, then each of its rows changes once
             // (ResponsiveTitleBoard).
-            ResponsiveTitles.shared.resizeBegan(window)
+            ResponsiveTitles.sharedIfInitialized?.resizeBegan(window)
         }
         shell.resizeHandle.onResize = { [weak self] translation, speed in
             guard let self, var resize = sidebarResize else { return }
@@ -507,16 +507,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
             lastSidebarWidth = shell.sidebarWidth
-            ResponsiveTitles.shared.resizeEnded(window)
+            ResponsiveTitles.sharedIfInitialized?.resizeEnded(window)
         }
         // Arc: a double click on the edge gives the sidebar its default width, 228 pt (#819).
         shell.resizeHandle.onDoubleClick = { [weak self] in
             guard let self, sidebarResize == nil else { return }
             let width = CGFloat(SidebarResize.doubleClickWidth)
-            ResponsiveTitles.shared.resizeBegan(window)
+            ResponsiveTitles.sharedIfInitialized?.resizeBegan(window)
             shell.sidebarWidth = width
             shell.layoutSubtreeIfNeeded()
-            ResponsiveTitles.shared.resizeEnded(window)
+            ResponsiveTitles.sharedIfInitialized?.resizeEnded(window)
             store.prefs.sidebarWidth = Double(width)
             lastSidebarWidth = width
             CraLog.note("sidebar edge double click: \(Int(width)) pt")
@@ -644,6 +644,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Scenarios (cra://debug?mainOtherSpace=1): this window counts as on a Space that isn't in front, as a full-screen
     /// window is from another desktop; a test copy can't switch Spaces (#1459).
     var debugOffActiveSpace = false
+    /// Scenarios (cra://debug?mainOtherSpace=unlisted): the window server's list of windows on screen leaves this one out.
+    var debugUnlisted = false
 
     /// On screen on a desktop (Mission Control Space) some display is showing, not one the user has left (#1930).
     var isOnShowingDesktop: Bool { window.map { $0.isVisible && $0.isOnActiveSpace } == true && !debugOffActiveSpace }
@@ -867,8 +869,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     let notifyMePopover = NotifyMePopover()
 
-    /// The space the Site Control Center was opened in.
-    var siteControlCenterSpaceID: UUID?
+    /// The space and tab the Site Control Center was opened on.
+    var siteControlCenterOrigin: SiteControlCenterOrigin?
 
     /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
@@ -931,9 +933,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.reload = { [weak self] in
             let peek = self?.sidebarPeek
-            // ⌘-click duplicates the tab instead (#1149); not a Peek's page, which has no tab of its own.
+            // A ⌘-click or a middle click duplicates the tab instead (#1149); not a Peek's page, which has no tab of its own.
             if peek == nil, let self, self.currentBrowser?.showsPageLoading == false,
-               self.duplicateIfCommandClickedReload(self.browsers.visibleTabID) { return }
+               self.duplicateIfReloadClickAsks(self.browsers.visibleTabID) { return }
             guard let b = peek?.browser ?? self?.currentBrowser else { return }
             b.showsPageLoading ? b.stopLoading() : b.reload()
             peek?.focusPage()
@@ -1082,7 +1084,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             case "goBack": self.commandClicked ? self.openHistoryInNewTab(.back, from: id) : self.goBack(id)
             case "goForward": self.commandClicked ? self.openHistoryInNewTab(.forward, from: id) : b.goForward()
             case "reload":
-                if b.showsPageLoading { b.stopLoading() } else if self.duplicateIfCommandClickedReload(id) {} else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
+                if b.showsPageLoading { b.stopLoading() } else if self.duplicateIfReloadClickAsks(id) {} else if self.store.settings.refreshesIgnoringCache(url: b.currentURL) { b.reloadIgnoringCache() } else { b.reload() }
             default: break
             }
         }
@@ -1279,7 +1281,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         protectedVideoPrompt = wanted
         guard let wanted, let prompt, let window, window.isVisible else { return protectedVideoPrompt = nil }
         let answer = { [weak self] (choice: ProtectedVideoPrompt.Choice?) in
-            ShinyToast.Action(title: choice?.rawValue ?? "", run: { self?.answerProtectedVideo(wanted.tab, choice) }, answers: true)
+            ShinyToast.Action(title: choice?.title ?? "", run: { self?.answerProtectedVideo(wanted.tab, choice) }, answers: true)
         }
         toast.show(ProtectedVideoPrompt.text, action: prompt.choices.first.map(answer),
                    second: prompt.choices.count > 1 ? answer(prompt.choices[1]) : nil,
@@ -2048,6 +2050,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             find.detach()
             // Drawn in this window, its field had the keys the page kept beside a panel: they go back, in front or not.
             if hadKeys, drawnHere { takeKeysBack() }
+            // It may have gone from under a pointer that kept the floating toolbar out.
+            shell.sampleToolbarPointer()
         }
         currentBrowser?.setFocused(true)
     }

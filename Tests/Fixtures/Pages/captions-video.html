@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Captions fixture</title>
+<style>body { margin: 0; background: #111; } video { width: 640px; height: 360px; }</style>
+<!-- A playing video (a canvas streamed into it) with subtitles both ways a site shows them: a text track's cues
+     (track(text), then(text) a few seconds later), and a player's own text laid over the video (?player). -->
+<div id="box"><video id="v" muted autoplay playsinline></video></div>
+<script>
+  const c = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
+  const g = c.getContext('2d');
+  let n = 0;
+  setInterval(() => { g.fillStyle = `hsl(${(n += 3) % 360} 60% 40%)`; g.fillRect(0, 0, 640, 360); }, 33);
+  const v = document.getElementById('v');
+  v.srcObject = c.captureStream(30);
+  v.play();
+  let subtitles;
+  window.track = text => {
+    subtitles = v.addTextTrack('subtitles', 'English', 'en');
+    subtitles.mode = 'showing';
+    subtitles.addCue(new VTTCue(0, v.currentTime + 6, text));
+    return 'track';
+  };
+  window.then = text => { subtitles.addCue(new VTTCue(v.currentTime + 7, 3600, text)); return 'then'; };
+  if (location.search.includes('player')) {
+    // As YouTube lays its captions over the video.
+    const lines = Object.assign(document.createElement('div'), { className: 'ytp-caption-window-container' });
+    lines.append(Object.assign(document.createElement('span'), { className: 'caption-visual-line', textContent: 'From the player' }));
+    document.getElementById('box').append(lines);
+  }
+</script>

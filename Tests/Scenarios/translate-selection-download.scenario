@@ -1,0 +1,33 @@
+# promise: #2524
+# GitHub #2524 (mromerom): translating selected text from a language the Mac doesn't have yet, "Translating…" came and went
+# and so did macOS's sheet that asks to download the language. The sheet closed the popover, and the closing popover
+# stopped the work and took away the view the sheet is asked from. Now the popover steps aside while macOS asks and comes
+# back with the translation. CRA_TEST_FAKE_TRANSLATE_ASKS puts up a sheet for three seconds in macOS's place.
+env CRA_TEST_FAKE_TRANSLATE=1
+env CRA_TEST_FAKE_TRANSLATE_ASKS=3
+arg -AppleLanguages
+arg (en)
+cra://open?url=${PAGE}/../translate-selection-long.html
+expect-log loaded 127.0.0.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"getSelection().selectAllChildren(document.getElementById('some'))"}
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+expect-log Cra next page menu command CRA_TRANSLATE_SELECTION: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":55,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":55,"button":"right","buttons":0,"clickCount":1}
+expect-log translate download: asked
+expect-log translate download: done
+until-log cra://debug?selectionTranslate=after selection translate after: open .* translated:LE PETIT CHAT
+cra://debug?selectionTranslate=layout
+expect-log selection translate layout: text \d\d under the top, Copy \d\d over the bottom, showing 0-(\d+) of \1,
+
+# Leaving the page while macOS asks ends it all: the sheet goes, and no popover comes to the next page.
+cra://debug?selectionTranslate=close
+cra://debug?nextPageMenuCommand=CRA_TRANSLATE_SELECTION
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":100,"y":55,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":100,"y":55,"button":"right","buttons":0,"clickCount":1}
+until-log cra://debug?selectionTranslate=again selection translate again: open .* asking$
+cra://navigate?url=${PAGE}/../translate.html
+expect-log translate download: taken away
+expect-log loaded 127.0.0.1
+until-log cra://debug?selectionTranslate=left selection translate left: closed

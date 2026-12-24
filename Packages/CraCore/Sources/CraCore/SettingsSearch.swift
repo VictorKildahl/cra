@@ -59,10 +59,16 @@ public enum SettingsIndex {}
 
 /// Settings search (Discussion #1089, not in Arc: Arc's Settings has no search field). Every word typed has to
 /// start a word somewhere in the entry (its title, detail, section, tab or keywords), so "dark" finds "Dark Mode" and
-/// "Switch to Dark Mode" but "ark" finds neither; case and accents don't count. Titles rank above sections and
+/// "Switch to Dark Mode" but "ark" finds neither; case and accents don't count. Chinese, Japanese and Thai put no spaces
+/// between words, so a word typed in them may stand anywhere in the text. Titles rank above sections and
 /// tabs, which rank above details and keywords; a title the whole query starts ranks first. In another language
 /// (#240) an entry is found by its English words and by its translation's.
 public enum SettingsSearch {
+    /// Whether a key no field or control in Settings took opens the search: "/", as on many websites.
+    public static func opens(typing characters: String?, modifiers: KeyChord.Modifiers) -> Bool {
+        characters == "/" && modifiers.isDisjoint(with: [.command, .control, .option])
+    }
+
     public static func results(for query: String, in entries: [SettingsEntry] = SettingsIndex.entries,
                                limit: Int = 60) -> [SettingsEntry] {
         let terms = words(query)
@@ -75,9 +81,10 @@ public enum SettingsSearch {
             var score = 0
             var all = true
             for t in terms {
-                if title.contains(where: { $0.hasPrefix(t) }) { score += 3 }
-                else if place.contains(where: { $0.hasPrefix(t) }) { score += 2 }
-                else if detail.contains(where: { $0.hasPrefix(t) }) { score += 1 }
+                let found = { (word: String) in UnspacedScript.finds(t, in: word) }
+                if title.contains(where: found) { score += 3 }
+                else if place.contains(where: found) { score += 2 }
+                else if detail.contains(where: found) { score += 1 }
                 else { all = false; break }
             }
             guard all else { continue }
@@ -101,13 +108,15 @@ public enum SettingsSearch {
     }
 
     /// Lowercased, accent-free words: letters and digits, with ⌘ ⌥ ⇧ ⌃ kept as words of their own, each in American
-    /// spelling as Settings writes it.
+    /// spelling as Settings writes it. Text in a script without spaces is one word up to the next sign, space or word in
+    /// another script: "在Cra中打开" is 在, cra and 中打开.
     static func words(_ s: String) -> [String] {
         let folded = s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         var out: [String] = []
         var word = ""
         for ch in folded {
             if ch.isLetter || ch.isNumber {
+                if let last = word.last, UnspacedScript.holds(last) != UnspacedScript.holds(ch) { out.append(american(word)); word = "" }
                 word.append(ch)
             } else {
                 if !word.isEmpty { out.append(american(word)); word = "" }

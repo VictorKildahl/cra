@@ -194,6 +194,8 @@ extension AppDelegate {
         }
         // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
+        // iconPickerSize=<label>: its popover's and its own size, and where its tabs are.
+        if let label = dict["iconPickerSize"] { CraLog.note("icon picker size \(label): \(IconPickerEscapeView.sizeReadout)"); return true }
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }
         // emojiPicker=<label>: what the Emoji tab's search found (its text, how many, the first), or "closed".
         if let label = dict["emojiPicker"] { CraLog.note("emoji picker \(label): \(SpaceIconPicker.emojiReadout ?? "closed")"); return true }
@@ -204,6 +206,16 @@ extension AppDelegate {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(700))
                 CraLog.note("emoji tones \(label): \(SpaceIconPicker.tonesReadout) space=\(main.focusedSpace.emoji)")
+            }
+            return true
+        }
+        // spaceIconPick=<label>[&click=<emoji or symbol>]: a click on that icon in the open tab of Change Space Icon…, then
+        // the icon highlighted there (or "closed") and the open space's (#2320).
+        if let label = dict["spaceIconPick"] {
+            if let name = dict["click"] { SpaceIconPicker.debugPick(name) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [self] in
+                let space = main.focusedSpace
+                CraLog.note("space icon pick \(label): \(SpaceIconPicker.chosenReadout) space=\(space.symbol ?? (space.emoji.isEmpty ? "none" : space.emoji))")
             }
             return true
         }
@@ -323,6 +335,11 @@ extension AppDelegate {
         if let label = dict["commandBarGlass"] {
             if let set = dict["set"] { store.settings.liquidGlassCommandBar = set == "1" }
             CraLog.note("command bar glass \(label): open=\(main.commandBar.isOpen ? 1 : 0) \(main.commandHost.debugGlass) panel=\(main.commandHost.debugPanel)")
+            return true
+        }
+        // commandBarRowFill=<label>: "command bar row <label>: selected=#RRGGBB at 0.86", the selected row's fill (#2433).
+        if let label = dict["commandBarRowFill"] {
+            CraLog.note("command bar row \(label): selected=\(main.commandHost.debugRowFill)")
             return true
         }
         if let label = dict["commandBarLook"] {
@@ -715,10 +732,11 @@ extension AppDelegate {
             return true
         }
         // drawnShadow=<label>: "drawn shadow <label>: system=… drawn=active|inactive|none visible=… below=… frame=… window=…
-        // shadowWindow=…", the front window's shadow drawn once under it (DrawnWindowShadow, #1068).
+        // shadowWindow=… look=dark|light", the front window's shadow drawn once under it (DrawnWindowShadow, #1068).
         if let label = dict["drawnShadow"], let w = main.window {
             CraLog.note("drawn shadow \(label): system=\(w.hasShadow) " + (main.drawnShadow?.readout ?? "drawn=none")
-                        + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
+                        + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)"
+                        + (main.drawnShadow?.isShown == true ? " look=\(main.drawnShadow?.shownAppearance ?? "none")" : ""))
             return true
         }
         // windowRim=<label>: "window rim <label>: drawn=true white=… width=… radius=… fills=… top=…" or "drawn=false", the
@@ -789,6 +807,7 @@ extension AppDelegate {
         if let count = dict["pipClick"].flatMap(Int.init) { PictureInPictureChrome.shared.debugClick(count, behind: dict["behind"] == "1"); return true }
         // pipOrderWatch=<label>: the browser window's place against the other app's window in front of it, for 5 s (#1882).
         if let label = dict["pipOrderWatch"] { PictureInPictureOrderWatch.start(label); return true }
+        if dict["pipCaptions"] != nil { CraLog.note("pip captions: \(PictureInPictureChrome.shared.captionsReadout())"); return true }
         if dict["pipPoint"] != nil { CraLog.note("pip point: \(PictureInPictureChrome.shared.debugPoint())"); return true }
         // pipEdgePoint=inside|outside: the PiP window's bottom edge zone or Cra's window's middle (#1883); cursorRead=1: the cursor shown.
         if let w = dict["pipEdgePoint"] { CraLog.note("pip edge point: \(PictureInPictureCursorReadouts.edgePoint(w))"); return true }
@@ -877,6 +896,17 @@ extension AppDelegate {
         if let label = dict["peekButtons"] {
             let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
             CraLog.note("peek buttons \(label): " + (peek?.controls?.debugControls.map(\.rawValue).joined(separator: ",") ?? "no Peek"))
+            return true
+        }
+        // peekClick=<label>&button=left|right (#2320): a click on the page behind the front window's Peek, then its readout.
+        if let label = dict["peekClick"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            let type: NSEvent.EventType = dict["button"] == "right" ? .rightMouseDown : .leftMouseDown
+            if let dim = peek?.dim, let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: 5, y: 5), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                   windowNumber: dim.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                dim.click(event)
+            }
+            CraLog.note("peek click \(label): \(peek?.peekCloseReadout() ?? "no Peek")")
             return true
         }
         if let label = dict["peekClose"] {
@@ -1112,6 +1142,22 @@ extension AppDelegate {
             let grid = main.selectedTab.flatMap { store.splitContaining($0.id) }?.split?.grid
             func list(_ v: [Double]?) -> String { v.map { $0.isEmpty ? "-" : $0.map { String(format: "%.2f", $0) }.joined(separator: ",") } ?? "-" }
             CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.showsStacks ? "stacks" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
+            return true
+        }
+        // splitDivider=<index>[&by=<pt>]: a double-click on that divider of the split, or with `by` a drag of it that many
+        // points right or down, as AppKit sends them to the divider, no pointer (#2320).
+        if let index = dict["splitDivider"].flatMap(Int.init), main.shell.dividerHandles.indices.contains(index) {
+            let handle = main.shell.dividerHandles[index], by = dict["by"].flatMap(Double.init)
+            func send(_ type: NSEvent.EventType, clicks: Int, moved: Double, to action: (NSEvent) -> Void) {
+                let at = handle.orientation == .horizontal ? NSPoint(x: 100 + moved, y: 100) : NSPoint(x: 100, y: 100 - moved)
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                   eventNumber: 0, clickCount: clicks, pressure: 1).map(action)
+            }
+            for clicks in 1...(by == nil ? 2 : 1) {
+                send(.leftMouseDown, clicks: clicks, moved: 0, to: handle.mouseDown)
+                if let by { send(.leftMouseDragged, clicks: clicks, moved: by, to: handle.mouseDragged) }
+                send(.leftMouseUp, clicks: clicks, moved: by ?? 0, to: handle.mouseUp)
+            }
             return true
         }
         // splitLook=<label>[&pillHover=1]: the gap between the first two panes, each divider's pill (its size and white,

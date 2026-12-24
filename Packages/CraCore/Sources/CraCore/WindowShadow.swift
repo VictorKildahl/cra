@@ -58,32 +58,31 @@ public struct WindowRim: Equatable, Sendable {
     public static func drawn(kind: WindowShadow.Kind, fullScreen: Bool) -> Bool { kind != .system && !fullScreen }
 }
 
-/// The system window shadow of macOS 26, drawn once: a CoreGraphics shadow of the window's shape and a thin dark ring at
-/// its edge, outside the shape only. Fitted to the system's shadow of a Cra window and of a plain titled window
-/// (screencapture -l, alpha 2 px from the edge outward at the middle of each side): within 1.2 % alpha, 0.4 % on
-/// average, for the active window and 0.8 % for the inactive one. All lengths in points.
+/// The system shadow, drawn once. Blur, drop and reach in points, measured on macOS 26.
 public struct DrawnShadowLook: Equatable, Sendable {
     /// CoreGraphics' shadow blur.
     public var blur: Double
     /// How far the shadow falls below the window.
     public var drop: Double
     public var opacity: Double
-    /// The dark line round the window, as the system draws it.
+    /// One device pixel outside the window, with a faint second pixel on Retina.
     public var ringOpacity: Double
-    public var ringWidth: Double
+    public var feather = 0.0
+    public enum Corner: Equatable, Sendable { case plain, blended, solid }
+    public var corner: Corner = .blended
+    public static let cornerBlend = 0.65
     /// How far the shadow reaches past each side, as the system's does (what screencapture -l adds to the window).
     public var left: Double
     public var right: Double
     public var top: Double
     public var bottom: Double
 
-    public init(blur: Double, drop: Double, opacity: Double, ringOpacity: Double, ringWidth: Double,
+    public init(blur: Double, drop: Double, opacity: Double, ringOpacity: Double,
                 left: Double, right: Double, top: Double, bottom: Double) {
         self.blur = blur
         self.drop = drop
         self.opacity = opacity
         self.ringOpacity = ringOpacity
-        self.ringWidth = ringWidth
         self.left = left
         self.right = right
         self.top = top
@@ -91,13 +90,30 @@ public struct DrawnShadowLook: Equatable, Sendable {
     }
 
     /// The key window's.
-    public static let active = DrawnShadowLook(blur: 43, drop: 18, opacity: 0.71, ringOpacity: 0.9, ringWidth: 0.625,
+    public static let active = DrawnShadowLook(blur: 43, drop: 18, opacity: 0.71, ringOpacity: 0.93,
                                                left: 56, right: 56, top: 38, bottom: 74)
     /// Any other window's.
-    public static let inactive = DrawnShadowLook(blur: 26, drop: 8, opacity: 0.45, ringOpacity: 0.85, ringWidth: 0.5,
+    public static let inactive = DrawnShadowLook(blur: 26, drop: 8, opacity: 0.45, ringOpacity: 0.83,
                                                  left: 34, right: 34, top: 26, bottom: 42)
 
-    public static func look(active: Bool) -> DrawnShadowLook { active ? .active : .inactive }
+    /// Fitted to the alpha outside a titled AppKit window at 1× and 2× on macOS 27.3.1,
+    /// key and non-key. The key outline matches the native edge after compositing over the blur
+    /// and Retina feather. In Dark the edge covers more of a corner than a straight side.
+    public static func look(active: Bool, dark: Bool = true, scale: Double = 1) -> DrawnShadowLook {
+        var look: Self = active ? .active : .inactive
+        if !dark {
+            look.opacity = active ? 0.40 : 0.22
+            look.ringOpacity = scale > 1 ? 0.20 : (active ? 39.0 / 255 : 0.15)
+            look.corner = .plain
+        } else if active && scale > 1 {
+            look.ringOpacity = 236.0 / 255
+        } else if active && scale == 1 {
+            // The key window's one-pixel outline stays solid under the antialiased edge.
+            look.corner = .solid
+        }
+        if scale > 1 { look.feather = dark ? 0.02 : 0.025 }
+        return look
+    }
 
     /// The shadow window's frame for a window's, in AppKit's screen coordinates (y up).
     public func frame(around window: CGRect) -> CGRect {

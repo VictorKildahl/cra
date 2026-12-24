@@ -577,7 +577,7 @@ extension CommandBarController {
             return true
         }
         let selectedID = i == selectedIndex ? nil : result.items.indices.contains(selectedIndex) ? result.items[selectedIndex].id : nil
-        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown))
+        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown, folderSpace: window == .browser ? focusedSpaceID : nil))
         if !allowCompletion { result.inlineCompletion = nil }
         selectedIndex = result.items.firstIndex { $0.id == selectedID }
             ?? SuggestionDeletion.selection(afterDeleting: i, count: result.items.count)

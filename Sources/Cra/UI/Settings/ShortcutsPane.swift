@@ -148,7 +148,7 @@ struct ShortcutsPane: View {
             .settingsSearchTarget("Pinned Tabs & Favorites")
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary)
-                let prompt = showingTabs ? L10n.tr("Search tabs, spaces or shortcuts") : L10n.tr("Type a feature name or shortcut (like “Command E”)")
+                let prompt = showingTabs ? L10n.tr("Search tabs, spaces or shortcuts") : L10n.tr("Type a feature name or shortcut (like “⌘E”)")
                 TextField("", text: $query, prompt: Text(prompt).foregroundStyle(.secondary))
                     .textFieldStyle(.plain).font(.system(size: 13))
                 if !query.isEmpty {
@@ -373,6 +373,8 @@ enum ShortcutsDetailProbe {
     static var facePlays = 0
     /// What each row's key chip last drew: its keys, "!" with the mark, "lit" while it records.
     static var chips: [String: String] = [:]
+    /// How many rings have left the chip that records now (#2156).
+    static var rings = 0
     /// A click on an action's key chip.
     static var record: ((String) -> Void)?
 
@@ -427,7 +429,7 @@ struct BigKeyCap: View {
 @MainActor
 enum ShortcutDescriptions {
     static func text(for a: KeyAction) -> String {
-        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return description }
+        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return L10n.lookup(description) }
         if let t = table[a.id] { return L10n.lookup(t) }
         if a.id.hasPrefix("item"), let n = a.id.dropFirst(4).first { return L10n.tr("Switch to the \(n). item in the sidebar. A split counts as one.") }
         if a.id.hasPrefix("space"), let n = a.id.dropFirst(5).first { return L10n.tr("Switch to the \(n). space.") }

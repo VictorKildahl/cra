@@ -470,7 +470,7 @@
 "Learn the Essential Shortcuts" = "Основные сочетания клавиш";
 "Customized Shortcuts" = "Изменённые сочетания";
 "Default Shortcuts" = "Стандартные сочетания";
-"Type a feature name or shortcut (like “Command E”)" = "Действие или сочетание клавиш (⌘E)";
+"Type a feature name or shortcut (like “⌘E”)" = "Действие или сочетание клавиш (⌘E)";
 "Custom Shortcuts" = "Свои сочетания клавиш";
 "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority." = "Настройте сочетания клавиш для частых действий и выберите, кто обрабатывает их первым — Cra или сайт.";
 "Reset Shortcut to Default" = "Вернуть стандартное сочетание";
@@ -717,6 +717,7 @@
 "Group %@" = "Группа %@";
 "New %@" = "Создать — %@";
 "Copy Links" = "Скопировать ссылки";
+"Archive menu action" = "Переместить в архив";
 "Archive Items" = "Переместить объекты в архив";
 "Archive Tabs" = "Переместить вкладки в архив";
 "Pinned Tab to %@" = "Вкладка закреплена в «%@»";
@@ -2467,7 +2468,7 @@
 "Ask a question…" = "Задать вопрос…";
 "Find or ask…" = "Найти или спросить…";
 "Instant Links" = "Мгновенные ссылки";
-"Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!" = "Чтобы открыть первый результат поиска, нажмите Shift + Enter. Можно искать сразу по нескольким запросам.";
+"Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!" = "Чтобы открыть первый результат поиска, нажмите ⇧↩. Можно искать сразу по нескольким запросам.";
 "Searching the web for you…" = "Идёт поиск в интернете…";
 "Oops, something went wrong." = "Что-то пошло не так.";
 "Turn Off Max" = "Выключить Max";
@@ -2481,7 +2482,7 @@
 "Add color to new tab groups" = "Подбирать цвет новых групп";
 "5-Second Previews" = "Предпросмотр за 5 секунд";
 "Let Cra do more for you with Max, so you can do less. Power up your browsing with Apple Intelligence on this Mac and spend time on the things that matter — on or off screen." = "С помощью Apple Intelligence на этом Mac Max берёт на себя часть повседневных задач и освобождает вам время для важных дел.";
-"Press Command + F on any page to ask a question and let Max answer it for you in seconds." = "Нажмите Command + F на любой странице и задайте вопрос. Max ответит за несколько секунд.";
+"Press ⌘F on any page to ask a question and let Max answer it for you in seconds." = "Нажмите ⌘F на любой странице и задайте вопрос. Max ответит за несколько секунд.";
 "Have your tabs automatically renamed with tidier, shorter titles when you Pin them." = "При закреплении вкладок Cra даёт им короткие и понятные названия.";
 "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later." = "Cra подбирает понятные имена для скачанных файлов, чтобы их было проще найти.";
 "Folders from ⌘-clicked links are named after their tabs." = "Cra называет папки со ссылками, открытыми с ⌘, по содержимому вкладок.";
@@ -3246,3 +3247,54 @@
 "Open All in New Tabs" = "Открыть все в новых вкладках";
 "Open pinned tabs in Today" = "Открывать закреплённые вкладки в разделе «Сегодня»";
 "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged." = "При нажатии на закреплённую вкладку её сохранённая страница открывается в новой вкладке раздела «Сегодня». Закреплённая вкладка остаётся без изменений.";
+
+/* Значки расширений и папок */
+"Shield" = "Щит";
+"Lock Shield" = "Щит с замком";
+"Key" = "Ключ";
+"Lock" = "Замок";
+"Person & Key" = "Человек с ключом";
+"Hidden" = "Перечёркнутый глаз";
+"Hand" = "Ладонь";
+"Verified Shield" = "Щит с галочкой";
+"Lightning" = "Молния";
+"Star" = "Звезда";
+"Bookmark" = "Закладка";
+"Document" = "Документ";
+"Paintbrush" = "Кисть";
+"Globe" = "Глобус";
+"Puzzle Piece" = "Деталь пазла";
+
+/* Списки фильтров */
+"%@ of %@ selected" = "Выбрано %@ из %@";
+
+/* Подсказки для подключения агентов по MCP */
+"Cra didn’t find %@ on this Mac." = "Cra не нашёл %@ на этом Mac.";
+"Cra is in %@’s MCP settings." = "Cra уже добавлен в настройки MCP для %@.";
+"%@ has Cra at another location. Click to point it at this Cra." = "В настройках %@ указан другой путь к Cra. Нажмите, чтобы использовать эту копию Cra.";
+"%@’s settings file isn’t one Cra can change safely. Copy the configuration and add it by hand." = "Cra не может безопасно изменить файл настроек %@. Скопируйте конфигурацию и добавьте её вручную.";
+"Add Cra to %@’s MCP settings." = "Добавить Cra в настройки MCP для %@.";
+
+/* Значки папок */
+"Heart" = "Сердце";
+"Triangle" = "Треугольник";
+"Asterisk" = "Звёздочка";
+"Bell" = "Колокольчик";
+"Lightbulb" = "Лампочка";
+"Chat" = "Чат";
+"People" = "Люди";
+"Tools" = "Инструменты";
+"Egg" = "Яйцо";
+"Circle" = "Круг";
+"Moon" = "Луна";
+"Planet" = "Планета";
+"Leaf" = "Лист";
+"Cloud" = "Облако";
+"Paw" = "След лапы";
+"Cutlery" = "Столовые приборы";
+"Airplane" = "Самолёт";
+"Music" = "Музыка";
+"Skull" = "Череп";
+
+/* Поделиться Cra */
+"Here’s a link to download Cra, the browser I was telling you about!" = "Вот где можно скачать Cra — тот самый браузер, о котором мы говорили!";

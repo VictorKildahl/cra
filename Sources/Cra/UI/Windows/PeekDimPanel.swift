@@ -12,7 +12,8 @@ final class PeekDimPanel: NSPanel {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
         override func mouseDown(with event: NSEvent) { onClick() }
-        override func rightMouseDown(with event: NSEvent) { onClick() }
+        /// Nothing, as in Arc: the Peek stays and no menu opens (#2320).
+        override func rightMouseDown(with event: NSEvent) {}
         override func scrollWheel(with event: NSEvent) { onScroll(event) }
     }
 
@@ -104,6 +105,11 @@ final class PeekDimPanel: NSPanel {
 
     /// A scroll event as the window server hands one to the panel (cra://debug?peekSwipe).
     func scroll(_ event: NSEvent) { shade?.scrollWheel(with: event) }
+
+    /// A click as the window server hands one to the panel, either button (cra://debug?peekClick).
+    func click(_ event: NSEvent) {
+        if event.type == .rightMouseDown { shade?.rightMouseDown(with: event) } else { shade?.mouseDown(with: event) }
+    }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

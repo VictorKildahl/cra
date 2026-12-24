@@ -24,6 +24,19 @@ extension Easel {
         return outline
     }
 
+    /// In the image editor for a capture, the shape under the pointer a click would pick: it is outlined along its own
+    /// lines, as Arc's (#2154, giladgd's recording). Not a picked one, which has its own outline, nor with a tool that draws.
+    public func hoveredShape(at p: Point?, picked: [UUID], tool: Tool) -> UUID? {
+        guard tool == .pointer, let p, let item = item(at: p), !picked.contains(item.id) else { return nil }
+        switch item.kind {
+        case .rectangle, .ellipse, .arrow, .freehand: return item.id
+        case .text, .image, .link, .capture: return nil
+        }
+    }
+
+    /// How far a hovered shape's outline reaches past its line on both sides.
+    public static let shapeHoverEdge: Double = 1
+
     /// A text box's text without the empty lines (nothing but spaces and tabs) at its end: what Arc's hover outline
     /// goes round. Empty lines between two others stay.
     public static func visibleText(_ string: String) -> String {

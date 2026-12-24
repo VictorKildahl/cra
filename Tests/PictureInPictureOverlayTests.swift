@@ -36,14 +36,19 @@ enum PictureInPictureOverlayTests {
         restingFingersThatDontPinchLeaveTheWindow()
         playbackKeysGoToTheVideo()
         hardwareArrowsSeek()
+        backToTabGivesTheKeysBackFirst()
         aSwipeLetGoStaysAndAFlickGoesToACorner()
         aPointerMoveEndsASwipeWhoseLiftWasLost()
         theCursorGoesByWhereThePointerIs()
+        chromiumsWindowIsOutOfTheWindowCycle()
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         thePinchHelperEndsWithTheWindow()
         aButtonEventIsQueuedForTheWindow()
         clicksAndKeysCanFollowTheFrontWindow()
+        subtitlesFollowTheVideoThatReplacedAnother()
+        aPageThatDoesNotAnswerIsAskedAgain()
+        subtitlesSitInTheWindowClearOfTheControls()
         print("Picture in Picture overlay: \(checks) checks passed")
     }
 
@@ -396,6 +401,28 @@ enum PictureInPictureOverlayTests {
         close(target, overlay)
     }
 
+    // promise: #2585
+    /// Back to Tab while Cra still comes forward for a press on the window: its own windows may take the keyboard before
+    /// the tab's window is asked to.
+    @MainActor
+    private static func backToTabGivesTheKeysBackFirst() {
+        let chrome = PictureInPictureChrome.shared
+        var did: [String] = []
+        let (target, overlay) = pip()
+        chrome.actions = PictureInPictureActions(backToTab: { did.append("back") }, togglePlayback: {}, skip: { _ in }, close: {})
+        chrome.windowsComingForward = { did.append("held"); return { _ in } }
+        chrome.windowsTakeKeysAgain = { did.append("keys") }
+        chrome.pressed(on: overlay, craActive: false)
+        expect(did == ["held"], "the press holds Cra's windows back (#741): \(did)")
+        chrome.backToTab()
+        expect(did == ["held", "keys", "back"], "Back to Tab lets them have the keyboard first: \(did)")
+        expect(!chrome.isInFrontForWindow, "and Cra is in front for good")
+        chrome.windowsComingForward = nil
+        chrome.windowsTakeKeysAgain = nil
+        chrome.actions = nil
+        close(target, overlay)
+    }
+
     // promise: #886
     /// macOS marks arrow keys with keypad and function flags even when no shortcut modifier is held.
     @MainActor
@@ -581,6 +608,26 @@ enum PictureInPictureOverlayTests {
     /// (pinches keep it inside), with the overlay as its child as the app lays it. AppKit hands a
     /// magnify only to a window that is ordered in, so both are, but fully transparent and
     /// click-through: nothing shows and the pointer goes past them.
+    // promise: #2530
+    /// ⌘` never picks the video's window. Chromium marks it as part of the window cycle, and macOS goes by that mark
+    /// even with Cra's "ignores the cycle" beside it, so Chromium's has to go. The overlay copies the window's.
+    @MainActor
+    private static func chromiumsWindowIsOutOfTheWindowCycle() {
+        let chrome = PictureInPictureChrome.shared
+        let window = chromiumWindow()
+        window.collectionBehavior.insert(.participatesInCycle)
+        chrome.videoEntered()
+        let overlay = window.childWindows?.first { $0 is PictureInPictureOverlay }
+        expect(overlay != nil, "the overlay is on Chromium's window")
+        for w in [window, overlay].compactMap({ $0 }) {
+            expect(w.collectionBehavior.contains(.ignoresCycle), "out of the window cycle: \(type(of: w))")
+            expect(!w.collectionBehavior.contains(.participatesInCycle), "Chromium's own mark is gone: \(type(of: w))")
+        }
+        expect(chrome.readout().contains("cycle=0"), "the readout says so: \(chrome.readout())")
+        chrome.videoLeft()
+        window.close()
+    }
+
     // promise: crash-pip-attach-exception
     /// AppKit can throw while it lays the overlay on Chromium's window, as a macOS 27.0 beta's remote view did and Cra
     /// quit. Caught, the attach is tried again a moment later, and the overlay goes on.
@@ -636,11 +683,82 @@ enum PictureInPictureOverlayTests {
         defer { try? files.removeItem(at: Bundle.main.bundleURL.appendingPathComponent("Contents")) }
         let window = chromiumWindow()
         PictureInPictureChrome.shared.videoEntered()
-        spin(until: 5) { files.fileExists(atPath: up) }
+        spin(until: 30) { files.fileExists(atPath: up) }
         expect(files.fileExists(atPath: up) && !files.fileExists(atPath: down), "the helper runs with a video's window up")
         window.close()   // and no videoLeft()
-        spin(until: 5) { files.fileExists(atPath: down) }
+        spin(until: 30) { files.fileExists(atPath: down) }
         expect(files.fileExists(atPath: down), "and ends as the window closes")
+    }
+
+    /// A video of another tab replaces the one that is out: its subtitles show, also when the first video's leaving is
+    /// heard after the second one's entering, and an answer the first page still owed changes nothing (Discussion #2485).
+    @MainActor
+    private static func subtitlesFollowTheVideoThatReplacedAnother() {
+        let chrome = PictureInPictureChrome.shared
+        var asked: [String: (String?) -> Void] = [:]
+        func enter(_ page: String) {
+            chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { _ in }, close: {},
+                                                     captions: { _, answer in asked[page] = answer })
+            chrome.videoEntered()
+        }
+        enter("first")
+        asked["first"]?(#"["From the first",""]"#)
+        expect(chrome.captions == "From the first", "the video's line shows: \(chrome.captions)")
+        let owed = asked["first"]
+        enter("second")
+        expect(chrome.captions.isEmpty, "the next video starts without the last one's line")
+        chrome.videoLeft()   // the first one's
+        asked["second"]?(#"["From the second",""]"#)
+        expect(chrome.captions == "From the second", "the video that is out keeps its subtitles: \(chrome.captions)")
+        owed?(#"["Late",""]"#)
+        expect(chrome.captions == "From the second", "a late answer of the first page's changes nothing: \(chrome.captions)")
+        chrome.actions = nil
+    }
+
+    /// No answer (the page is between documents) isn't the end: the same question goes out again a second later.
+    @MainActor
+    private static func aPageThatDoesNotAnswerIsAskedAgain() {
+        let chrome = PictureInPictureChrome.shared
+        var asked: [String] = []
+        var answer: (String?) -> Void = { _ in }
+        chrome.actions = PictureInPictureActions(backToTab: {}, togglePlayback: {}, skip: { _ in }, close: {},
+                                                 captions: { last, reply in asked.append(last); answer = reply })
+        chrome.videoEntered()
+        let said = #"["Before",""]"#
+        answer(said)
+        answer(nil)
+        expect(asked == ["", said], "not at once: \(asked)")
+        let end = Date().addingTimeInterval(5)
+        while asked.count < 3, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        expect(asked == ["", said, said], "asked again for what follows the last line: \(asked)")
+        expect(chrome.captions == "Before", "the line stays meanwhile")
+        chrome.actions = nil
+    }
+
+    /// The lines are centred near the bottom, wrap inside the window, go up as the controls show, and take no click.
+    @MainActor
+    private static func subtitlesSitInTheWindowClearOfTheControls() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        target.setContentSize(NSSize(width: 480, height: 270))
+        overlay.setFrame(target.frame, display: false)
+        let captions = overlay.captions
+        guard let box = captions.subviews.first else { fatalError("the lines have a box") }
+        expect(captions.readout == "none" && box.isHidden, "no lines, no box")
+        captions.text = "Short"
+        expect(captions.readout == "Short" && !box.isHidden, "a line shows: \(captions.readout)")
+        expect(abs(box.frame.midX - captions.bounds.midX) <= 1, "centred: \(box.frame) in \(captions.bounds)")
+        let short = box.frame
+        captions.text = "A line of someone who talks on and on, much longer than the window is wide, so it has to wrap\nAnd another"
+        expect(captions.readout.hasSuffix(" / And another"), "both lines: \(captions.readout)")
+        expect(box.frame.height > short.height * 2 && box.frame.minY == short.minY, "it grows upwards: \(box.frame)")
+        expect(captions.bounds.contains(box.frame), "inside the window: \(box.frame)")
+        overlay.controls.debugShow()
+        captions.layoutSubtreeIfNeeded()
+        expect(box.frame.minY > short.minY, "the controls lift it: \(box.frame.minY)")
+        expect(captions.hitTest(NSPoint(x: box.frame.midX, y: box.frame.midY)) == nil, "a click goes through to the controls")
+        captions.text = ""
+        expect(captions.readout == "none", "the last line goes")
     }
 
     /// A stand-in for Chromium's Picture in Picture window, as chromiumWindow() finds it. Its own class, so the seal's

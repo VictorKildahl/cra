@@ -175,20 +175,88 @@ extension AppDelegate {
         // airTrafficControl=<png path>: the Air Traffic Control sheet with the current routes,
         // drawn off screen (#258), so its popups can be checked without taking the screen.
         if let out = dict["airTrafficControl"] {
-            let host = NSHostingView(rootView: AirTrafficControlView().environment(store))
+            let host = NSHostingView(rootView: AirTrafficControlView().environment(store).background(Color.settingsWindow))
             host.frame = NSRect(x: 0, y: 0, width: 508, height: 440)
             let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 508, height: 440),
                                   styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            // &airTrafficControlDrag=<y>:<to y>[:<held seconds>]: a route's handle dragged from one height to another, in
+            // points from the top, drawn while it is held; then the routes in their new order. &airTrafficControlEscape=1
+            // presses Escape before the button is let go.
+            let drag = (dict["airTrafficControlDrag"] ?? "").split(separator: ":").compactMap { Double($0) }
+            let held = drag.count >= 2
+            func mouse(_ type: NSEvent.EventType, _ y: Double) {
+                guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 38, y: host.bounds.height - y), modifierFlags: [],
+                                                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                 context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
+                TestGesture.post(e)
+            }
+            let seconds = (drag.count > 2 ? drag[2] : 1) + (dict["airTrafficControlMoves"].flatMap(Double.init) ?? 0) / 60 + 0.3
+            let handles = {
+                func all(_ v: NSView) -> [RouteHandleView] { v.subviews.flatMap { ($0 as? RouteHandleView).map { [$0] } ?? all($0) } }
+                return all(host)
+            }
+            if held {
+                window.orderBack(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { mouse(.leftMouseDown, drag[0]) }
+                // &airTrafficControlMoves=<n>: in n moves a 60th of a second apart, with what each cost the main thread and
+                // how many rows were built again meanwhile.
+                let moves = dict["airTrafficControlMoves"].flatMap(Int.init) ?? 10
+                var cpu: UInt64 = 0, built = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.51) {
+                    mouse(.leftMouseDragged, drag[0] + (drag[1] < drag[0] ? -3 : 3))
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    (cpu, built) = (MainLoopObserver.threadCPU(), RouteFields.debugBuilt)
+                }
+                for i in 1...moves {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8 + Double(i) / 60) {
+                        mouse(.leftMouseDragged, drag[0] + (drag[1] - drag[0]) * Double(i) / Double(moves))
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.85 + Double(moves) / 60) {
+                    let each = Double(MainLoopObserver.threadCPU() - cpu) / 1_000_000 / Double(moves)
+                    CraLog.note("air traffic control moves: \(moves), \(String(format: "%.2f", each)) ms each, rows built \(RouteFields.debugBuilt - built)")
+                }
+                // Closed once the drag has ended: with the release still in the queue (a slow Mac), AppKit kept waiting for
+                // it, and in that run loop mode Cra reads no more commands.
+                var monitor: Any?
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [store] event in
+                    guard event.windowNumber == window.windowNumber else { return event }
+                    monitor.map(NSEvent.removeMonitor)
+                    RunLoop.main.perform(inModes: [.default]) {
+                        MainActor.assumeIsolated {
+                            CraLog.note("air traffic control dragged: \(store.settings.linkRoutes.map(\.text).joined(separator: " "))")
+                            window.close()
+                        }
+                    }
+                    return event
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + seconds) {
+                    CraLog.note("air traffic control handle: \(handles().first(where: \.isHeld)?.debugState ?? "none held")")
+                    guard dict["airTrafficControlEscape"] == "1",
+                          let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
+                                                   charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) else { return }
+                    TestGesture.post(e)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1 + seconds) {
+                    let before = MainLoopObserver.threadCPU()
+                    mouse(.leftMouseUp, drag[1])
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        CraLog.note("air traffic control drop: \((MainLoopObserver.threadCPU() - before) / 1_000_000) ms")
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (held ? 0.8 + seconds : 0.5)) {
                 host.layoutSubtreeIfNeeded()
                 if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                     host.cacheDisplay(in: host.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
                 }
                 CraLog.note("air traffic control drawn to \(out)")
-                window.close()
+                if !held { window.close() }
             }
             return true
         }
@@ -257,15 +325,16 @@ extension AppDelegate {
         }
         // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest
         // without &window) back to the front: the empty strip of its bar under the address (the press moves the
-        // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>".
+        // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>". littleSpot=peek: the middle of the shown Peek's page (#2594).
         if let spot = dict["littleSpot"] {
-            guard let little = debugLittle(dict["window"]), let w = little.window,
+            guard let little = spot == "peek" ? littleWindows.last(where: { $0.isPeek && !$0.isParked }) : debugLittle(dict["window"]), let w = little.window,
                   let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little spot point: none"); return true }
             let view = spot == "bar" ? little.shell.toolbarHost : little.browser?.containerView
-            guard let view, view.window === w else { CraLog.note("little spot point: none"); return true }
+            // A Peek's card is drawn in the browser window (PeekInWindowHost).
+            guard let view, let shownIn = view.window, shownIn === w.drawnIn else { CraLog.note("little spot point: none"); return true }
             let local = spot == "bar" ? NSPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.maxY - 3 : 3)
                 : NSPoint(x: view.bounds.midX, y: view.bounds.midY)
-            let p = w.convertPoint(toScreen: view.convert(local, to: nil))
+            let p = shownIn.convertPoint(toScreen: view.convert(local, to: nil))
             CraLog.note("little spot point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
@@ -286,8 +355,9 @@ extension AppDelegate {
             return true
         }
         // linkOnComingForward=1: the next time Cra comes forward counts as for a link clicked in another app (#607).
-        if dict["linkOnComingForward"] != nil {
-            debugLinkOnComingForward = true
+        // =none: for a link that never arrives (#2596).
+        if let link = dict["linkOnComingForward"] {
+            debugLinkOnComingForward = link
             return true
         }
         // littleFocus=<label> (#646, #641): whether Cra is the active app, which Little Window (oldest first) has
@@ -576,8 +646,10 @@ extension AppDelegate {
         }
         // mainOtherSpace=1 (#1459): the front browser window counts as on a Space that isn't in front (full screen while
         // a Little Window is used on another desktop); a test copy can't switch Spaces.
+        // mainOtherSpace=unlisted (#1930): AppKit still calls it showing, and only the window server's list leaves it out.
         if let off = dict["mainOtherSpace"] {
             main.debugOffActiveSpace = off == "1"
+            main.debugUnlisted = off == "unlisted"
             return true
         }
         // littleKeys=<label> (#1698): what in the newest Little Window takes typed keys (⌘C) once it is key, whether or
@@ -851,6 +923,8 @@ extension AppDelegate {
             // leaves alone. As AppKit's AXDialog yabai set their opacity and the empty window showed (#1008).
             let subroles = hidden.map { $0.accessibilitySubrole()?.rawValue ?? "none" }
             CraLog.note("tab devtools \(label) chrome subroles: \(subroles.isEmpty ? "-" : subroles.joined(separator: ","))")
+            let hostWindows = NSApp.windows.filter { String(describing: type(of: $0)) == "CraDevToolsHostWindow" }.count
+            CraLog.note("tab devtools \(label) host windows: \(hostWindows)")
             return true
         }
         // littleContainer=<label> (#1751): "little container <label>: <container or none> folder=<the Chromium folder its
@@ -1045,7 +1119,8 @@ extension AppDelegate {
             if let w = settingsWindow {
                 CraLog.note("window state \(label): settings visible=\(flag(w.isVisible)) front=\(flag(settingsInFront)) "
                     + "tab=\(settingsController?.debugPane ?? "-") size=\(Int(w.frame.width))x\(Int(w.frame.height)) "
-                    + "resizable=\(flag(w.styleMask.contains(.resizable))) onSpace=\(flag(w.isOnActiveSpace)) "
+                    + "resizable=\(flag(w.styleMask.contains(.resizable))) "
+                    + "zoom=\(flag(w.standardWindowButton(.zoomButton)?.isEnabled == true)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace)))")
                 // Other apps' windows over Settings and the browser window, and whether Settings is over it (#1411).

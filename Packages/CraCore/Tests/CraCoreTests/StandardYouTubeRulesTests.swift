@@ -20,6 +20,30 @@ import Testing
         #expect(sources.allSatisfy { Scriptlets.isTrusted(source: $0) })
     }
 
+    /// uBlock Origin's quick fixes of 24 Dec 2026 for the check YouTube shows some signed-in accounts: an inline script
+    /// that takes an untouched fetch out of an empty frame. A rule Cra skipped left that check working.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2667"))
+    func theRulesForYouTubesCheckRun() {
+        let lines = [
+            #"www.youtube.com##+js(rmnt, script, 'window,"fetch"')"#,
+            "www.youtube.com##+js(trusted-prevent-dom-bypass, Node.prototype.appendChild, fetch)",
+            "www.youtube.com##+js(trusted-prevent-dom-bypass, Node.prototype.appendChild, Request)",
+        ]
+        #expect(lines.allSatisfy(StandardYouTubeRules.isYouTubeOnly))
+        var table = ScriptletTable()
+        table.add(lines: lines, trusted: true)
+        #expect(table.calls(for: "www.youtube.com") == [
+            ["remove-node-text", "script", #"window,"fetch""#],
+            ["trusted-prevent-dom-bypass", "Node.prototype.appendChild", "fetch"],
+            ["trusted-prevent-dom-bypass", "Node.prototype.appendChild", "Request"],
+        ])
+        // It reaches into a page's frames, so only a trusted list may.
+        var untrusted = ScriptletTable()
+        untrusted.add(lines: lines, trusted: false)
+        #expect(untrusted.calls(for: "www.youtube.com").count == 1)
+        #expect(!Scriptlets.runs(["trusted-prevent-dom-bypass"], trusted: true))
+    }
+
     @Test func onlyRulesForYouTubesOwnSitesRun() {
         let text = """
         ! Lines in uBlock filters' forms.

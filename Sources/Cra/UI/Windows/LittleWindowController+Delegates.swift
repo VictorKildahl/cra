@@ -110,9 +110,9 @@ extension LittleWindowController {
             next.takeKeyboard()
             return
         }
-        guard let pid = focusReturn.target(closingKeyWindow: close.closingKeyWindow, craActive: close.craActive, movedToTab: movedToTab,
-                                           littleWindowsLeft: next != nil),
-              let other = NSRunningApplication(processIdentifier: pid), !other.isTerminated else { return }
+        guard let id = focusReturn.target(closingKeyWindow: close.closingKeyWindow, craActive: close.craActive, movedToTab: movedToTab,
+                                          littleWindowsLeft: next != nil),
+              let other = app.appToReturnTo(id) else { return }
         CraLog.note("Little Window closed: the app it was opened over comes forward (#430)")
         // Cra is still the active app for a moment, or about to become it (the close button clicked while that app
         // was in front): with this window gone, AppKit gave the keyboard to the browser window then, which came

@@ -34,7 +34,7 @@ enum ArdiaImporter {
 
     static func plan(session data: Data) throws -> ImportPlan {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let profiles = root["profiles"] as? [String: [String: Any]] else { throw ImportError.unreadable("Ardia's spaces") }
+              let profiles = root["profiles"] as? [String: [String: Any]] else { throw ImportError.unreadableSpaces("Ardia") }
         var plan = ImportPlan(source: "Ardia")
 
         let order = (root["profileOrder"] as? [String] ?? []).filter { profiles[$0] != nil }

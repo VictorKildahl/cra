@@ -5,8 +5,16 @@
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::theFootersButtonsGrowAndGiveUnderAPress  60a7d0fa28ea
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::theSparksAreHolesInABoostsCircle  3b64c9b822a8
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterMotionTests.swift::theUnpinnedBadgeShowsWhatIsBehindIt  cdba9b51c73c
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::aLetterOfSeveralScalarsIsNeverSplit  e9013be217e9
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::aLongNameLosesLettersUnderThePointer  2ec30da4580b
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::aNameReadFromTheRightIsCutAtOnce  4ef86fb1d5e8
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::aNameThatFitsAtRestIsCutOnlyUnderThePointer  2c3beb3dec76
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::aShortNameStaysAsItIs  60e23815c879
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteRowTitleTests.swift::theNameHasArcsWidths  b1b0018b5a42
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::fromAPeekTheSitesSettingsOpenInANewTabAndLeaveThePeek  81474471fd0f
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::theSitesSettingsOpenInAPeekForItsOrigin  b17c73a92816
+#1815  Packages/CraCore/Tests/CraCoreTests/TooltipCornerTests.swift::aButtonsTipPointsAtItsButton  d9d7c712e157
 #1815  Tests/Scenarios/peek-site-settings-new-tab.scenario  637e0b09d708
+#1815  Tests/Scenarios/site-controls-hover-eases.scenario  a2070c048182
 #1815  Tests/Scenarios/site-controls-hover-press.scenario  e172c643300b
 #1815  Tests/Scenarios/site-controls-settings-peek.scenario  bd294881d947

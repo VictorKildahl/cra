@@ -165,4 +165,12 @@ struct MediaLibraryTests {
         let old = try JSONDecoder().decode([MediaLibrary.Folder].self, from: Data(#"["documents","downloads"]"#.utf8))
         #expect(old == [.documents, .downloads])
     }
+
+    /// The introduction's × leaves Media open and empty; Show Media still shows the files after it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2320"))
+    func closingTheIntroductionLeavesMediaOpen() {
+        #expect(MediaLibrary.content(enabled: false, introductionClosed: false) == .introduction)
+        #expect(MediaLibrary.content(enabled: false, introductionClosed: true) == .nothing)
+        for closed in [false, true] { #expect(MediaLibrary.content(enabled: true, introductionClosed: closed) == .files) }
+    }
 }

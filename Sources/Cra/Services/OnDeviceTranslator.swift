@@ -60,7 +60,7 @@ enum OnDeviceTranslator {
 
     @available(macOS 15.0, *)
     private static func translate(_ texts: [String], from source: Locale.Language, to target: Locale.Language,
-                                  availability: OnDeviceTranslation.Availability?, in view: NSView,
+                                  availability: OnDeviceTranslation.Availability?, in view: NSView, asks: @escaping () -> Void = {},
                                   progress: @escaping ([Int: String]) -> Void) async throws -> [String] {
         let macOS = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         var ready = false
@@ -77,10 +77,12 @@ enum OnDeviceTranslator {
             guard #available(macOS 26.0, *) else { return texts }  // OnDeviceTranslation.session never says so there
             return try await run(texts, with: TranslationSession(installedSource: source, target: target), progress: progress)
         } download: {
+            asks()
             try await hosted(from: source, to: target, in: view) { try await $0.prepareTranslation() }
-        } hosted: { asks in
-            try await hosted(from: source, to: target, in: view) { session in
-                if asks { try await session.prepareTranslation() }
+        } hosted: { mayAsk in
+            if mayAsk { asks() }
+            return try await hosted(from: source, to: target, in: view) { session in
+                if mayAsk { try await session.prepareTranslation() }
                 return try await run(texts, with: session, progress: progress)
             }
         }
@@ -123,9 +125,9 @@ enum OnDeviceTranslator {
     /// A selected text, translated on the Mac into its preferred language (#2131) the way a page is: with the installed
     /// session, so the system asks only for a language that is missing (#2393). SelectionTranslation.route decides from
     /// the text's language. The closure it returns stops the work and takes its view away, for a popover that closes
-    /// first; `done` then hears nothing.
+    /// first; `done` then hears nothing. `asks` comes just before the system may ask to download a language.
     @discardableResult
-    static func translateSelection(_ text: String, in view: NSView?,
+    static func translateSelection(_ text: String, in view: NSView?, asks: @escaping () -> Void = {},
                                    done: @escaping (SelectionTranslation.Answer) -> Void) -> () -> Void {
         let target = SelectionTranslation.targetLanguage(preferredLanguages: Locale.preferredLanguages)
         let recognizer = NLLanguageRecognizer()
@@ -137,6 +139,7 @@ enum OnDeviceTranslator {
         case .unknownLanguage: done(.unknownLanguage); return {}
         }
         if isFake {
+            if let seconds = fakeAsks, let view { return fakeDownload(seconds, in: view, asks: asks) { done(.translated(text.uppercased())) } }
             done(.translated(text.uppercased()))
             return {}
         }
@@ -150,13 +153,38 @@ enum OnDeviceTranslator {
             let availability = await availability(from: source, to: target)
             try Task.checkCancellation()
             guard SelectionTranslation.canTranslate(availability) else { throw TranslationError.unsupportedLanguagePairing }
-            return try await translate([text], from: source, to: target, availability: availability, in: view, progress: { _ in })
+            return try await translate([text], from: source, to: target, availability: availability, in: view, asks: asks, progress: { _ in })
         }
         return { work.cancel() }
     }
 }
 
 extension OnDeviceTranslator {
+    /// CRA_TEST_FAKE_TRANSLATE_ASKS=<s>: a language has to be downloaded first, which takes s seconds.
+    fileprivate static var fakeAsks: Double? { ProcessInfo.processInfo.environment["CRA_TEST_FAKE_TRANSLATE_ASKS"].flatMap(Double.init) }
+
+    /// The system's question, for the scenarios: a sheet over the page's window, gone a moment after `done`. It goes, and
+    /// nothing is translated, when the closure it returns is called, as the real one does with the view it is asked from.
+    fileprivate static func fakeDownload(_ seconds: Double, in view: NSView, asks: @escaping () -> Void, done: @escaping () -> Void) -> () -> Void {
+        asks()
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        view.window?.beginSheet(sheet)
+        CraLog.note("translate download: asked")
+        let end = DispatchWorkItem {
+            CraLog.note("translate download: done")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sheet.sheetParent?.endSheet(sheet) }
+            done()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: end)
+        return {
+            guard !end.isCancelled, sheet.sheetParent != nil else { return }
+            end.cancel()
+            sheet.sheetParent?.endSheet(sheet)
+            CraLog.note("translate download: taken away")
+        }
+    }
+
     /// Capitals for the scenarios, in parts as Apple's come when CRA_TEST_FAKE_TRANSLATE_MS asks each text to take time.
     fileprivate static func fakeTranslate(_ texts: [String], progress: @escaping ([Int: String]) -> Void,
                                           done: @escaping ([String]?) -> Void) {

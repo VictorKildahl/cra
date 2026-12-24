@@ -106,6 +106,35 @@ struct AskOnPagePromptTests {
         #expect(AskOnPage.completeAnswer(.init(excerpts: ["A sentence outside this prefix."], answer: "Outside", keyAnswer: "Outside"), source: fitted.source)?.hasVerifiedQuote == false)
     }
 
+    @Test func inputLimitFollowsTheModelsContext() {
+        #expect(AskOnPagePrompt.inputLimit(contextSize: 4096) == 3072)
+        #expect(AskOnPagePrompt.inputLimit(contextSize: 4096, afterOverflow: true) == 2048)
+        #expect(AskOnPagePrompt.inputLimit(contextSize: 8192) == 7168)
+        #expect(AskOnPagePrompt.inputLimit(contextSize: 8192, afterOverflow: true) == 4778)
+        #expect(AskOnPagePrompt.inputLimit(contextSize: 2048) == 1024, "a smaller model never gets more than it holds")
+        #expect(AskOnPagePrompt.inputLimit(contextSize: 1025, afterOverflow: true) == 1)
+        for unknown in [Int.min, -1, 0, 1024] {
+            #expect(AskOnPagePrompt.inputLimit(contextSize: unknown) == 3072)
+            #expect(AskOnPagePrompt.inputLimit(contextSize: unknown, afterOverflow: true) == 2048)
+        }
+        #expect(AskOnPagePrompt.inputLimit(contextSize: .max, afterOverflow: true) > 0)
+    }
+
+    @Test func aLargerContextReadsMoreOfThePageInAsManyTokenizerCalls() async throws {
+        let long = AskOnPagePrompt.Page(url: page.url, title: page.title, text: String(repeating: "A sentence of the page. ", count: 2700))
+        var read: [Int] = []
+        for size in [4096, 8192] {
+            let limit = AskOnPagePrompt.inputLimit(contextSize: size)
+            var calls = 0
+            let fitted = try #require(await AskOnPagePrompt.fit(page: long, question: "Summary?", language: "English", currentDate: "Today", inputLimit: limit,
+                                                              countTokens: { calls += 1; return ($0.utf8.count + $1.utf8.count + 3) / 4 }))
+            #expect(fitted.inputTokens == limit && fitted.isPartialPage)
+            #expect(calls <= 20, "each call runs the model's tokenizer")
+            read.append(fitted.source.count)
+        }
+        #expect(read[1] > read[0] * 2)
+    }
+
     @Test func oversizedQuestionIsRejectedWithoutTruncationOrSilentReplacement() async throws {
         #expect(try await AskOnPagePrompt.fit(page: page, question: String(repeating: "漢", count: 2000), language: "English", currentDate: "Today") == nil)
         #expect(try await AskOnPagePrompt.fit(page: page, question: " \n\t ", language: "English", currentDate: "Today") == nil)

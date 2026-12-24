@@ -88,6 +88,7 @@ final class LibraryView: NSView {
 
     /// Scenarios: the Media grid's files, a tile's menu and its preview (LibraryListView).
     var debugMediaFiles: [MediaLibrary.File] { list.debugMediaFiles }
+    func debugMediaIntroduction(close: Bool) -> String { list.debugMediaIntroduction(close: close) }
     func debugMediaMenu(_ name: String) -> NSMenu? { list.debugMediaMenu(name) }
     func debugDownloadClick(_ name: String) -> Bool { list.debugDownloadClick(name) }
     func debugMediaPreview(_ name: String) -> Bool { list.debugMediaPreview(name) }
@@ -728,6 +729,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             _ = EaselFiles.Changes.shared.count
             _ = store.settings.mediaLibraryEnabled
             _ = store.settings.mediaFolders
+            _ = MediaIntroduction.shared.closed
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -743,11 +745,14 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         if page != .media || !store.settings.mediaLibraryEnabled { MediaScanner.shared.rest(mediaPage) }
         switch page {
         case .media:
-            guard store.settings.mediaLibraryEnabled else {
+            switch mediaContent {
+            case .files: break
+            case .introduction:
                 showMediaCard()
                 empty.show(symbol: "photo.on.rectangle", title: "", detail: nil)
-                break
+            case .nothing: showEmptyMedia(scanned: [])
             }
+            guard mediaContent == .files else { break }
             // Read again whenever the page shows, a search changes or the folders change; the scan is
             // cheap, off the main thread, and reads only the folders ticked.
             // The search goes into the scan, so it finds what is older than the newest 500 too.
@@ -760,9 +765,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             let all = MediaScanner.shared.files(for: mediaPage)
             let shown = MediaLibrary.shown(all, query: query, hidden: Set(store.settings.mediaHidden))
             out = MediaLibrary.rows(shown).map { .media($0) }
-            let state = MediaLibrary.emptyState(scanned: all, query: query)
-            empty.show(symbol: "photo.on.rectangle", title: state.title,
-                       detail: state.explains ? L10n.tr("Screenshots, pictures and videos in the folders you show appear here.") : nil)
+            showEmptyMedia(scanned: all)
         case .downloads:
             // Running, failed and cancelled downloads too, as in the tray (#245).
             let all = DownloadHistory.shared.library(query: "", incognito: incognito)
@@ -811,7 +814,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         rows = out
         needsLayout = true
         let wasHidden = empty.isHidden
-        empty.isHidden = !out.isEmpty || (page == .media && !store.settings.mediaLibraryEnabled)
+        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction)
         if empty.isHidden {
             empty.cancelAppearance()
         } else if wasHidden || pageChanged {
@@ -861,9 +864,27 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         if let mediaCard, mediaCard.rootView.dark != colors.isDark { mediaCard.rootView.dark = colors.isDark }
     }
 
-    /// Arc's opt-in card, over the page until Show Media is pressed.
+    private var mediaContent: MediaLibrary.Content {
+        MediaLibrary.content(enabled: store.settings.mediaLibraryEnabled, introductionClosed: MediaIntroduction.shared.closed)
+    }
+
+    private func showEmptyMedia(scanned: [MediaLibrary.File]) {
+        let state = MediaLibrary.emptyState(scanned: scanned, query: query)
+        empty.show(symbol: "photo.on.rectangle", title: state.title,
+                   detail: state.explains ? L10n.tr("Screenshots, pictures and videos in the folders you show appear here.") : nil)
+    }
+
+    /// Scenarios (#2320): what Media shows, its introduction's × pressed first with `close`.
+    func debugMediaIntroduction(close: Bool) -> String {
+        guard page == .media else { return "not media" }
+        if close { mediaCard?.rootView.close() }
+        let card = mediaCard?.isHidden == false
+        return "card=\(card ? 1 : 0) empty=\(empty.isHidden ? "-" : empty.debugTitle) search=\(searchBox.alphaValue)"
+    }
+
+    /// Arc's opt-in card, over the page until Show Media or its × is pressed.
     private func showMediaCard() {
-        let card = MediaOptInCard(dark: colors.isDark, close: actions.closeLibrary) { [store] in store.settings.mediaLibraryEnabled = true }
+        let card = MediaOptInCard(dark: colors.isDark, close: { MediaIntroduction.shared.closed = true }) { [store] in store.settings.mediaLibraryEnabled = true }
         if let mediaCard { mediaCard.rootView = card } else {
             let host = NSHostingView(rootView: card)
             addSubview(host)
@@ -877,6 +898,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private static func grouped<T>(_ items: [T], date: KeyPath<T, Date>) -> [(String, [T])] {
         let cal = Calendar.current
         let df = DateFormatter()
+        df.locale = L10n.dateLocale()
         df.dateStyle = .medium
         var order: [String] = []
         var groups: [String: [T]] = [:]
@@ -896,11 +918,12 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         let w = bounds.width
         menuButton.isHidden = !hasFilter || filtering
         searchBox.isHidden = filtering
-        let fw: CGFloat = 73
+        let labelSize = filterLabel.attributedStringValue.size()
+        let fw = LibraryFilterButton.filter.width(labelWidth: labelSize.width, availableWidth: w - 18)
         searchBox.frame = NSRect(x: 7, y: LibraryMetrics.searchTop, width: max(0, w - 7 - 8 - (hasFilter ? 3 + fw : 0)), height: LibraryMetrics.searchHeight)
         menuButton.frame = NSRect(x: w - 8 - fw, y: searchBox.frame.minY, width: fw, height: searchBox.frame.height)
         let labelHeight = ceil(filterLabel.intrinsicContentSize.height)
-        filterLabel.frame = NSRect(x: 27, y: (36 - labelHeight) / 2, width: fw - 27 - 8, height: labelHeight)
+        filterLabel.frame = NSRect(x: 27, y: (36 - labelHeight) / 2, width: max(0, fw - 35), height: labelHeight)
         let gw = searchGlyph.image?.size.width ?? 18
         searchGlyph.frame = NSRect(x: 13, y: 0, width: gw, height: 36)
         let fh = ceil(field.intrinsicContentSize.height)
@@ -1230,8 +1253,10 @@ extension LibraryListView: NSMenuDelegate {
                 BoostStore.shared.update(current)
             }
         case .boost(let b):
-            // Arc 1.172.1: Rename (in place) and Delete.
+            // Arc 1.172.1: Rename (in place) and Delete. Edit is Cra's own: what a click on the row does (Discussion #2358).
             let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? BoostRowCell
+            let openBoost = actions.openBoost
+            MenuItems.add(menu, L10n.tr("Edit Boost…")) { openBoost(b) }
             MenuItems.add(menu, L10n.tr("Rename")) { cell?.beginRename() }
             // Cra's own: the boost's look in a crabrowser.app link (SharedBoost), like Share Folder….
             let toast = actions.showToast
@@ -1589,6 +1614,7 @@ private final class LibraryEmptyView: NSView {
     var ink = NSColor.white { didSet { refresh() } }
     private let glyph = NSImageView()
     private let title = NSTextField.sidebarLabel(size: 17, weight: .semibold)
+    var debugTitle: String { title.stringValue }
     private let detail = NSTextField(wrappingLabelWithString: "")
 
     override init(frame: NSRect) {

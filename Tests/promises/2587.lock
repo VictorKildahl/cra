@@ -1,0 +1,3 @@
+#2587  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowThatGotThereOwesTheUnlockNothing  8c513e30f4b7
+#2587  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::anEntryFailedBehindALockedScreenIsAskedAgainOnceUnlocked  89e3df248987
+#2587  Tests/Scenarios/fullscreen-after-unlock.scenario  12f2c607e7d2

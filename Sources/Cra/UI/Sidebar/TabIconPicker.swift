@@ -38,8 +38,7 @@ enum TabIconPicker {
                                      footer: look.map { AnyView($0) })
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: SpaceIconPicker.size.width,
-                                           height: SpaceIconPicker.size.height + (look == nil ? 0 : SpaceIconPicker.footerHeight))
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
         popover.contentSize = host.preferredContentSize
         // Arc hangs it under the tile or the icon, its arrow pointing up at it.

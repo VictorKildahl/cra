@@ -18,6 +18,14 @@ import Foundation
 /// profile's own), and `off` turns it off in all of them at once. A share from before has neither: every profile but
 /// the excluded ones, each with its own data.
 public struct SharedExtensions: Codable, Equatable, Sendable {
+    public static var managedTitle: String { L10n.tr("Managed by Cra") }
+    // Chrome’s policy error and the Remove row use different English apostrophes. Let the engine keep both defaults.
+    public static var removalHint: String? {
+        let key = L10n.key("Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions.")
+        let hint = L10n.lookup(key)
+        return hint == key ? nil : hint
+    }
+
     public struct Share: Codable, Equatable, Sendable {
         /// Profile folders ("Default", "Profile <uuid>") the person took it out of (a share from before the opt-in).
         public var excluded: [String]
@@ -132,12 +140,12 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
 
     /// Shares `id` from `home`, the profile it was set up in, with exactly `profiles` (home always among them): each
     /// gets the store's install and uses home's data for it (discussion #595's follow-up). Profiles made later don't
-    /// get it. True when anything changed.
+    /// get it. `off`: it is turned off in home, and stays off in all of them. True when anything changed.
     @discardableResult
-    public mutating func share(_ id: String, from home: String, with profiles: [String]) -> Bool {
+    public mutating func share(_ id: String, from home: String, with profiles: [String], off: Bool = false) -> Bool {
         let before = self
         let included = Array(Set(profiles + [home])).sorted()
-        shared[id] = Share(included: included, home: home)
+        shared[id] = Share(included: included, home: home, off: off)
         for profile in included { dropRemoval(id, profile: profile) }
         return self != before
     }

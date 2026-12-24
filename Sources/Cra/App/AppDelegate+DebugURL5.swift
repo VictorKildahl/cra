@@ -70,7 +70,8 @@ extension AppDelegate {
         if dict["freezingState"] != nil { for w in mainWindows { w.browsers.logFreezingStates() }; return true }
         if let s = dict["freezeTabs"].flatMap(Double.init) {
             freezeAfter = s
-            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s) }
+            let recent = BrowserManager.recentlyShown(in: mainWindows.map { $0.browsers })
+            for w in mainWindows { w.browsers.freezeIdleTabs(hiddenLongerThan: s, recent: recent) }
             return true
         }
         // One tab-sleeping pass with a short threshold (seconds), so it can be tried without waiting
@@ -194,6 +195,16 @@ extension AppDelegate {
         // index a scenario's files on every Mac (#1468). mediaLibraryOn=1|0: Library ▸ Media's Show Media pressed, or not.
         if let name = dict["spotlitScreenshot"] {
             ScreenshotWatcher.shared.addSpotlitForTests(named: name)
+            return true
+        }
+        // mediaIntroduction=<label>[&close=1]: "media introduction <label>: card=1|0 empty=<title> search=<alpha>", what
+        // Library ▸ Media shows, half a second after its × with close=1 (#2320).
+        if let label = dict["mediaIntroduction"] {
+            let list = (main.shell.sidebarHost as? SidebarView)?.debugLibrary
+            if dict["close"] == "1" { _ = list?.debugMediaIntroduction(close: true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                CraLog.note("media introduction \(label): \(list?.debugMediaIntroduction(close: false) ?? "no library")")
+            }
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
@@ -507,7 +518,14 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if let v = dict["switcherEscapeDown"] { TabSwitcher.debugEscapeDown = v == "1"; return true }
+        // switcherPoint=<n>: the pointer moves over that card, the first being 0 (#2320).
+        if let n = dict["switcherPoint"].flatMap(Int.init) { main.tabSwitcher.point(at: n); return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
+        // switcher=slide: how the cards slid after the last one closed (#2473), "tab switcher slide: 01111 moving=01111".
+        if dict["switcher"] == "slide" {
+            CraLog.note("tab switcher slide: \((main.tabSwitcherPanelIfLoaded?.contentView as? TabSwitcherView)?.lastSlide ?? "none")")
+            return true
+        }
         // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
         if let mode = dict["switcher"] {
             let target = dict["window"] != nil ? debugWindow(dict) : main!
@@ -555,6 +573,45 @@ extension AppDelegate {
             CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
             return true
         }
+        // densityRedraws=<label>: "density redraws <label>: <n>, <m> rows made", how many sidebar lists took a new tab size
+        // since Cra started (SpaceListView.densityChanged): the ones in sight, not every space's in every window. And how
+        // many rows they made again for it: the rest took it in place.
+        if let label = dict["densityRedraws"] {
+            CraLog.note("density redraws \(label): \(SpaceListView.densityRedraws), \(SpaceListView.densityRowsMade) rows made")
+            return true
+        }
+        // tilesPainted=reset, then tilesPainted=<label>: "tiles painted <label>: <n>", how many favorite tiles a sync has
+        // painted since: a settings change that shows in none paints none.
+        if let label = dict["tilesPainted"] {
+            if label == "reset" { FavoriteTileView.painted = 0; return true }
+            CraLog.note("tiles painted \(label): \(FavoriteTileView.painted)")
+            return true
+        }
+        // rowsAsNew=<label>: "rows as new <label>: same=<n> different=<n> …", the shown list's rows against rows made now.
+        if let label = dict["rowsAsNew"] {
+            CraLog.note("rows as new \(label): \(SpaceListView.debugRowsAsNew(ui: main.sidebarUI))")
+            return true
+        }
+        // settingsMount=<label>: "settings mount <label>: 7 of 20 rows at first, all drawn", how many rows the Settings page
+        // opened last had at first (SettingsRowStaging), and whether the rest have come.
+        if let label = dict["settingsMount"] {
+            CraLog.note("settings mount \(label): \(SettingsRowMount.latest?.readout ?? "no page")")
+            return true
+        }
+        // settingsPageDrawn=<label>: "settings page drawn <label>: 1", 0 once the Settings window has closed.
+        if let label = dict["settingsPageDrawn"] {
+            let drawn = (settingsWindow?.windowController as? SettingsWindowController)?.debugDrawsPage == true
+            CraLog.note("settings page drawn \(label): \(drawn ? 1 : 0)")
+            return true
+        }
+        // settingsBuilds=reset, then settingsBuilds=<label>: "settings builds <label>: <n> rows: <title>, …", the rows of the
+        // open Settings page built since (SettingsRowBuilds). One change builds only the rows it shows in.
+        if let label = dict["settingsBuilds"] {
+            if label == "reset" { SettingsRowBuilds.reset(); return true }
+            let built = SettingsRowBuilds.counts.keys.sorted()
+            CraLog.note("settings builds \(label): \(built.count) rows\(built.isEmpty ? "" : ": " + built.joined(separator: ", "))")
+            return true
+        }
         // settingsLabels=<label>: "settings labels <label>: Corners 1, Height 1, Text 1", how many lines each probed label on
         // the open Settings page takes (SettingsLabelLines), by name.
         if let label = dict["settingsLabels"] {
@@ -588,6 +645,23 @@ extension AppDelegate {
             let items = menu?.itemArray.map { "\($0.title) \($0.image.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "no logo")" }
             CraLog.note("web engine \(label): setting \(PageEngines.defaultEngine == .webKit ? "webkit" : "chromium"), "
                 + "menu \(menu?.titleOfSelectedItem ?? "none")" + (items.map { ", items " + $0.joined(separator: ",") } ?? ""))
+            return true
+        }
+        // languageMenu=<label>: "language menu <label>: running en, setting none, menu Same as Mac, restart 0, items …" of
+        // Settings ▸ General's Language (#2539); with pick=<title> that item is chosen first, as a click would.
+        if let label = dict["languageMenu"] {
+            func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
+            let menu = settingsWindow?.contentView.flatMap { root in
+                views(root).compactMap { $0 as? NSPopUpButton }.first { $0.accessibilityLabel() == L10n.tr("Language") }
+            }
+            if let pick = dict["pick"], let menu, let item = menu.item(withTitle: pick) {
+                menu.select(item)
+                if let action = menu.action { NSApp.sendAction(action, to: menu.target, from: menu) }
+            }
+            let items = menu?.itemArray.filter { !$0.isSeparatorItem }.map(\.title) ?? []
+            CraLog.note("language menu \(label): running \(L10n.language), setting \(store.settings.language ?? "none"), "
+                + "menu \(menu?.titleOfSelectedItem ?? "none"), restart \(CraLocalization.needsRestart(chosen: store.settings.language) ? 1 : 0), "
+                + "items \(items.joined(separator: ","))")
             return true
         }
         // The protected video prompt of a mixed site's page: state, Once, Always, close, row.
@@ -924,9 +998,11 @@ extension AppDelegate {
             return true
         }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
-        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
+        // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc). A favorite's tile
+        // when it is one (#2589).
         if let r = dict["clickRow"] {
-            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI)
+                    ?? FavoritesGridView.debugTileWindowPoint(id, ui: main.sidebarUI) else {
                 CraLog.note("click row: none"); return true
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")
@@ -1563,6 +1639,11 @@ extension AppDelegate {
                         "recording=\(ShortcutRecorder.current?.recording?.action ?? "-") drawn=\(ShortcutsDetailProbe.chips["captureFullPage"] ?? "-") marked=\(marked.isEmpty ? "-" : marked.joined(separator: ","))")
             return true
         }
+        // shortcutRings=<label>: how many rings have left the chip that records now, 0 with none recording (#2156).
+        if let label = dict["shortcutRings"] {
+            CraLog.note("shortcut rings \(label): \(ShortcutsDetailProbe.rings)")
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
@@ -1583,6 +1664,11 @@ extension AppDelegate {
         // again; tooltipLeave=1: the pointer leaves that control (#2154).
         if let label = dict["tooltipKeys"] {
             CraLog.note("tooltip keys \(label): \(ArcTooltipController.shared.debugKeys)")
+            return true
+        }
+        // tooltipSink=<label>: what the caps' last change moved, "none" when they jumped (#2154).
+        if let label = dict["tooltipSink"] {
+            CraLog.note("tooltip sink \(label): \(ArcTooltipController.shared.debugSink)")
             return true
         }
         if dict["tooltipLeave"] == "1" { ArcTooltipController.shared.debugLeave(); return true }

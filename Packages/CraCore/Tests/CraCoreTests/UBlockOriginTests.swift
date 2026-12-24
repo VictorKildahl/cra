@@ -44,6 +44,18 @@ struct UBlockOriginTests {
         #expect(CrxPackage.extensionID(Array("PK\u{3}\u{4}".utf8)) == nil, "a zip isn't a package")
     }
 
+    /// Settings shares what Cra can put in another profile: the Web Store's extensions, and uBlock Origin from its own
+    /// releases, which the store no longer has, on an engine that installs a package. Other packages have no source.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2521"))
+    func uBlockOriginFromItsReleasesCanBeShared() {
+        let id = UBlockOrigin.extensionID, other = "jeackjeedkojbpbfclolioidbpgjnnjg"
+        #expect(ExtensionSource.of(id: id, fromWebStore: false, installsPackages: true) == .uBlockOriginReleases)
+        #expect(ExtensionSource.of(id: id, fromWebStore: false, installsPackages: false) == nil, "an engine before -17")
+        #expect(ExtensionSource.of(id: UBlockOrigin.webStoreID, fromWebStore: true, installsPackages: true) == .webStore)
+        #expect(ExtensionSource.of(id: other, fromWebStore: true, installsPackages: false) == .webStore)
+        #expect(ExtensionSource.of(id: other, fromWebStore: false, installsPackages: true) == nil, "a .crx someone picked")
+    }
+
     /// Which blocker a page gets, from the choice and its engine: uBlock Origin can't run in Safari's engine, so those
     /// pages keep Cra's lists, and no page gets both.
     @Test(arguments: [(AdBlocker.cra, PageEngine.chromium, AdBlocker.cra), (.cra, .webKit, .cra),

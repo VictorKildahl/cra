@@ -4,6 +4,26 @@ import Testing
 
 /// Open folders on cards: what a move does to a group, and the groups a person makes from a tab's menu.
 struct TabGroupEditsTests {
+    @Test func contextualFolderActionsUseTheirOwnTranslations() {
+        let french = L10nCatalog(language: "fr", strings: ["Share Folder…": "Partager le dossier…",
+                                                            "Create Group": "Créer un groupe",
+                                                            "Export “%@” into Folder": "Exporter « %@ » dans un dossier"])
+        L10n.using(french) {
+            #expect(TabGroupEdits.shareRow(cards: false) == "Partager le dossier…")
+            #expect(TabGroupEdits.createFolderHelp(cards: true) == "Créer un groupe")
+            #expect(TabGroupEdits.createFolderHelp(cards: false) == "Create Folder")
+            #expect(TabGroupEdits.exportRow(cards: false, space: "Travail") == "Exporter « Travail » dans un dossier")
+            #expect(TabGroupEdits.exportRow(cards: true, space: "Travail") == "Export “Travail” into Group")
+        }
+        // A language that has only the old sentence and its word keeps them.
+        let older = L10nCatalog(language: "xx", strings: ["Share %@…": "Teile %@ …", "Create %@": "%@ anlegen", "Export “%@” into %@": "„%@“ nach %@", "Folder": "Ordner", "Group": "Gruppe"])
+        L10n.using(older) {
+            #expect(TabGroupEdits.shareRow(cards: false) == "Teile Ordner …")
+            #expect(TabGroupEdits.createFolderHelp(cards: true) == "Gruppe anlegen")
+            #expect(TabGroupEdits.exportRow(cards: false, space: "Büro") == "„Büro“ nach Ordner")
+        }
+    }
+
     let space = UUID()
 
     func lookup(_ all: [SidebarItem]) -> (UUID) -> SidebarItem? {

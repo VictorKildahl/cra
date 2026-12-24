@@ -122,8 +122,8 @@ extension MainWindowController {
             NowPlayingIslandCardView.densityChanged()
             SidebarURLPill.densityChanged()
         }
-        // Its extensions belong to the space's profile.
-        if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
+        // It is its tab's: ⌃Tab left it open over the new tab (#2565). Its extensions belong to the space's profile.
+        if siteControlCenter.isShown, siteControlCenterOrigin?.stays(space: space.id, tab: selectedTabID) != true { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
         // Before the theme: a switch to another tab shows its colour in the same frame, not the last tab's (#84).
@@ -635,7 +635,7 @@ extension MainWindowController {
         }
         // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
         func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
-        for item in flat(menu) where item.title == "Single Sign-On" {
+        for item in flat(menu) where item.title == L10n.lookup("Single Sign-On") {
             if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))

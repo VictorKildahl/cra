@@ -15,7 +15,7 @@ wait 1
 cra://action/connectAgent
 wait 1
 cra://debug?windowState=agents
-expect-log window state agents: settings visible=1 front=1 tab=ai/agents size=864x650 resizable=0
+expect-log window state agents: settings visible=1 front=1 tab=ai/agents size=864x650 resizable=1
 # The names links and docs use open it too.
 cra://debug?settingsPane=general
 cra://debug?settingsPane=mcp

@@ -1,6 +1,24 @@
 import AppKit
 import SwiftUI
 
+/// Every setting in one observed value, as SidebarStore holds them, and a page of three of them.
+@MainActor @Observable final class OneValueStore { var settings = OneValueSettings() }
+struct OneValueSettings { var on = false, size = 40.0, choice = 1, elsewhere = 0 }
+struct OneValuePage: View {
+    @Bindable var store: OneValueStore
+    var body: some View {
+        let _ = store.settings.elsewhere
+        VStack(spacing: 0) {
+            SettingsFeatureRow("Switch", detail: "A.", picture: { Color.blue },
+                               trailing: { SettingsSwitch("Switch", isOn: $store.settings.on) })
+            SettingsFeatureRow("Slider", detail: "B.", picture: { Color.blue },
+                               trailing: { SettingsPointsSlider("Size", value: $store.settings.size, range: 28...44, clamp: { $0 }) })
+            SettingsFeatureRow("Menu", detail: "C.", picture: { Color.blue },
+                               trailing: { SettingsMenu("Menu", selection: $store.settings.choice, values: [1, 2, 3]) { $0 == 3 ? "Another choice" : "Choice \($0)" } })
+        }
+    }
+}
+
 /// Settings' switches are the macOS switch (an NSSwitch), small, in the system's accent colour, as Arc's Settings (#1772):
 /// the switch row, the switch line and the tile row each hold one, its state the setting's. Cra drew its own capsule.
 @main
@@ -13,6 +31,142 @@ struct SettingsSwitchesTests {
         settingsSwitchesAreMacOSSwitches()
         settingsLabelsCountTheirLines()
         settingsRowsThatDontFitAreNamed()
+        settingsPageOpensWithTheRowsInSight()
+        settingsChangeBuildsOnlyItsRow()
+    }
+
+    /// A window with `view` in it, laid out and drawn once.
+    @MainActor static func shown(_ view: some View, height: CGFloat = 562) -> (NSWindow, NSHostingView<AnyView>) {
+        let host = NSHostingView(rootView: AnyView(view))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 684, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        return (window, host)
+    }
+
+    /// Twenty rows with pictures, as Settings ▸ Design ▸ Sidebar has. `extra` is a row a switch above it brings.
+    @MainActor static func page(extra: Bool = false, highlight: String? = nil) -> some View {
+        SettingsScrollView {
+            VStack(spacing: 0) {
+                ForEach(0..<20, id: \.self) { n in
+                    SettingsFeatureRow("Row \(n)", detail: "What it does.", picture: { Color.blue }, trailing: { EmptyView() })
+                }
+                if extra { SettingsFeatureRow("Extra", detail: "Came later.", picture: { Color.blue }, trailing: { EmptyView() }) }
+            }
+        }
+        .environment(\.settingsHighlight, highlight)
+    }
+
+    /// A Settings page opens with the rows in sight and draws the rest over the next frames (Victor, 24 Dec 2026: "in
+    /// general setting feels slow and laggy"): all of them were built before any showed.
+    @MainActor static func settingsPageOpensWithTheRowsInSight() {
+        let (window, host) = shown(page())
+        let first = SettingsRowMount.latest?.readout ?? "no page"
+        precondition(first == "7 of 20 rows at first, not all drawn", "as it opens: \(first)")
+        precondition(SettingsRowBuilds.counts["Row 0"] != nil && SettingsRowBuilds.counts["Row 19"] == nil, "the first row, not the last")
+        spin { SettingsShownRows.contains("Row 19") }
+        precondition((0..<20).allSatisfy { SettingsShownRows.contains("Row \($0)") }, "every row comes: \(SettingsShownRows.counts)")
+        spin { SettingsRowMount.latest?.readout.hasSuffix(", all drawn") == true }
+
+        // A row that comes later shows at once.
+        host.rootView = AnyView(page(extra: true))
+        spin { SettingsShownRows.contains("Extra") }
+        precondition(SettingsShownRows.contains("Extra"), "a row a switch brings shows")
+        window.orderOut(nil)
+
+        // A search that opens the page on one of its last rows finds it there.
+        SettingsRowBuilds.reset()
+        let (searched, _) = shown(page(highlight: "Row 19"))
+        spin { SettingsRowBuilds.counts["Row 19"] != nil }
+        precondition(SettingsRowMount.latest?.readout == "7 of 20 rows at first, all drawn", "a search draws all: \(SettingsRowMount.latest?.readout ?? "-")")
+        searched.orderOut(nil)
+
+        // A taller window opens with more rows.
+        SettingsRowMount.windowHeight = 1288
+        let (tall, _) = shown(page(), height: 1200)
+        precondition(SettingsRowMount.latest?.readout.hasPrefix("15 of 20 ") == true, "a tall window: \(SettingsRowMount.latest?.readout ?? "-")")
+        spin { SettingsRowMount.latest?.readout.hasSuffix(", all drawn") == true }
+        tall.contentView = nil
+        tall.orderOut(nil)
+        SettingsRowMount.windowHeight = SettingsMetrics.windowSize.height
+        print("Settings page: opens with the rows in sight, the rest follow, a search draws all at once, passed")
+    }
+
+    /// Every setting is in one observed value, so each change builds the open page again: only the row whose own value
+    /// changed may be built with it, and the control left in the others is the one that was there.
+    @MainActor static func settingsChangeBuildsOnlyItsRow() {
+        let store = OneValueStore()
+        let (window, host) = shown(OneValuePage(store: store))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        @MainActor func built(_ change: () -> Void) -> [String] {
+            SettingsRowBuilds.reset()
+            change()
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+            return SettingsRowBuilds.counts.keys.sorted()
+        }
+        func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
+
+        // SwiftUI learns how to compare a kind of view the first time it has to, and builds it that once.
+        _ = built { store.settings.elsewhere += 1 }
+        let elsewhere = built { store.settings.elsewhere += 1 }
+        precondition(elsewhere.isEmpty, "a setting of another page builds \(elsewhere)")
+        precondition(built { store.settings.on = true } == ["Switch"], "the switch's own change")
+        precondition(built { store.settings.size = 34 } == ["Slider"], "the slider's own change")
+        precondition(built { store.settings.choice = 3 } == ["Menu"], "the menu's own change")
+
+        // They show the setting's value: each row looks as on a page opened with that value, and not as with the old one.
+        // Pictures, because macOS 27's SwiftUI draws menus and sliders itself: no NSPopUpButton or NSSlider holds the
+        // value there, as one does on macOS 26.
+        @MainActor func picture(size: Double, choice: Int) -> NSBitmapImageRep {
+            let store = OneValueStore()
+            store.settings = OneValueSettings(on: true, size: size, choice: choice)
+            let (window, host) = shown(OneValuePage(store: store))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            defer { window.orderOut(nil) }
+            return drawn(host)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let now = drawn(host), same = picture(size: 34, choice: 3), old = picture(size: 40, choice: 1)
+        for (row, name) in [(1, "slider"), (2, "menu")] {
+            let off = pixelsThatDiffer(now, same, row: row, of: 3), moved = pixelsThatDiffer(now, old, row: row, of: 3)
+            precondition(moved > 50, "the \(name)'s row looks as before its change: \(moved) pixels differ")
+            precondition(off < moved / 10, "the \(name) shows its setting: \(off) pixels differ from a page opened with it, \(moved) from the old value")
+        }
+
+        // A click on the switch sets its setting.
+        let all = views(host)
+        let toggle = all.compactMap { $0 as? NSSwitch }.first
+        precondition(toggle?.state == .on, "the switch is on")
+        toggle?.performClick(nil)
+        spin { !store.settings.on }
+        precondition(!store.settings.on, "a click turns the setting off")
+        window.orderOut(nil)
+        print("Settings change: builds only the row it shows in, passed")
+    }
+
+    @MainActor static func drawn(_ host: NSView) -> NSBitmapImageRep {
+        let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: picture)
+        return picture
+    }
+
+    /// How many pixels of one of a page's `rows` equal rows, the first at the top, differ by more than a shade.
+    static func pixelsThatDiffer(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, row: Int, of rows: Int) -> Int {
+        precondition(a.pixelsWide == b.pixelsWide && a.pixelsHigh == b.pixelsHigh, "the pages are one size")
+        let height = a.pixelsHigh / rows
+        var count = 0
+        for y in row * height..<(row + 1) * height {
+            for x in 0..<a.pixelsWide {
+                guard let p = a.colorAt(x: x, y: y), let q = b.colorAt(x: x, y: y) else { continue }
+                if max(abs(p.redComponent - q.redComponent), abs(p.greenComponent - q.greenComponent),
+                       abs(p.blueComponent - q.blueComponent), abs(p.alphaComponent - q.alphaComponent)) > 0.1 { count += 1 }
+            }
+        }
+        return count
     }
 
     /// Runs the main run loop until `done` holds, so SwiftUI's geometry and disappear callbacks get their turn.

@@ -16,10 +16,11 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/pickle.h"
+#include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/supports_user_data.h"
 #include "base/task/single_thread_task_runner.h"
-#include "base/task/thread_pool.h"
 #include "base/values.h"
 #include "services/media_session/public/cpp/media_position.h"
 #include "base/functional/callback_helpers.h"
@@ -30,6 +31,8 @@
 #include "chrome/browser/profiles/profile_observer.h"
 #include "components/crx_file/id_util.h"
 #include "extensions/browser/extension_registry.h"
+#include "extensions/browser/crx_installer.h"
+#include "extensions/browser/install/crx_install_error.h"
 #include "extensions/browser/install_approval.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/mojom/manifest.mojom-shared.h"
@@ -66,7 +69,6 @@
 #include "content/public/common/content_features.h"
 #include "extensions/browser/view_type_utils.h"
 #include "extensions/common/mojom/view_type.mojom.h"
-#include "partition_alloc/memory_reclaimer.h"
 
 namespace cra {
 namespace {
@@ -691,11 +693,9 @@ void HandleCraMethod(content::WebContents* contents,
       contents->SetUserData(kFreezingVoteKey, std::make_unique<FreezingVoteData>(contents));
     }
   } else if (method == "Cra.reclaimMemory") {
-    // Closing tabs leaves the browser process's allocator holding the pages they freed. Off the UI thread:
-    // it walks every partition.
-    base::ThreadPool::PostTask(FROM_HERE, {base::TaskPriority::BEST_EFFORT}, base::BindOnce([] {
-                                 ::partition_alloc::MemoryReclaimer::Instance()->ReclaimAll();
-                               }));
+    bool app_hidden = params && params->FindBool("appHidden").value_or(false);
+    bool pressure = params && params->FindBool("pressure").value_or(false);
+    cra::TrimMemory(app_hidden, /*immediate_frame_eviction=*/pressure);
   } else if (method == "Cra.getTranslateState" || method == "Cra.translatePage" ||
              method == "Cra.revertTranslation" || method == "Cra.neverTranslateSite") {
     Translate(contents, method, params, result, error);
@@ -758,6 +758,41 @@ void InstallFromWebStore(Profile* profile,
                                   std::move(done)));
 }
 
+void InstallPackage(Profile* profile,
+                    const base::FilePath& file,
+                    const std::string& id,
+                    const base::DictValue& manifest,
+                    base::OnceCallback<void(std::string error)> done) {
+  if (!crx_file::id_util::IdIsValid(id)) {
+    std::move(done).Run("needs a valid extension id");
+    return;
+  }
+  if (!profile || profile->IsOffTheRecord()) {
+    std::move(done).Run("not in an off-the-record profile");
+    return;
+  }
+  if (extensions::ExtensionRegistry::Get(profile)->GetInstalledExtension(id)) {
+    std::move(done).Run(std::string());
+    return;
+  }
+  // The approval pins the ID and the permissions (CrxInstaller::CheckExpectations and AllowInstall).
+  std::unique_ptr<extensions::InstallApproval> approval = extensions::InstallApproval::CreateWithNoInstallPrompt(
+      profile, id, manifest.Clone(), /*strict_manifest_check=*/false);
+  scoped_refptr<extensions::CrxInstaller> installer =
+      extensions::CrxInstaller::Create(profile, nullptr, approval.get());
+  installer->set_allow_silent_install(true);
+  installer->set_error_on_unsupported_requirements(true);
+  installer->set_off_store_install_allow_reason(extensions::CrxInstaller::OffStoreInstallAllowedFromSettingsPage);
+  installer->set_install_immediately(true);
+  installer->AddInstallerCallback(base::BindOnce(
+      [](base::OnceCallback<void(std::string)> done, const std::optional<extensions::CrxInstallError>& error) {
+        std::string message = error ? base::UTF16ToUTF8(error->message()) : std::string();
+        std::move(done).Run(error && message.empty() ? "install failed" : message);
+      },
+      std::move(done)));
+  installer->InstallCrx(file);
+}
+
 bool MediaPositionNow(content::WebContents* contents, double* position, double* duration) {
   MediaSessionWatch* watch = MediaSessionWatch::FromWebContents(contents);
   if (!watch || !watch->position()) {
@@ -781,8 +816,11 @@ int RestorePageHistory(content::WebContents* contents, const std::string& histor
   return error->empty() ? result.FindInt("restored").value_or(0) : 0;
 }
 
-PageSession::PageSession(content::WebContents* contents, ProtocolEvent events)
-    : contents_(contents), events_([events copy]), pending_([NSMutableDictionary dictionary]) {}
+PageSession::PageSession(content::WebContents* contents, ProtocolEvent events, WantsProtocolEvents wants_events)
+    : contents_(contents),
+      events_([events copy]),
+      wants_events_([wants_events copy]),
+      pending_([NSMutableDictionary dictionary]) {}
 
 PageSession::~PageSession() {
   if (host_) {
@@ -842,6 +880,33 @@ void PageSession::Send(const std::string& method, const std::string& params_json
     HandleCraMethod(contents_, method, params ? &*params : nullptr, &result, &error);
     // Answered like a protocol method, after the caller has returned.
     Answer(id, error.empty() ? JSON(base::Value(std::move(result))) : nil, error.empty() ? nil : ErrorJSON(error));
+    // Sleeping tabs keep no inspector agent attached; a later CDP call attaches lazily again.
+    if (method == "Cra.discard" && host_ && contents_->WasDiscarded()) {
+      scoped_refptr<content::DevToolsAgentHost> old = std::move(host_);
+      old->DetachClient(this);
+      AgentHostClosed(old.get());
+    }
+    return;
+  }
+  if (method == "Target.getTargetInfo" && (params_json.empty() || params_json == "{}")) {
+    // Reading this page's target metadata needs no attached inspector client (keeping Speculation Rules
+    // prerendering and BFCache intact when extensions query live tabs).
+    scoped_refptr<content::DevToolsAgentHost> target =
+        host_ ? host_ : content::DevToolsAgentHost::GetOrCreateFor(contents_);
+    if (!target) {
+      Answer(id, nil, ErrorJSON("no target for this page"));
+      return;
+    }
+    base::DictValue info;
+    info.Set("targetId", target->GetId());
+    info.Set("type", target->GetType());
+    info.Set("title", target->GetTitle());
+    info.Set("url", target->GetURL().spec());
+    info.Set("attached", target->IsAttached());
+    info.Set("canAccessOpener", false);
+    base::DictValue result;
+    result.Set("targetInfo", std::move(info));
+    Answer(id, JSON(base::Value(std::move(result))), nil);
     return;
   }
   if (!host_) {
@@ -949,6 +1014,12 @@ void PageSession::Answer(int id, NSString* result, NSString* error) {
 
 void PageSession::DispatchProtocolMessage(content::DevToolsAgentHost* host, base::span<const uint8_t> message) {
   std::string_view text(reinterpret_cast<const char*>(message.data()), message.size());
+  // CDP notifications start with `{"method":`; skip JSON decode and Objective-C dispatch when no event handler
+  // is observing, except for `Input.dragIntercepted`.
+  if ((!wants_events_ || !wants_events_()) && base::StartsWith(text, "{\"method\":") &&
+      !base::StartsWith(text, "{\"method\":\"Input.dragIntercepted\"")) {
+    return;
+  }
   std::optional<base::DictValue> dict = base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
   if (!dict) {
     return;

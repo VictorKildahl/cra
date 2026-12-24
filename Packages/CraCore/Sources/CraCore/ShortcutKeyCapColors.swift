@@ -44,6 +44,8 @@ public struct ShortcutChipStyle: Equatable, Sendable {
 
     /// The chip that records: light in both appearances, under keys in the accent colour (#D2 on Arc's #1B).
     public static let recordingFill = Tone(1, 0.8)
+    /// How long its colours take, in and out.
+    public static let recordingFade: TimeInterval = 0.15
     /// How much of the accent colour is on the chip's edge: some under the pointer, all while it records.
     public static func accentEdge(hovering: Bool, recording: Bool) -> Double { recording ? 1 : hovering ? 0.4 : 0 }
     /// How much of it is behind the chosen row, more when its keys are another action's too.

@@ -29,7 +29,16 @@ enum FloatingSidebarController {
     nonisolated(unsafe) static var inWindow = false
 }
 
-final class FloatingSidebarInWindowHost: NSView {}
+/// Drawn over a Peek, as the app's is: what goes in where is by that (InWindowOrder).
+final class FloatingSidebarInWindowHost: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.zPosition = 900
+    }
+
+    required init?(coder: NSCoder) { nil }
+}
 
 final class LittleWindow: NSPanel {
     var host: PeekInWindowHost?

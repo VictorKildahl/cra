@@ -121,6 +121,7 @@ cra-feature-observer-after-performance-manager.patch
 cra-password-save-prompt.patch
 cra-paint-holding.patch
 cra-dark-site-own-theme.patch
+cra-dark-page-frames.patch
 cra-dark-websites-background-threshold.patch
 cra-test-pasteboard.patch
 cra-extension-tab-group-maker.patch
@@ -131,3 +132,7 @@ cra-remote-debugging.patch
 cra-launch-without-descriptors.patch
 cra-shared-worker-attach-ended.patch
 cra-crash-dump-rosetta.patch
+cra-hidden-compositor-cap.patch
+cra-prune-component-updater.patch
+cra-no-persistent-histograms.patch
+cra-native-scripts.patch

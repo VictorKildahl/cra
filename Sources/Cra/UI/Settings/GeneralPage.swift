@@ -79,7 +79,7 @@ struct GeneralPage: View {
                 SettingsPlainRow("Search engine",
                                  detail: store.profiles.isEmpty
                                      ? L10n.tr("What the command bar searches with.")
-                                     : L10n.tr("What \(store.defaultProfileName ?? "Default") searches with. Profiles sets the rest."),
+                                     : L10n.tr("What \(store.profileName(nil)) searches with. Profiles sets the rest."),
                                  trailing: { SearchEnginePicker(store: store, profileID: nil) })
                 SettingsCardDivider()
                 SettingsPlainRow("Web engine", detail: webEngine == .chromium
@@ -88,6 +88,16 @@ struct GeneralPage: View {
                                  trailing: {
                     WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
                         .fixedSize()
+                })
+                SettingsCardDivider()
+                // Not in Arc (#2539): Cra's own words in another language than the Mac's.
+                SettingsPlainRow("Language", detail: "Websites keep their own language.", trailing: {
+                    HStack(spacing: 8) {
+                        if CraLocalization.needsRestart(chosen: store.settings.language) {
+                            Button(L10n.tr("Restart Cra")) { (NSApp.delegate as? AppDelegate)?.relaunch() }
+                        }
+                        LanguageMenu(language: $store.settings.language).fixedSize()
+                    }
                 })
             }
 

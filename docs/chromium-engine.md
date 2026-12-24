@@ -680,3 +680,80 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `+postPluginURL:json:headers:profilePath:completion:` sends a live folder's session request as a POST of JSON
     (`fetch.mm`), which is the only way Notion lists the pages you opened lately (#1918). `fetchPluginURL` still sends
     the same GET. Scenario `live-folder-post`.
+- 23 Dec 2026: **engine-159.0.8154.113-17**: uBlock Origin can be shared across profiles (#2521).
+  - `+installPackage:extension:manifest:profilePath:completion:` installs a signed .crx in a loaded profile without
+    asking again (`cra::InstallPackage`, Chrome's own CrxInstaller). Chrome checks the signature, that the package is
+    that extension's, and that it asks for no more than the copy the person has. Cra calls it for uBlock Origin only,
+    whose releases are its one source since the Web Store took it down. Scenarios `ublock-origin-shared`,
+    `ublock-origin-shared-refused`.
+- 23 Dec 2026: **engine-159.0.8154.113-18**: an extension's side panel sends its requests without a tab (#2534), and
+  see-through frames on a dark page stay see-through (#2541).
+  - `extension-side-panels.patch` also covers `ChromeExtensionsBrowserClient::GetTabAndWindowIdForWebContents`, which
+    names the tab of a request. A network rule for requests without a tab (`tabIds: [TAB_ID_NONE]`) skipped the panel,
+    because Cra hosts it in a tab of its own, so Claude's dictation was refused. Scenario `extension-side-panel-rules`.
+  - `cra-dark-page-frames.patch`: with Dark websites on, a page that is dark without declaring it (#2109) tells its frames
+    it is dark. They were told it is light, so a see-through one painted a solid dark box over the page (#2541). A frame
+    that paints its own dark background gets no canvas under it. Scenario `dark-websites-frames`.
+- 23 Dec 2026: **engine-159.0.8154.113-19**: Picture in Picture takes a video whose page opted out, in a frame too (#2320).
+  - `PictureInPictureScript` in the bridge, which View ▸ Picture in Picture and a player in an iframe go through, skipped a
+    video made with `disablePictureInPicture`. The flag now comes off for the request and goes back on when the video is
+    home or the page refuses, as Cra's own request already does for a video in the page. Scenarios `pip-opted-out-frame`,
+    `pip-opted-out-menu`.
+- 24 Dec 2026: **engine-159.0.8154.113-20**: a link Cra opens itself turns the visited colour on its page (#2609).
+  - Chromium keeps visited links apart by link, page and frame, and learns the page and the frame from a LINK load with an
+    opener and an initiator. A Peek, a Little Window, a split pane and the page menu's "Open Link in New Tab" load the
+    address afresh, as if typed, so their links stayed unvisited. The bridge now keeps the link a click or the menu asked
+    the app to open (`OpenedLink`, which was #2103's `PeekClick`), and that address's next load within five seconds goes as
+    the link's own new tab would: LINK, the frame's origin, the referrer the page allows, and the page as its opener in
+    `HistoryTabHelper`. A load in another profile (Open Link in Incognito Window) gets none of it. Such a visit no longer
+    counts as a typed address, either.
+  - `cra-links.patch`: `g_link_open` also gets the frame's origin and the referrer, and an Option-clicked link's download
+    says which frame asked (`DownloadManagerImpl::InterceptDownload`). Scenario `peek-link-visited`.
+- 24 Dec 2026: **engine-159.0.8154.113-21**: Arc's site searches go into the profile's keywords (#2563), Cra's own words
+  in Chromium's menus follow the app's language (#2608), and the app can change an extension's tab group (#2622).
+  - `site_search.mm`: `+[CraEngineRuntime seedSiteSearches:profilePath:completion:]` puts Arc's sites into a profile's
+    TemplateURLService as active rows Chromium doesn't replace, so the search engines page lists them and removing one
+    there ends its Tab. Which rows, and once per profile, is CraCore's `SiteSearchSeed`. Scenario
+    `site-search-removed-stays-removed`.
+  - `setSplitViewTitle:littleWindowTitle:captureImageTitle:` and `setManagedExtensionTitle:removalHint:` take the texts
+    from the app. `extension-managed-by-cra.patch` sends the removal hint to chrome://extensions as
+    `ControlledInfo.craRemovalHint`, in the WebIDL and in `tools/typescript/definitions/developer_private.d.ts`, which is
+    kept by hand. Scenarios `l10n-page-menu`, `l10n-managed-extension`.
+  - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
+    takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
+    Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
+    app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.
+- 24 Dec 2026: **engine-159.0.8154.113-22**: Zingzy's three speed changes (#2231, #2635, #2636), and the app hears when
+  graphics fall back to the CPU (#2637).
+  - `cra-hidden-compositor-cap.patch`: at most two hidden pages keep a compositor, the ones hidden last. The others give
+    their GPU buffers back at once rather than after the 30 s in `cra-page-compositor.patch`. A page that still lends its
+    picture to the next one (`cra-page-picture.patch`) is left alone. Scenarios `tab-switch-first-frame`,
+    `hidden-tabs-give-gpu-back`, `same-site-link-no-flash`.
+  - `cra-prune-component-updater.patch` and `cra-no-persistent-histograms.patch`: no downloads for parts Cra doesn't use,
+    and no mapped histogram file. The security lists stay, and so does ZxcvbnData, which the password Checkup needs. The
+    stack profiler and the hang watcher are off, and so is background mode, at run time.
+  - `cra-native-scripts.patch`: Cra's document-start scripts reach a page with its renderer's configuration, frames of
+    other sites included, and a script in Cra's isolated world is one Mojo call. Before, every tab had a DevTools session
+    with `Page.enable` for it. The scripts skip `chrome-extension:` pages, so the bridge runs the isolated one on an
+    extension's page as it commits in a tab: tab sleeping asks it for typed text. Scenario
+    `extension-page-typed-stays-awake`.
+  - After three crashes of the GPU process close together (one is forgiven per five minutes), Chromium draws on the CPU
+    until the app restarts. `+[CraEngineRuntime setGraphicsFallbackHandler:]` tells the app, once, from
+    `GpuDataManagerObserver`. No patch. The app calls nothing yet; it checks `respondsToSelector:` first.
+- 24 Dec 2026: **engine-159.0.8154.113-23**: Zingzy's faster paths for work done on every request and
+  page load (#2639), and memory given back when Cra hides (#2638).
+  - The content blocker (`CraContentBlocker.h`) looks hosts up in one flat table, without a lock or an allocation. A new
+    list or a paused site swaps in a whole new table, and the old one goes once no lookup is running.
+    `scripts/test-content-blocker.sh` runs it under the thread and address sanitizers too.
+  - `fingerprinting-protection.patch`: the key for a page's noise is worked out once per page and seed, and WebGL's
+    readback takes the pack settings Blink already holds instead of asking the GPU process. The same drawing still reads
+    the same twice. Scenario `fingerprinting-protection`.
+  - `-[CraBrowser sampleToolbarInRect:…]` reads the toolbar's colour off the copied pixels in the bridge, with no image
+    made for the app. macOS converts them to sRGB: Skia's own conversion read #0D1117 as #0D1116 on a P3 screen. The app
+    checks `respondsToSelector:` first and copies as before on an older engine. Scenarios `page-picture-copy`,
+    `toolbar-colour-dark-canvas`.
+  - `cra::TrimMemory` (`+[CraEngineRuntime trimMemoryWithAppHidden:immediate:]`, `Cra.reclaimMemory`): hiding Cra drops
+    Chromium's spare renderer, asks background pages without sound to give memory back, and lets their frames go after
+    15 s unless Cra comes back first. The back/forward cache stays. Real memory pressure also flushes that cache and
+    trims the GPU's. The hidden DevTools and `windows.create` windows stop drawing, and a closed DevTools' window goes.
+    Scenarios `app-hidden-trim-and-bfcache`, `devtools-host-window-closes`.
