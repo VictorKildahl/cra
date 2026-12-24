@@ -148,7 +148,8 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   (Gmail's keyword is mail.google.com). Tab (not Space: the space trigger flag is off) puts a 73×23 pt round pill
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
-  field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+  field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all,
+  seeded into each profile's keywords once as active rows (SiteSearchSeed, #2563).
   With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
   1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
   the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second

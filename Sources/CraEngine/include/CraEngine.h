@@ -918,6 +918,13 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// quitting (try again later); it never runs when Cra quits while the history takes the rows.
 + (void)importHistoryFrom:(NSString *)database query:(NSString *)query profilePath:(nullable NSString *)profilePath
                completion:(void (^)(NSInteger added))completion;
+/// Arc's site searches into the profile's keywords (nil profilePath is Default), where Arc put them (GitHub #2563):
+/// `steps` are CraCore SiteSearchSeed.Step's fields, each checked against the keywords once they have loaded, so one the
+/// table has overtaken does what fits it now. Doesn't load the profile. `completion` on the main queue: YES once the
+/// steps are in the profile's keywords (Chromium writes them to Web Data a few seconds later), NO when the profile
+/// hasn't loaded, Cra is quitting or a seed already waits for this profile's keywords (try again later).
++ (void)seedSiteSearches:(NSArray<NSDictionary<NSString *, NSString *> *> *)steps profilePath:(nullable NSString *)profilePath
+              completion:(void (^)(BOOL applied))completion;
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;
