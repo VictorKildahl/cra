@@ -1465,7 +1465,7 @@ final class FavoritesGridView: NSView {
     private func showExtensions(_ pins: [Pin]) {
         guard !pins.isEmpty || !extensionPins.isEmpty else { return }
         let appearance = PinAppearance(tint: palette?.textSecondary, restFill: palette?.pillFill, dark: palette?.isDark ?? false,
-                                       iconSize: PinnedExtensionGrid.iconSize(narrow: SidebarDensitySetting.current.narrow))
+                                       iconSize: extensionGrid(forWidth: bounds.width).iconSize)
         let styleChanged = appearance != extensionAppearance
         guard styleChanged || pins != extensionPins else { return }
         let countChanged = pins.count != extensionPins.count
@@ -1559,6 +1559,8 @@ final class FavoritesGridView: NSView {
         super.layout()
         let w = bounds.width
         let ext = extensionGrid(forWidth: w)
+        // "Fit more in a narrow sidebar" draws Arc's icon size again once the sidebar is wide enough.
+        if let shown = extensionAppearance, shown.iconSize != ext.iconSize { showExtensions(extensionPins) }
         for (i, pin) in extensionPins.enumerated() {
             extensionButtons[pin.id]?.isHidden = ext.count == 0
             if ext.count > 0 { extensionButtons[pin.id]?.frame = ext.frame(at: i) }
