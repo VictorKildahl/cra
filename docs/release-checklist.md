@@ -709,6 +709,10 @@ built release app with a test profile. Note anything that fails in the release's
   minutes. No grey pane flashes and Stage Manager shows no window coming and going. After a
   minute pass, the GPU helper's footprint (`footprint -p <pid>`) still drops as the hidden tabs
   let go of their tiles (#195: 20 tabs, 386 → about 235 MB).
+- **#2596, Mission Control with Stage Manager (macOS 27, and once with two displays):** Stage Manager on, another
+  app's window in front and Cra's in the strip. Open Mission Control and pick Cra's window, ten times, and a Little
+  Window the same way: it comes in front every time, not only Cra's name in the menu bar. `link-that-never-comes`
+  pins the rule with Mission Control open; only a real pick shows macOS's own order. Else see "coming forward" in cra.log.
 - **#308:** in full screen, drag the toolbar, the sidebar's top strip and the page's margin by
   hand. The window stays put. With the sidebar hidden, the pointer at the top of the screen
   reveals the title bar with the traffic lights in it. The `fullscreen-window-chrome` scenario
