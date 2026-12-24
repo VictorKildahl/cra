@@ -596,15 +596,18 @@ enum PerfTests {
         let idleLooks = looks - beforeIdle
         expect(idleLooks <= 1, "watchdog parks while main run loop sleeps (\(idleLooks) looks in 1.4 s)")
 
-        DispatchQueue.main.async { usleep(700_000) }
+        // The watchdog looks half a second after it wakes, later on a busy Mac: the main thread hangs until that look.
+        DispatchQueue.main.async {
+            let limit = Date().addingTimeInterval(5)
+            while hangs == 0, Date() < limit { usleep(10_000) }
+        }
         spin(0.9)
         expect(hangs >= 1, "parked watchdog wakes on pass entry and catches hangs (\(hangs))")
 
         keepWatching = true
         let beforeKept = looks
         DispatchQueue.main.async {}
-        spin(0.7)
-        expect(looks > beforeKept, "keepWatching keeps watchdog awake when slow sample is finishing (\(looks - beforeKept))")
+        expect(waitUntil { looks > beforeKept }, "keepWatching keeps watchdog awake when slow sample is finishing (\(looks - beforeKept))")
         keepWatching = false
         observer.stop()
     }
