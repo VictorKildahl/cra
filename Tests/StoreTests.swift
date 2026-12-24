@@ -13713,6 +13713,12 @@ enum StoreTests {
                "without --user-data-dir, AppPaths.chromiumCache stays inside supportDir/Chromium")
 
         let external = root.appendingPathComponent("pw-profile", isDirectory: true)
+        // What the headless check reads before anything is made (HeadlessLaunch.refusal): the same folder, not created.
+        let looked = AppPaths.readOnlyChromiumFolder(arguments: ["Cra", "--headless=new", "--user-data-dir=" + external.path])
+        expect(looked.standardizedFileURL.path == external.standardizedFileURL.path, "the headless check looks at --user-data-dir's own folder")
+        expect(!FileManager.default.fileExists(atPath: external.path), "looking at it makes no folder")
+        expect(AppPaths.readOnlyChromiumFolder(arguments: ["Cra"]).lastPathComponent == "Chromium",
+               "without --user-data-dir the headless check looks at the data folder's Chromium")
         let resolvedExternal = AppPaths.resolveChromiumCache(
             arguments: ["Cra", "--headless=new", "--user-data-dir=" + external.path],
             supportDir: resolvedSupport)
@@ -13720,6 +13726,8 @@ enum StoreTests {
                "explicit --user-data-dir is created before resolving symlinks")
         expect(resolvedExternal == DataFolderPath.resolved(external),
                "explicit --user-data-dir resolves directly to <dir>, not <dir>/Chromium")
+        expect(AppPaths.readOnlyChromiumFolder(arguments: ["Cra", "--user-data-dir=" + external.path]).path == resolvedExternal.path,
+               "the headless check and Chromium name the same folder")
         expect(resolvedExternal.lastPathComponent == "pw-profile",
                "explicit --user-data-dir keeps its own leaf directory name")
 

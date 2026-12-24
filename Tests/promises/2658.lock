@@ -4,11 +4,12 @@
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::detectsHeadlessSwitch  d4395e44a86b
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::externalUserDataDirIsolatesDataFolder  4e6a90119771
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::headlessLaunchIsDistinctFromWebAppAndNeverActivates  ffc0faf0478f
+#2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::headlessNeverRunsOnTheUsersOwnLogins  b223d9f8b303
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::onboardingContractPreservesNormalFirstRunAndSkipsForFlags  7a08dc7cef0a
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::replacedAtLaunchReopensDirectlyInHeadless  85949501e2e2
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::skipsFirstRunForNoFirstRunAndHeadless  8e8db483645e
-#2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::startupFailureNeverShowsModalOrActivatesInHeadless  4fbc68c3fd20
+#2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::startupFailureNeverShowsModalOrActivatesInHeadless  3b06a5c6283c
 #2658  Packages/CraCore/Tests/CraCoreTests/HeadlessLaunchTests.swift::tabActivationNeverRaisesWindowOrAppInHeadless  ac1a313ee7ab
 #2658  Tests/Scenarios/headless-launch.scenario  98c7f6f11426
 #2658  Tests/Scenarios/no-first-run-skips-onboarding.scenario  68111e8c41ca
-#2658  Tests/StoreTests.swift::appPathsHonorsExplicitUserDataDir  25f6067d15c4
+#2658  Tests/StoreTests.swift::appPathsHonorsExplicitUserDataDir  a2c3bc9dbddb

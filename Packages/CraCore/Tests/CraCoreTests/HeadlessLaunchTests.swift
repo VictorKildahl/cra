@@ -13,8 +13,12 @@ struct HeadlessLaunchTests {
         (["Cra", "--headless=chrome"], true),
         (["Cra", "--headless="], true),
         (["Cra", "--remote-debugging-port=9222", "--headless=new", "about:blank"], true),
-        (["Cra", "--headless=false"], false),
-        (["Cra", "--headless=0"], false),
+        (["Cra", "--headless=false"], true),
+        (["Cra", "--headless=0"], true),
+        (["Cra", "-headless"], true),
+        (["Cra", " --headless=new"], true),
+        (["Cra", "\t--headless\n"], true),
+        (["Cra", " -- ", "--headless"], false),
         (["Cra", "--headless-shell"], false),
         (["Cra", "--", "--headless=new"], false),
         (["Cra", "https://example.com/--headless"], false),
@@ -75,7 +79,7 @@ struct HeadlessLaunchTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))
     func startupFailureNeverShowsModalOrActivatesInHeadless() {
         #expect(HeadlessLaunch.startupFailureAction(headless: true, anotherInstanceWasNotified: false) == .exitQuietly(code: 1))
-        #expect(HeadlessLaunch.startupFailureAction(headless: true, anotherInstanceWasNotified: true) == .exitQuietly(code: 0))
+        #expect(HeadlessLaunch.startupFailureAction(headless: true, anotherInstanceWasNotified: true) == .exitQuietly(code: 1))
         #expect(HeadlessLaunch.startupFailureAction(headless: false, anotherInstanceWasNotified: true) == .activateOtherInstanceAndExit)
         #expect(HeadlessLaunch.startupFailureAction(headless: false, anotherInstanceWasNotified: false) == .showModalAndExit)
     }
@@ -148,6 +152,59 @@ struct HeadlessLaunchTests {
         #expect(normal == .opened)
         #expect(LaunchStart.showsBrowserWindows(normal))
         #expect(!LaunchStart.waitsForWebApp(normal))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))
+    func headlessNeverRunsOnTheUsersOwnLogins() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("headless-refusal-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let everyday = root.appendingPathComponent("Support/Cra")
+        let own = root.appendingPathComponent("own")
+        try fm.createDirectory(at: everyday.appendingPathComponent("Chromium"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: own, withIntermediateDirectories: true)
+        func refusal(_ folder: URL, chromium: URL? = nil, headless: Bool = true) -> HeadlessLaunch.Refusal? {
+            HeadlessLaunch.refusal(headless: headless, dataFolder: folder,
+                                   chromiumFolder: chromium ?? folder.appendingPathComponent("Chromium"),
+                                   defaultFolder: everyday, keychainMarker: "marker")
+        }
+        #expect(refusal(own) == nil)
+        #expect(refusal(root.appendingPathComponent("not made yet")) == nil)
+        #expect(refusal(everyday) == .everydayFolder)
+        #expect(refusal(everyday, headless: false) == nil, "a Cra with windows runs there as always")
+        #expect(refusal(everyday.appendingPathComponent("../Cra/")) == .everydayFolder)
+        #expect(refusal(everyday.appendingPathComponent("Chromium")) == .everydayFolder)
+
+        let link = root.appendingPathComponent("link")
+        try fm.createSymbolicLink(at: link, withDestinationURL: everyday)
+        #expect(refusal(link) == .everydayFolder)
+        // A folder of its own around the everyday Chromium folder.
+        let around = root.appendingPathComponent("around")
+        try fm.createDirectory(at: around, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: around.appendingPathComponent("Chromium"), withDestinationURL: everyday.appendingPathComponent("Chromium"))
+        #expect(refusal(around) == .everydayFolder)
+
+        // Another spelling of the same folder, on a Mac's usual case-insensitive disk.
+        let shouted = root.appendingPathComponent("SUPPORT/CRA")
+        if fm.fileExists(atPath: shouted.path) { #expect(refusal(shouted) == .everydayFolder) }
+
+        // A copy of the everyday folder: Cra's Keychain key opens its cookies wherever it lies.
+        let copy = root.appendingPathComponent("copy")
+        try fm.createDirectory(at: copy.appendingPathComponent("Chromium"), withIntermediateDirectories: true)
+        #expect(refusal(copy) == nil)
+        try Data().write(to: copy.appendingPathComponent("Chromium/marker"))
+        #expect(refusal(copy) == .keychainProfile)
+        #expect(refusal(copy, headless: false) == nil)
+
+        // --user-data-dir names Chromium's folder apart from Cra's own (CRA_DATA_DIR): the logins are where Chromium looks.
+        let everydayChromium = everyday.appendingPathComponent("Chromium")
+        #expect(refusal(own, chromium: everydayChromium) == .everydayFolder)
+        #expect(refusal(own, chromium: everyday) == .everydayFolder)
+        #expect(refusal(own, chromium: around.appendingPathComponent("Chromium")) == .everydayFolder)
+        #expect(refusal(own, chromium: copy.appendingPathComponent("Chromium")) == .keychainProfile)
+        #expect(refusal(everyday, chromium: root.appendingPathComponent("tool")) == .everydayFolder, "Cra's own files are the user's")
+        #expect(refusal(own, chromium: root.appendingPathComponent("tool")) == nil)
+        #expect(refusal(own, chromium: everydayChromium, headless: false) == nil)
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))

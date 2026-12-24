@@ -71,6 +71,11 @@ enum AppPaths {
         return DataFolderPath.resolved(base)
     }
     static let chromiumCache: URL = resolveChromiumCache()
+    /// The folder `chromiumCache` will be, without making it or the data folder.
+    static func readOnlyChromiumFolder(arguments: [String] = CommandLine.arguments) -> URL {
+        DataFolderPath.chromiumUserDataDir(arguments: arguments)
+            .map { DataFolderPath.resolved(URL(fileURLWithPath: $0, isDirectory: true)) } ?? readOnlyFile("Chromium")
+    }
     static let favicons: URL = {
         let u = supportDir.appendingPathComponent("Favicons", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)

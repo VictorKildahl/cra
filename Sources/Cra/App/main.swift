@@ -70,6 +70,16 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
 // `Cra 'ext+container:…'` from a shell (#1716): handed to Cra through macOS, as `open` would, before anything of Cra starts.
 ContainerLinkOpen.handOverFromCommandLine(Array(CommandLine.arguments.dropFirst()))
 
+// Headless only runs on a data folder of its own, never on the user's logins (HeadlessLaunch.refusal, #2658). Before
+// anything is made in the folder.
+if let refusal = HeadlessLaunch.refusal(headless: HeadlessLaunch.isHeadless(arguments: CommandLine.arguments),
+                                        dataFolder: AppPaths.readOnlyFile("Chromium").deletingLastPathComponent(),
+                                        chromiumFolder: AppPaths.readOnlyChromiumFolder(),
+                                        defaultFolder: AppPaths.defaultSupportDir, keychainMarker: SafeStorage.markerName) {
+    _ = MCPConnection.write(Data(refusal.message.utf8), to: STDERR_FILENO)
+    exit(1)
+}
+
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     AutoFillHeuristics.install()
@@ -177,7 +187,7 @@ MainActor.assumeIsolated {
                                            logPath: AppPaths.log.path,
                                            locale: locale,
                                            useChromeStyle: useChromeStyle,
-                                           useMockKeychain: !SafeStorage.usesKeychain)
+                                           useMockKeychain: isHeadless || !SafeStorage.usesKeychain)
     // Chromium didn't start: another Cra is running and got our command line (just activate it), or it failed.
     @MainActor func didNotStart() -> Never {
         let notified = CraEngineRuntime.anotherInstanceWasNotified()
