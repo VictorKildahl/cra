@@ -41,7 +41,8 @@ final class WindowRimLayer {
 
     /// For cra://debug?windowRim: "drawn=true white=0.20 width=1.0 radius=16 fills=true top=true lift=9" or
     /// "drawn=false lift=-5". lift is how much lighter the window's own picture is, as the window server has it (nothing
-    /// behind it, no shadow), at the outermost pixel of the middle of its left side than 4 pt in, in 0-255 steps.
+    /// behind it, no shadow), at the outermost pixel of its left side than 4 pt in, in 0-255 steps: the median over the
+    /// middle of that side, as the theme's grain moves a single pixel by as much as the line does.
     var readout: String {
         let pixels = window.map { " lift=" + Self.edgeLift($0) } ?? ""
         guard let rim, let host = window?.contentView?.layer else { return "drawn=false" + pixels }
@@ -67,9 +68,12 @@ final class WindowRimLayer {
         // the alpha byte is the same in both and drops out of the sum.
         let rep = NSBitmapImageRep(cgImage: image)
         func sum(_ x: Int) -> Int {
-            var p = [Int](repeating: 0, count: 4)
-            rep.getPixel(&p, atX: x, y: rep.pixelsHigh / 2)
-            return p.reduce(0, +)
+            let rows = (rep.pixelsHigh / 4..<max(rep.pixelsHigh / 4 + 1, rep.pixelsHigh * 3 / 4)).map { y in
+                var p = [Int](repeating: 0, count: 4)
+                rep.getPixel(&p, atX: x, y: y)
+                return p.reduce(0, +)
+            }
+            return rows.sorted()[rows.count / 2]
         }
         let scale = CGFloat(rep.pixelsWide) / max(1, window.frame.width)
         return "\((sum(0) - sum(Int(4 * scale))) / 3)"
