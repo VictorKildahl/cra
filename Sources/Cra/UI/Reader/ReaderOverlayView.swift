@@ -275,7 +275,7 @@ final class ReaderSettingsController: NSViewController {
             button.isBordered = false
             button.imagePosition = .imageAbove
             button.image = Self.swatch(theme, selected: false)
-            button.font = .systemFont(ofSize: 11)
+            button.font = .systemFont(ofSize: Design.TypeSize.caption)
             button.setAccessibilityLabel(theme.title)
             themes.addArrangedSubview(button)
         }
@@ -329,6 +329,16 @@ final class ReaderSettingsController: NSViewController {
     private func change(_ new: ReaderSettings) {
         show(new)
         changed(new)
+    }
+
+    /// cra://debug?readerMenu=<label>: the page's themes, the picked one starred, and how many controls are narrower
+    /// than their text ("Automatic Light Sepia* Dark cut=0").
+    var readout: String {
+        view.setFrameSize(view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let buttons = themes.arrangedSubviews.compactMap { $0 as? NSButton }
+        let cut = (buttons + [font, width]).filter { $0.frame.width < $0.intrinsicContentSize.width }.count
+        return buttons.map { $0.title + ($0.isAccessibilitySelected() ? "*" : "") }.joined(separator: " ") + " cut=\(cut)"
     }
 
     @objc private func pickFont() { var s = settings; s.font = ReaderSettings.Font.allCases[max(0, font.selectedSegment)]; change(s) }

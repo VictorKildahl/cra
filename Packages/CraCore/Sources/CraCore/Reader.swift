@@ -142,7 +142,7 @@ public struct ReaderArticle: Equatable, Sendable {
         <style>
         :root { color-scheme: light dark; }
         body { margin: 0; padding: \(top)px 22px 120px; font-size: var(--size); line-height: 1.62; font-family: var(--font); color: var(--ink); background: var(--ground); -webkit-text-size-adjust: 100%; }
-        main { max-width: var(--width); margin: 0 auto; overflow-wrap: anywhere; }
+        main { max-width: var(--width); margin: 0 auto; overflow-wrap: break-word; }
         h1.title { font-size: clamp(1.45em, 5vw, 1.9em); text-wrap: balance; letter-spacing: -0.025em; font-weight: 700; line-height: 1.2; margin: 0 0 10px; }
         .meta { font: 0.78em/1.45 -apple-system, system-ui, sans-serif; color: color-mix(in srgb, var(--dim), var(--ink) 35%); margin: 0 0 26px; }
         h1, h2, h3, h4 { line-height: 1.25; margin: 1.5em 0 0.5em; }
