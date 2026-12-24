@@ -2624,6 +2624,8 @@ the arm64 slice. [O] = observed, [I] = inferred.
   `{"littleWindow": {"space": "<id>"}}` (`{}` without one, as before), which older Cra reads as a plain Little
   Window. An imported `littleArc(space(id))` keeps its space.
   Past Arc (Discussion #2480): a third match, "Host equals" (`LinkMatchStyle.host`), takes every page of one host.
+  Past Arc (#258, #2529): a route is dragged by the handle left of it, which shows under the pointer, so the order (first
+  match wins) can be changed. The sheet at rest looks as Arc's (`UI/Settings/RouteDrag.swift`, CraCore `LinkRouteList`).
   "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
   port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
   reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
