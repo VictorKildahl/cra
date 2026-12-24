@@ -6,11 +6,9 @@ behind-window-blur	UI/Sidebar/NowPlayingFill.swift	1
 behind-window-blur	UI/Windows/ExtensionPopupWindow.swift	1
 behind-window-blur	UI/Windows/FloatingSidebarGround.swift	1
 behind-window-blur	UI/Windows/MainWindowController+SpaceMenu.swift	1
-cdp-page-enable	Services/ExtensionActions.swift	3
 cdp-page-enable	Services/MCPPage.swift	1
 cdp-page-enable	Services/PageCloseAsk.swift	1
 cdp-page-enable	Services/PageWatchPage.swift	1
-cdp-page-enable	engine/chromium/cra/bridge.mm	2
 cdp-page-enable	engine/chromium/cra/page_protocol.mm	1
 design-circular-corner	UI/AppKitControls.swift	1
 design-circular-corner	UI/ArcTooltip.swift	1
