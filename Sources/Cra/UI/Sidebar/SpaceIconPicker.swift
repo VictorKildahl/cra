@@ -32,6 +32,8 @@ struct SpaceIconPicker: View {
     /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
     var footer: AnyView? = nil
 
+    var width: CGFloat = Self.size.width
+
     static let size = NSSize(width: 272, height: 272)
     /// The picker's height with a footer under it.
     static let footerHeight: CGFloat = 40
@@ -46,7 +48,9 @@ struct SpaceIconPicker: View {
     @State private var picked: SpaceIcon?
     @FocusState private var searchFocused: Bool
 
-    private let columns = Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.fixed(31), spacing: 0), count: width >= Self.size.width + 31 ? 9 : 8)
+    }
 
     private var shownEmoji: String { picked.map(\.emoji) ?? current }
     private var shownSymbol: String? { picked.map(\.symbol) ?? currentSymbol }
@@ -78,6 +82,7 @@ struct SpaceIconPicker: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
                 .help(L10n.tr("Remove Icon"))
+                .padding(.leading, showsImage ? 10 : 0)
             }
             .padding(.top, 13.5)
             if tab == 0 {
@@ -85,7 +90,7 @@ struct SpaceIconPicker: View {
                 emojiGrid
             } else if tab == 1 {
                 SpaceSymbolGrid(current: shownSymbol, query: $symbolQuery, searchFocused: $searchFocused,
-                                suggestions: symbolSuggestions, artwork: symbolArtwork, suggested: suggested, onPick: { pick(.symbol($0)) },
+                                suggestions: symbolSuggestions, artwork: symbolArtwork, suggested: suggested, columnCount: columns.count, onPick: { pick(.symbol($0)) },
                                 onReturn: onReturn)
             } else {
                 SpaceImageTab(current: shownImage, tinted: currentImageTinted, onPick: onPickImage, onTint: onTintImage)
@@ -95,7 +100,7 @@ struct SpaceIconPicker: View {
                 footer.frame(height: Self.footerHeight - 1)
             }
         }
-        .frame(width: Self.size.width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
+        .frame(width: width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
         .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : tab == 1 ? symbolQuery : "", clearSearch: {
             query = ""
             symbolQuery = ""
@@ -395,15 +400,18 @@ struct SpaceSymbolGrid: View {
 
     private var catalog: SFSymbolCatalog { .mac }
 
+    private let columnCount: Int
+
     init(current: String?, query: Binding<String>, searchFocused: FocusState<Bool>.Binding,
          suggestions: [String] = SpaceSymbolGrid.symbols, artwork: @escaping (String) -> (image: NSImage, title: String)? = { _ in nil },
-         suggested: FolderIconSuggestions? = nil, onPick: @escaping (String) -> Void, onReturn: @escaping () -> Void = {}) {
+         suggested: FolderIconSuggestions? = nil, columnCount: Int = 8, onPick: @escaping (String) -> Void, onReturn: @escaping () -> Void = {}) {
         self.current = current
         _query = query
         self.searchFocused = searchFocused
         self.suggestions = suggestions
         self.artwork = artwork
         self.suggested = suggested
+        self.columnCount = columnCount
         self.onPick = onPick
         self.onReturn = onReturn
         // Set here, not in onAppear: a scope set after the first frame counts as a change, and a
@@ -429,7 +437,7 @@ struct SpaceSymbolGrid: View {
             .padding(.top, 9.5)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8), spacing: 0) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(31), spacing: 0), count: columnCount), spacing: 0) {
                         if let row = suggestedRow {
                             Section {
                                 // Ids of their own, so scrolling to the current symbol finds its cell in the grid.
