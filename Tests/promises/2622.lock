@@ -1,6 +1,7 @@
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aChangeFromTheExtensionIsNotSentBack  14e3e33a76c0
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aCustomColorSurvivesItsOwnEcho  2823d1818cf5
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aGroupInsideAnotherKeepsItsOwnTabs  f8deeabe0b78
+#2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aGroupThatClosesLeavesATabTheEngineDidNotTakeInTheSidebarGroup  76d9aaa81ceb
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aGroupsColorHasANearestChromiumColor  f537d54faa3f
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aNewNameAndColorGoToTheExtension  53c348631381
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aRemovedColorSendsTheOneTheGroupDraws  476de26f72f0
@@ -8,8 +9,11 @@
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabDraggedOutLeavesTheExtensionsGroup  bf0d50c72847
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabNotInTheEnginesGroupDoesNotJoinWhenItWakes  ac337a6ba94b
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabThatSleepsStaysAndJoinsAgainWhenItWakes  99f134ea5204
+#2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabTheEngineDidNotTakeIsForgottenOutsideTheGroup  69f2778599e4
+#2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabTheEngineDidNotTakeJoinsWithItsNextPage  797d59fbac79
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabTheEngineDoesNotTakeIsAskedOnce  6068322c24c1
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabTheExtensionLeavesInAnOuterGroupDoesNotJoinIt  5e8e9fc72802
+#2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabTheExtensionTookInAndOutDoesNotJoinWithItsNextPage  3cfcd6d96f2e
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::aTabWithNoPageIsNoChange  35f38d476fb8
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::anEngineThatTakesNoEditsGetsNone  3bd3597c731a
 #2622  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupEditsTests.swift::theFirstLookSendsNothing  e67dc1ad6418

@@ -67,6 +67,9 @@ public enum EngineTabGroup {
         /// Tabs of `held` that join the engine's group once they have a page: put in the group without one, or in the
         /// engine's group when their page closed.
         public var waiting: Set<UUID> = []
+        /// Tabs of `held` whose page the engine did not take (an Easel, a page on Safari's engine): their next page may be
+        /// one it takes.
+        public var refused: Set<UUID> = []
         /// The color the group drew at the last look, as `color`. A group with no color of its own sends it as it changes.
         public var drawn: Int?
 
@@ -198,6 +201,8 @@ public enum EngineTabGroup {
             shared.title = event.title
             shared.color = event.color
             shared.held = shared.held.subtracting(update.moveOut).union(update.moveIn)
+            // One the extension took in itself is its to take out again.
+            shared.refused.subtract(event.tabs)
             after.shared = shared
         }
         update.link = after
@@ -249,6 +254,7 @@ public enum EngineTabGroup {
         }
         let joining = held.filter { shared.waiting.contains($0) || (cards && !last.contains($0)) }
         shared.waiting = Set(joining.filter { !hasPage($0) })
+        shared.refused.formIntersection(shared.held)
         if cards {
             edit.add = joining.filter { hasPage($0) && !link.tabs.contains($0) }
             edit.remove = link.tabs.filter { last.contains($0) && !shared.held.contains($0) && item($0) != nil }
@@ -282,8 +288,9 @@ public enum EngineTabGroup {
     }
 
     /// What Cra keeps after it sent `edit`: `before` and `after` are the link at the look and what the look made of it, and
-    /// `tabs` the engine's answer, the group's tabs now. A tab the engine did not take (its page is in a window an extension
-    /// opened) stays in the sidebar group only. Nil: the engine doesn't know the group, and gets no more edits to it.
+    /// `tabs` the engine's answer, the group's tabs now. A tab the engine did not take (an Easel, a page on Safari's engine
+    /// or in a window an extension opened) stays in the sidebar group only, until its next page (`pageClosed`). Nil: the
+    /// engine doesn't know the group, and gets no more edits to it.
     public static func answered(_ edit: Edit, before: Link, after: Link, tabs: [UUID]?) -> Link {
         guard let tabs else {
             var link = before
@@ -291,17 +298,22 @@ public enum EngineTabGroup {
             return link
         }
         var link = after
-        link.tabs.removeAll { edit.add.contains($0) && !tabs.contains($0) }
+        let refused = Set(edit.add).subtracting(tabs)
+        link.tabs.removeAll { refused.contains($0) }
+        link.shared?.refused.formUnion(refused)
         return link
     }
 
     /// `tab` lost its page in Cra (a window closes the slept pages past its budget), so it left the engine's group and stays
-    /// in the sidebar's. Its next page joins again, also when it comes before the engine tells that the last one left. A tab
-    /// that was not in the engine's group (the extension took it out, or it came with cards off) does not join by that.
+    /// in the sidebar's. Its next page joins again, also when it comes before the engine tells that the last one left. So does
+    /// the next page of a tab whose last one the engine did not take: a web address typed in an Easel, or a page back from
+    /// Safari's engine. A tab that was not in the engine's group for another reason (the extension took it out, or it came
+    /// with cards off) does not join by that.
     public static func pageClosed(_ tab: UUID, link: Link) -> Link {
-        guard link.shared != nil, link.tabs.contains(tab) else { return link }
+        guard let shared = link.shared, link.tabs.contains(tab) || shared.refused.contains(tab) else { return link }
         var link = link
         link.shared?.waiting.insert(tab)
+        link.shared?.refused.remove(tab)
         link.tabs.removeAll { $0 == tab }
         return link
     }

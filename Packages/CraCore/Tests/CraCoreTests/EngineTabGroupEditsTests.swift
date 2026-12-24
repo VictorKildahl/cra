@@ -70,6 +70,12 @@ struct EngineTabGroupEditsTests {
             return edit
         }
 
+        /// The tab's page closes in Cra; it has none until it is taken out of `asleep`.
+        func closePage(of tab: UUID) {
+            asleep.insert(tab)
+            link = EngineTabGroup.pageClosed(tab, link: link)
+        }
+
         /// The engine tells of its group, and Cra applies it to the sidebar as EngineTabGroups does.
         func hear(title: String = "Claude", color: Int = 8, _ tabs: [UUID]) -> EngineTabGroup.Update {
             let update = EngineTabGroup.update(.init(title: title, color: color, tabs: tabs), link: link, cards: cards,
@@ -307,6 +313,90 @@ struct EngineTabGroupEditsTests {
         #expect(cra.send() == nil)
         cra.move(cra.c, to: cra.today)
         #expect(cra.send() == nil)
+    }
+
+    /// A tab whose page the engine did not take joins with its next page: an Easel that a web address is typed in, and a tab
+    /// of the group that went to Safari's engine and comes back. The tab stays in the sidebar group all the time.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func aTabTheEngineDidNotTakeJoinsWithItsNextPage() {
+        let cra = Sidebar()
+        cra.move(cra.c, to: cra.group)
+        #expect(cra.send(refused: [cra.c]) == .init(add: [cra.c]))
+        #expect(cra.send() == nil)
+        cra.closePage(of: cra.c)
+        #expect(cra.send() == nil)
+        cra.asleep = []
+        #expect(cra.send() == .init(add: [cra.c]))
+        #expect(cra.hear([cra.a, cra.b, cra.c]) == .init(link: cra.link))
+
+        cra.closePage(of: cra.b)
+        cra.asleep = []
+        #expect(cra.send(refused: [cra.b]) == .init(add: [cra.b]))
+        #expect(cra.hear([cra.a, cra.c]) == .init(link: cra.link))
+        #expect(cra.items[cra.b]?.parentID == cra.group)
+        cra.closePage(of: cra.b)
+        cra.asleep = []
+        #expect(cra.send() == .init(add: [cra.b]))
+        #expect(cra.send() == nil)
+    }
+
+    /// A tab the engine did not take does not join once it is out of the sidebar group, dragged out before its next page or
+    /// in the same moment, and is forgotten: one dragged out, one closed for good, and those of a group that is gone.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func aTabTheEngineDidNotTakeIsForgottenOutsideTheGroup() {
+        for closesFirst in [false, true] {
+            let cra = Sidebar()
+            cra.move(cra.c, to: cra.group)
+            #expect(cra.send(refused: [cra.c]) == .init(add: [cra.c]))
+            #expect(cra.link.shared?.refused == [cra.c])
+            if closesFirst { cra.closePage(of: cra.c) }
+            cra.move(cra.c, to: cra.today)
+            #expect(cra.send() == nil)
+            #expect(cra.link.shared?.refused == [] && cra.link.shared?.waiting == [])
+            if !closesFirst { cra.closePage(of: cra.c) }
+            cra.asleep = []
+            #expect(cra.send() == nil)
+            cra.move(cra.c, to: cra.group)
+            #expect(cra.send() == .init(add: [cra.c]), "dragged in again")
+        }
+        for gone in [\Sidebar.c, \Sidebar.group] {
+            let cra = Sidebar()
+            cra.move(cra.c, to: cra.group)
+            _ = cra.send(refused: [cra.c])
+            cra.remove(cra[keyPath: gone])
+            _ = cra.send()
+            #expect(cra.link.shared?.refused == [])
+        }
+    }
+
+    /// The extension takes a tab that Cra's edit could not bring into its group itself, and takes it out again: its next
+    /// page does not join. It stays in the group inside, as any tab the extension takes out of there.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func aTabTheExtensionTookInAndOutDoesNotJoinWithItsNextPage() {
+        let cra = Sidebar()
+        let inner = cra.add(.folder("Trip", parent: cra.group))
+        cra.move(cra.c, to: inner)
+        #expect(cra.send(refused: [cra.c]) == .init(add: [cra.c]))
+        _ = cra.hear([cra.a, cra.b, cra.c])
+        _ = cra.hear([cra.a, cra.b])
+        #expect(cra.items[cra.c]?.parentID == inner)
+        cra.closePage(of: cra.c)
+        cra.asleep = []
+        #expect(cra.send() == nil)
+    }
+
+    /// The last tab the extension had is dragged out, which closes its group, while the sidebar group holds an Easel: the
+    /// group stays, as the person's, and no longer the extension's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2622"))
+    func aGroupThatClosesLeavesATabTheEngineDidNotTakeInTheSidebarGroup() {
+        let cra = Sidebar()
+        cra.move(cra.c, to: cra.group)
+        _ = cra.send(refused: [cra.c])
+        cra.move(cra.a, to: cra.today)
+        cra.move(cra.b, to: cra.today)
+        #expect(cra.send() == .init(remove: [cra.a, cra.b]))
+        #expect(cra.hear(title: "", color: 0, []) == .init(link: nil))
+        #expect(cra.items[cra.c]?.parentID == cra.group)
     }
 
     // MARK: Conflicts and colors
