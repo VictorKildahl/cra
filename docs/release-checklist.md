@@ -186,6 +186,9 @@ built release app with a test profile. Note anything that fails in the release's
   space's darkest tone. Recent open tabs show "Switch to Tab" before typing. Arrow through results
   and check every row's inks follow the selection; long titles truncate before the trailing action.
 
+- **#2320, resting drag:** with a real pointer, hold a tab still on the middle of a closed folder, then a file from the
+  Finder on a tab: each row lights up, blinks twice and opens after the Mac's own spring-loading wait. A scenario can't
+  rest a real pointer.
 - **#419/#422, insertion line:** drag a tab between two Today rows, then a page's link, with a real
   pointer, on a dark space and a light one: a hollow ring 2 pt before the favicons, then a line to 3 pt
   inside the row, near-white on dark. Put it next to Arc's on the same spaces; Arc's ink was measured
