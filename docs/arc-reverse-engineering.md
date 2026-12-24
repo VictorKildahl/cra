@@ -148,7 +148,8 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   (Gmail's keyword is mail.google.com). Tab (not Space: the space trigger flag is off) puts a 73×23 pt round pill
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
-  field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+  field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all,
+  seeded into each profile's keywords once as active rows (SiteSearchSeed, #2563).
   With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
   1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
   the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second
@@ -2624,6 +2625,8 @@ the arm64 slice. [O] = observed, [I] = inferred.
   `{"littleWindow": {"space": "<id>"}}` (`{}` without one, as before), which older Cra reads as a plain Little
   Window. An imported `littleArc(space(id))` keeps its space.
   Past Arc (Discussion #2480): a third match, "Host equals" (`LinkMatchStyle.host`), takes every page of one host.
+  Past Arc (#258, #2529): a route is dragged by the handle left of it, which shows under the pointer, so the order (first
+  match wins) can be changed. The sheet at rest looks as Arc's (`UI/Settings/RouteDrag.swift`, CraCore `LinkRouteList`).
   "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
   port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
   reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
@@ -5564,6 +5567,11 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
   an eighth turn by default) and dark pixels take `hue + darkHue`; moving the big handle carries the offset with
   it. Arc's model has no secondary saturation, so the small handle stays on the big one's circle. The exact
   radius behaviour while dragging it was not measured.
+- [O] Where Boosts are kept (#1858, bdbb's Arc 1.175 with 15 of them, 24 Dec 2026): not beside the sidebar but in the
+  account's Firestore cache, a LevelDB folder, `~/Library/Application Support/firestore/Arc/bcny-arc-server/main`: a
+  `remote_document` per Boost under `boosts/<UUID>`, whose string fields are `hostPattern`, `title`, `isActive`,
+  `lastModified` and `data`, JSON with what it changes. `StorableBoostsData.json` has only ids. The import reads the
+  files and never opens the database (CraCore `ArcBoostsImport`, `LevelDBFolder`).
 - [O live] Incognito (#620): an offline Arc on a fake home, every space on "Profile 2", each profile's Chromium
   `download.default_directory` its own folder. File ▸ New Incognito Window from that space, then a file:// zip:
   it landed in Profile 2's folder. Arc's incognito window is the incognito side of the opening space's profile.
@@ -5742,7 +5750,7 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   Inspect in Cra's own windows and DevTools. Items Chromium has words for read in Chromium's language, as Arc's do
   (#276, a Russian UI: «Открыть ссылку в новой вкладке», «Найти картинку (Google)»): New Tab is Chromium's label and
   the image search is Chromium's "&Search $1 for Image" filled with the engine Lens's label names (PageMenuLabels).
-  Little Window, Split View and Capture Image… stay English, as Arc's Little Arc, Split View and Capture Image… do.
+  Little Window, Split View and Capture Image… follow Cra’s display language since #2608, a departure from Arc’s English.
   One "Open Link in New Tab", behind the page as in Arc; Settings ▸ Tabs ▸ "“Open Link in New Tab” switches to the
   new tab" (openLinksInForeground, off) makes it switch (#276; until then Cra switched and had "Open Link in
   Background Tab" under it, #183). Open Link in Split View (#257) sits under New Window, as Arc's does; the link

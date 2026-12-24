@@ -326,11 +326,24 @@ public struct SiteSearch: Equatable, Sendable {
 
     public init(_ engine: ChromiumSearchEngine) {
         // Arc keys the colour on the engine's URL, not its keyword (`autoActivatedEngineURLToPrimaryColor`,
-        // Arc 1.173), so YouTube's red stays when its keyword becomes "yt". Match the search URL's
-        // host, including site subdomains such as www.youtube.com and da.wikipedia.org.
+        // Arc 1.173), so YouTube's red stays when its keyword becomes "yt". Match one of Arc's own addresses, as
+        // seeded into the profile (#2563), then the search URL's host, including site subdomains such as
+        // www.youtube.com and da.wikipedia.org: Google Maps searches on www.google.com, which its host would miss.
         let target = URL(string: engine.searchURL(""))?.host(percentEncoded: false)?.lowercased()
-        let arc = target.flatMap { host in Self.all.first { host == $0.host || host.hasSuffix("." + $0.host) } }
+        let arc = Self.arcSite(searching: engine.url, keyword: engine.keyword)
+            ?? target.flatMap { host in Self.all.first { host == $0.host || host.hasSuffix("." + $0.host) } }
         self.init(name: engine.name, host: engine.keyword, url: engine.url, color: arc?.color)
+    }
+
+    /// The address with Chromium's placeholder, as Arc's site is written into a profile's keywords (SiteSearchSeed).
+    var template: String { url.replacingOccurrences(of: "%s", with: "{searchTerms}") }
+
+    /// The one of Arc's sites that searches exactly `url`, `%s` or Chromium's `{searchTerms}`: the one under `keyword` where
+    /// two do (x.com and twitter.com both search x.com).
+    static func arcSite(searching url: String, keyword: String) -> SiteSearch? {
+        let wanted = url.replacingOccurrences(of: "%s", with: "{searchTerms}")
+        let sites = all.filter { $0.template == wanted }
+        return sites.first { $0.host == keyword.lowercased() } ?? sites.first
     }
 
     /// The hint at the field's end while Tab offers it: "Search YouTube", or Arc's "Ask ChatGPT" (#828).
@@ -340,10 +353,11 @@ public struct SiteSearch: Equatable, Sendable {
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
     public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : L10n.tr("Search \(name)") }
 
-    /// Built-in sites can search on another host (Maps on www.google.com). A Chromium keyword
-    /// like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
+    /// Built-in sites can search on another host (Maps on www.google.com), also once seeded into the profile as rows
+    /// (#2563). A Chromium keyword like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
     public var homeURL: String? {
         if Self.all.contains(self) { return "https://\(host)/" }
+        if let site = Self.arcSite(searching: url, keyword: host) { return "https://\(site.host)/" }
         guard let page = URL(string: searchURL("")), let scheme = page.scheme?.lowercased(),
               scheme == "https" || scheme == "http", page.host?.isEmpty == false,
               page.user == nil, page.password == nil else { return nil }
@@ -352,23 +366,30 @@ public struct SiteSearch: Equatable, Sendable {
 
     /// Arc's own sites are Chromium keywords there, so the words are escaped as Chromium does it: a "+" stays a plus ("c++").
     public func searchURL(_ query: String) -> String {
-        ChromiumSearchEngine.expand(url.replacingOccurrences(of: "%s", with: "{searchTerms}"), query: query)
+        ChromiumSearchEngine.expand(template, query: query)
     }
 
     /// "twit" offers X (twitter.com) though it completes to twitch.tv; the completed host
     /// wins when it is a site search itself. Chromium's keywords come in around Arc's sites: one
     /// typed out in full wins ("goo" for a Google edited to that), one started only after Arc's
-    /// sites have had their turn, and from two letters on.
+    /// sites have had their turn, and from two letters on. `sites` is Arc's list until the profile holds
+    /// them as rows, then those rows (SiteSearchSeed.sites, #2563).
     public static func match(_ q: String, completion: String?, keywords: [ChromiumSearchEngine] = [], sites: [SiteSearch] = all) -> SiteSearch? {
         var t = q.lowercased()
         if t.hasPrefix("www.") { t.removeFirst(4) }
         guard !t.isEmpty, !t.contains(" "), !t.contains("/") else { return nil }
         let offered = keywords.filter(\.takesTab)
-        if let exact = offered.first(where: { $0.keyword.lowercased() == t }) { return SiteSearch(exact) }
+        if let exact = offered.first(where: { $0.keyword.lowercased() == t }) { return scope(exact, among: sites) }
         if let completion, let site = sites.first(where: { $0.host == completion && $0.host.hasPrefix(t) }) { return site }
         if let site = sites.first(where: { $0.host.hasPrefix(t) }) { return site }
         guard t.count >= 2 else { return nil }
-        return offered.first { $0.keyword.lowercased().hasPrefix(t) }.map(SiteSearch.init)
+        return offered.first { $0.keyword.lowercased().hasPrefix(t) }.map { scope($0, among: sites) }
+    }
+
+    /// What Tab scopes to on a keyword's row: the one of `sites` it stands for, which has the site's colour also on an
+    /// address changed in Settings (SiteSearchSeed.sites), or else the row by itself.
+    private static func scope(_ row: ChromiumSearchEngine, among sites: [SiteSearch]) -> SiteSearch {
+        sites.first { $0.host == row.keyword && $0.name == row.name && $0.url == row.url } ?? SiteSearch(row)
     }
 
     /// Chromium's pref for "Activate keyword shortcuts with: Space or Tab" on chrome://settings/searchEngines; on until
@@ -381,20 +402,20 @@ public struct SiteSearch: Equatable, Sendable {
     /// keywords that take Tab do, not a keyword only started, and not a pasted space. Backspace then gives back
     /// the keyword with its space, so the next Space types one (Chromium's ClearKeyword).
     public static func spaceMatch(before: String, after: String, typed: Bool, keywords: [ChromiumSearchEngine],
-                                  spaceTriggers: Bool) -> SiteSearch? {
+                                  sites: [SiteSearch] = [], spaceTriggers: Bool) -> SiteSearch? {
         guard spaceTriggers, typed, after == before + " " else { return nil }
         var t = before.lowercased()
         if t.hasPrefix("www.") { t.removeFirst(4) }
         guard !t.isEmpty, !t.contains(" ") else { return nil }
-        return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map(SiteSearch.init)
+        return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map { scope($0, among: sites) }
     }
 
     /// Whether typing Space right after `rawQuery` scopes the bar to `site` (#2048). Shares `spaceMatch`'s exact
     /// rules so the trailing hint advertises Space only when pressing Space actually triggers the offered scope
     /// (never on a partial prefix, built-in-only site, or the keyword-plus-space left after Backspace).
     public static func acceptsSpace(for rawQuery: String, site: SiteSearch, keywords: [ChromiumSearchEngine],
-                                    spaceTriggers: Bool) -> Bool {
-        spaceMatch(before: rawQuery, after: rawQuery + " ", typed: true, keywords: keywords, spaceTriggers: spaceTriggers) == site
+                                    sites: [SiteSearch] = [], spaceTriggers: Bool) -> Bool {
+        spaceMatch(before: rawQuery, after: rawQuery + " ", typed: true, keywords: keywords, sites: sites, spaceTriggers: spaceTriggers) == site
     }
 
     /// Arc ships its keyword shortcuts on Tab alone (#854); Chromium's default is Space or Tab. A loaded profile whose

@@ -318,6 +318,7 @@ def keys():
     wrap = r"(?:L10n\.tr\(\s*)?"
     patterns = [si.HEADER, si.ROW, si.TARGET, re.compile(r"\bSettings(?:Footnote|Blurb)\(\s*" + wrap + si.LIT),
                 re.compile(r"\bSettingsInlinePicker\(\s*label:\s*" + wrap + si.LIT),
+                re.compile(r"\bSettingsMenu\(\s*" + wrap + si.LIT),
                 re.compile(r"\bdetail:\s*(?:Text\(\s*)?" + wrap + si.LIT)]
     for dp, dns, fns in os.walk(os.path.join(ROOT, "Sources/Cra/UI/Settings")):
         for fn in sorted(fns):

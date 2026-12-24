@@ -520,8 +520,15 @@ extension LittleWindowController {
 
     /// `cra://debug?littleCommit=<typed>`: the bar's "Switch to" row for `typed`, committed as ↩
     /// on it does; logs the rows found (#316).
-    /// For `cra://debug?littleShown`: the address pill's padlock and text (#330).
-    var debugReadout: String { (shell.toolbarHost as? LittleToolbarView)?.debugReadout ?? "" }
+    /// For `cra://debug?littleShown`: the frame and Find panel appearances, and the strip (#330).
+    var debugReadout: String {
+        func appearance(_ window: NSWindow?) -> String {
+            guard let window else { return "-" }
+            return window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
+        }
+        let strip = (shell.toolbarHost as? LittleToolbarView)?.debugReadout ?? ""
+        return "find=\(appearance(finder.panel)) frame=\(appearance(window)) \(strip)"
+    }
     func debugClickBack() -> Bool { (shell.toolbarHost as? LittleToolbarView)?.debugClickBack() ?? false }
 
     var debugNav: String {

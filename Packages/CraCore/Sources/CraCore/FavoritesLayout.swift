@@ -10,7 +10,8 @@ import CoreGraphics
 /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983's patch; not in Arc, off by
 /// default, `TabSize.narrow`): tiles at least 32 pt wide and 6 pt apart, as many columns as fit (up to four)
 /// however many favorites there are, so a 165 pt sidebar keeps four per row; a tile is as tall as it is wide,
-/// up to the Tab height's tile.
+/// up to the Tab height's tile. From 222 to 228 pt (at Arc's Tab height) the rows open to Arc's 8 pt apart a point at a
+/// time, so where Arc's grid fits four tiles too, the list under them sits where Arc's does.
 ///
 /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): Arc never puts more than four
 /// side by side, however wide the sidebar. Set to 5–8, the grid is the narrow sidebar's (32 pt tiles at least, 6 pt
@@ -52,8 +53,17 @@ public struct FavoritesLayout: Equatable {
     /// The narrow sidebar's grid: "Fit more in a narrow sidebar" on, or Favorites per row past Arc's four.
     public var dense: Bool { size.narrow || size.favoritesPerRow > Self.arcPerRow }
 
-    /// The space between two tiles, across and down.
+    /// The space between two tiles side by side.
     public var spacing: CGFloat { dense ? Self.narrowGap : Self.gap }
+
+    /// The space between two rows.
+    public var rowSpacing: CGFloat {
+        guard dense, size.favoritesPerRow == Self.arcPerRow else { return spacing }
+        // What four full-height tiles leave over: the rows open only once the tiles have stopped growing, so nothing jumps.
+        let n = CGFloat(Self.arcPerRow)
+        let left = (width - n * max(Self.tileHeight, size.tileHeight)) / (n - 1)
+        return min(Self.gap, max(Self.narrowGap, left.rounded(.down)))
+    }
 
     /// A tile's height: Arc's 47 at Arc's tab height, 36 at 32 (`TabSize.tileHeight`). In a narrow sidebar's
     /// grid, its width when that is less, so the tiles stay square.
@@ -82,7 +92,7 @@ public struct FavoritesLayout: Equatable {
 
     /// The tiles' height, 0 with no favorites.
     public var gridHeight: CGFloat {
-        rows == 0 ? 0 : CGFloat(rows) * rowHeight + CGFloat(rows - 1) * spacing
+        rows == 0 ? 0 : CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowSpacing
     }
 
     public func frame(at index: Int) -> CGRect {
@@ -90,7 +100,7 @@ public struct FavoritesLayout: Equatable {
         let r = index / n, c = index % n, cw = tileWidth(inRow: r)
         // Arc puts each tile on a half point (84.75 → 85 at 347 pt).
         let x = (CGFloat(c) * (cw + spacing) * 2).rounded() / 2
-        return CGRect(x: x, y: CGFloat(r) * (rowHeight + spacing), width: cw, height: rowHeight)
+        return CGRect(x: x, y: CGFloat(r) * (rowHeight + rowSpacing), width: cw, height: rowHeight)
     }
 
     /// The slot a tile dragged over the grid would land in: the one under `point`, a gap going to
@@ -98,7 +108,7 @@ public struct FavoritesLayout: Equatable {
     /// open slot among its tiles.
     public func slot(at point: CGPoint) -> Int {
         guard count > 0 else { return 0 }
-        let row = min(max(Int(((point.y + spacing / 2) / (rowHeight + spacing)).rounded(.down)), 0), rows - 1)
+        let row = min(max(Int(((point.y + rowSpacing / 2) / (rowHeight + rowSpacing)).rounded(.down)), 0), rows - 1)
         let column = min(max(Int(((point.x + spacing / 2) / (tileWidth(inRow: row) + spacing)).rounded(.down)), 0), columns - 1)
         return min(row * columns + column, count - 1)
     }

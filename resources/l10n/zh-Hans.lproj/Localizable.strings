@@ -2008,6 +2008,7 @@
 "Allow %@ to use a browser permission?" = "允许 %@ 使用浏览器权限？";
 "Allow %@ to %@?" = "允许 %@ %@？";
 "Copy Links" = "复制链接";
+"Archive menu action" = "归档";
 "Archive Items" = "归档项目";
 "Archive Tabs" = "归档标签页";
 "File on your device" = "设备上的文件";

@@ -89,6 +89,16 @@ struct GeneralPage: View {
                     WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
                         .fixedSize()
                 })
+                SettingsCardDivider()
+                // Not in Arc (#2539): Cra's own words in another language than the Mac's.
+                SettingsPlainRow("Language", detail: "Websites keep their own language.", trailing: {
+                    HStack(spacing: 8) {
+                        if CraLocalization.needsRestart(chosen: store.settings.language) {
+                            Button(L10n.tr("Restart Cra")) { (NSApp.delegate as? AppDelegate)?.relaunch() }
+                        }
+                        LanguageMenu(language: $store.settings.language).fixedSize()
+                    }
+                })
             }
 
             SettingsHeader("When Cra opens").padding(.top, 20)

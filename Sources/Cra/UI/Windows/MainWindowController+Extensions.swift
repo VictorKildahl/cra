@@ -186,6 +186,12 @@ extension MainWindowController {
             // Under the URL bar, or under a grid pin lower down.
             buttonRightX.map { x in NSPoint(x: x, y: buttonBottomY ?? urlBarBottomOnScreen() ?? bar.y) } ?? extensionPopupAnchor(id) ?? NSPoint(x: bar.cardMaxX - 8, y: bar.y)
         }
+        // Without a button and with the toolbar hidden there is no icon to attach it to (#2434).
+        let style = ExtensionPopupWindow.style().shown(pressedButton: !withoutButton, toolbarShown: shell.panesShowBars)
+        let corner = window.flatMap { window in
+            ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: !withoutButton, popover: style == .popover)
+                ? ExtensionPopupCorner.anchor(inWindow: window.frame) : nil
+        }
         let available = profileExtensions
         let onWebKitPage = browser.map { PageEngines.protectedMediaService(of: $0) != nil } ?? false
         switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil, onWebKitPage: onWebKitPage,
@@ -194,18 +200,14 @@ extension MainWindowController {
         case .runAction:
             guard let browser, let anchor else { return }
             let inDefaultProfile = profileDirectoryName == "Default"
-            let corner = window.flatMap { window in
-                ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: !withoutButton, popover: ExtensionPopupWindow.style() == .popover)
-                    ? ExtensionPopupCorner.anchor(inWindow: window.frame) : nil
-            }
             Task {
                 if await !ExtensionActions.shared.run(id, on: browser, anchor: corner ?? anchor, edge: corner != nil ? .topLeft : .topRight,
-                                                      inDefaultProfile: inDefaultProfile, profile: profile),
+                                                      style: style, inDefaultProfile: inDefaultProfile, profile: profile),
                    let e = available.first(where: { $0.id == id }) {
-                    self.perform(ExtensionLaunch.fallback(e), anchor: anchor, triggerFrame: actualTrigger)
+                    self.perform(ExtensionLaunch.fallback(e), anchor: anchor, corner: corner, style: style, triggerFrame: actualTrigger)
                 }
             }
-        case let fallback: perform(fallback, anchor: anchor, triggerFrame: actualTrigger)
+        case let fallback: perform(fallback, anchor: anchor, corner: corner, style: style, triggerFrame: actualTrigger)
         }
     }
 
@@ -264,8 +266,9 @@ extension MainWindowController {
 
     /// No page for Chrome's popup to attach to (no tab open, no DevTools pipe, a page it
     /// cannot reach): ExtensionLaunch picks the popup page in a popup-sized window under the
-    /// button, else the options page, else Chrome's details page for the extension.
-    private func perform(_ launch: ExtensionLaunch, anchor: NSPoint?, triggerFrame: NSRect?) {
+    /// button, or at the window's `corner` when no button ran it, else the options page, else Chrome's details page for
+    /// the extension.
+    private func perform(_ launch: ExtensionLaunch, anchor: NSPoint?, corner: NSPoint?, style: ExtensionPopupStyle, triggerFrame: NSRect?) {
         switch launch {
         case .nothing, .runAction: break
         case .popupWindow(let url):
@@ -273,7 +276,8 @@ extension MainWindowController {
             CraLog.note("extension popup page in its own window")
             let fallback = NSPoint(x: window.frame.maxX - 16, y: window.frame.maxY - CraMetrics.toolbarHeight)
             // The extension's own origin and the profile it was opened from.
-            ExtensionPageWindow.open(url: url, anchor: anchor ?? fallback, app: app, owner: window,
+            ExtensionPageWindow.open(url: url, anchor: corner ?? anchor ?? fallback, edge: corner != nil ? .topLeft : .topRight,
+                                     style: style, app: app, owner: window,
                                      profilePath: ExtensionStore.profilePath(profileDirectoryName),
                                      triggerFrame: triggerFrame,
                                      showOnFirstFrame: selectedTabID == nil)
@@ -646,6 +650,11 @@ extension MainWindowController {
         guard let w = ExtensionPageWindow.shown else { return CraLog.note("extension page window \(label): closed") }
         CraLog.note("extension page window \(label) owner: " + (w.parent === window ? "main" : "other"))
         CraLog.note("extension page window \(label) keys: " + (w.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"))
+        // #2434: its top left from the browser window's, as `extensionPopup=` says of Chrome's popup.
+        if let window {
+            CraLog.note("extension page window \(label) corner: x=\(Int((w.frame.minX - window.frame.minX).rounded())) "
+                        + "y=\(Int((window.frame.maxY - w.frame.maxY).rounded()))")
+        }
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")

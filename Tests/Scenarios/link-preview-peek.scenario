@@ -66,6 +66,5 @@ cra://debug?linkPreview=peek-again&target=little
 expect-log Cra link preview peek-again: shown=yes text=example\.com/hovered bright=-
 cra://debug?peekSwipe=swiped&fingers=right&points=100&lift=0
 expect-log peek swipe swiped: state=tracking .* open=1
-cra://debug?linkPreview=peek-swiped&target=little
-expect-log Cra link preview peek-swiped: shown=no
+until-log cra://debug?linkPreview=peek-swiped&target=little Cra link preview peek-swiped: shown=no
 reject-log fault:

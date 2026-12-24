@@ -136,6 +136,8 @@ struct ImportPlan {
     /// Arc's ⌘T memory, what was picked for each text typed in its bar (#1726). No tile: like the typed addresses
     /// (#809), it comes with the import, and the log says how many.
     var commandBarPicks: [ImportedCommandBarPicks.Pick] = []
+    /// Arc's Boosts (#1858), for BoostStore. No tile either.
+    var boosts: [Boost] = []
 
     var tabCount: Int {
         func count(_ items: [ImportedItem]) -> Int { items.reduce(0) { $0 + ($1.isFolder ? count($1.children) : 1) } }
@@ -226,6 +228,13 @@ enum ArcImporter {
 
     static var isAvailable: Bool { FileManager.default.fileExists(atPath: supportDir.appendingPathComponent("StorableSidebar.json").path) }
 
+    /// Arc's account cache, where its Boosts are (ArcBoostsImport): beside `supportDir`, not in it. Under CRA_ARC_DIR it
+    /// is the fixture's own.
+    static var accountCache: URL {
+        let root = ProcessInfo.processInfo.environment["CRA_ARC_DIR"] != nil ? supportDir : supportDir.deletingLastPathComponent()
+        return root.appendingPathComponent("firestore/Arc/bcny-arc-server/main", isDirectory: true)
+    }
+
     /// Arc's Chromium profiles: Default and "Profile <n>", one per profile a space can be on.
     static var userData: URL { supportDir.appendingPathComponent("User Data", isDirectory: true) }
 
@@ -276,8 +285,24 @@ enum ArcImporter {
         let url = supportDir.appendingPathComponent("StorableSidebar.json")
         guard let data = try? Data(contentsOf: url) else { throw ImportError.notFound("Arc") }
         var plan = try plan(sidebar: data)
-        if let userData { ImportFavicons.attach(to: &plan, folder: "cra-arc-favicons", from: ImportSource.Kind.arc.iconStores(dataDir: userData)) }
+        if let userData {
+            ImportFavicons.attach(to: &plan, folder: "cra-arc-favicons", from: ImportSource.Kind.arc.iconStores(dataDir: userData))
+            plan.boosts = boosts()
+        }
         return plan
+    }
+
+    /// Arc's Boosts, from a copy of its account cache: a running Arc holds the folder's lock and replaces files in it.
+    private static func boosts() -> [Boost] {
+        let files = FileManager.default
+        guard files.fileExists(atPath: accountCache.path) else { return [] }
+        let copy = files.temporaryDirectory.appendingPathComponent("cra-arc-boosts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? files.removeItem(at: copy) }
+        do { try files.copyItem(at: accountCache, to: copy) } catch {
+            CraLog.note("import: Arc's boosts not read: \(error.localizedDescription)")
+            return []
+        }
+        return ArcBoostsImport.boosts(in: copy)
     }
 
     /// The plan from a StorableSidebar.json's contents, a StorableArchiveItems.json's and a
