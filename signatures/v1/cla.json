@@ -503,6 +503,14 @@
       "created_at": "2026-12-24T14:57:16Z",
       "repoId": 1432442426,
       "pullRequestNo": 2661
+    },
+    {
+      "name": "lars-deploy-bot",
+      "id": 240072303,
+      "comment_id": 8037477671,
+      "created_at": "2026-12-24T15:13:41Z",
+      "repoId": 1432442426,
+      "pullRequestNo": 2653
     }
   ]
 }
