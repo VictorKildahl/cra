@@ -3706,11 +3706,13 @@ enum BrowserManagerLifecycleTests {
         let rt = manager.ensureRuntime(for: tab)!
         manager.scheduleMemoryReclaim(after: 10)
         expect(manager.reclaimMemoryNow(), "reclaimMemoryNow finds a live carrier")
-        let reclaimCount = { rt.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
-        expect(reclaimCount() == 1, "reclaimMemoryNow sends Cra.reclaimMemory immediately")
+        let reclaimReplies = { rt.browser.replies.filter { $0.method == "Cra.reclaimMemory" } }
+        expect(reclaimReplies().count == 1, "reclaimMemoryNow sends Cra.reclaimMemory immediately")
+        expect(reclaimReplies().first?.params == "{\"pressure\":true}",
+               "reclaimMemoryNow marks Cra.reclaimMemory as memory pressure")
 
         clock.advance(by: 20)
-        expect(reclaimCount() == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
+        expect(reclaimReplies().count == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
         manager.closeAll()
     }
 
@@ -3743,13 +3745,15 @@ enum BrowserManagerLifecycleTests {
         expect(ra.discarded && ra.snapshot == nil, "discard marks tab discarded and clears thumbnail")
         expect(SparePages.shared.allSpares.count == 1, "normal tab discard keeps warm SparePages spare alive")
 
-        let reclaimCount = {
-            [ra, rb].reduce(0) { $0 + $1.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
+        let reclaimReplies = {
+            [ra, rb].flatMap { $0.browser.replies.filter { $0.method == "Cra.reclaimMemory" } }
         }
-        let reclaimBefore = reclaimCount()
+        let reclaimBefore = reclaimReplies().count
         clock.advance(by: MemoryReclaim.settle)
-        let reclaimAfter = reclaimCount()
-        expect(reclaimAfter == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+        let afterReplies = reclaimReplies()
+        expect(afterReplies.count == reclaimBefore + 1, "discard schedules Cra.reclaimMemory on a live carrier")
+        expect(afterReplies.last?.params == "{}",
+               "non-pressure post-discard Cra.reclaimMemory keeps empty params")
 
         manager.closeAll()
         SparePages.shared.dropAll()
