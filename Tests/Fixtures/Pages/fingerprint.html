@@ -92,4 +92,60 @@ what was drawn, for the fingerprinting-protection scenarios.</p>
         ' cores=' + navigator.hardwareConcurrency + ' worker=' + r[2];
     });
   }
+  function sameBytes(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function webgl2Determinism() {
+    var canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 4;
+    var gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
+    if (!gl) return 'none';
+    var cols = columns();
+    gl.enable(gl.SCISSOR_TEST);
+    cols.forEach(function (c, x) { gl.scissor(x, 0, 1, 4); gl.clearColor(c[0] / 255, c[1] / 255, c[2] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); });
+    var a = new Uint8Array(64 * 4 * 4), b = new Uint8Array(64 * 4 * 4);
+    gl.readPixels(0, 0, 64, 4, gl.RGBA, gl.UNSIGNED_BYTE, a);
+    gl.readPixels(0, 0, 64, 4, gl.RGBA, gl.UNSIGNED_BYTE, b);
+    var packed = compare(a, 64, 4, function (x) { return cols[x]; }) + ',' + (sameBytes(a, b) ? 'same' : 'differs');
+    // Non-zero PACK_ROW_LENGTH must skip pixel noise via Blink's cached pack params.
+    gl.pixelStorei(gl.PACK_ROW_LENGTH, 64);
+    var p = new Uint8Array(64 * 4 * 4);
+    gl.readPixels(0, 0, 64, 4, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
+    return packed + ' pack=' + compare(p, 64, 4, function (x) { return cols[x]; });
+  }
+  function audioDeterminism() {
+    function render() {
+      var ctx = new OfflineAudioContext(2, 4410, 44100);
+      var source = ctx.createConstantSource(); source.offset.value = 0.5;
+      source.connect(ctx.destination); source.start();
+      return ctx.startRendering();
+    }
+    return Promise.all([render(), render()]).then(function (r) {
+      var a0 = r[0].getChannelData(0), a1 = r[0].getChannelData(1);
+      var b0 = r[1].getChannelData(0), b1 = r[1].getChannelData(1);
+      var moved = 0, most = 0, same = true, chdiff = false;
+      for (var i = 0; i < a0.length; i++) {
+        var d0 = Math.abs(a0[i] - 0.5), d1 = Math.abs(a1[i] - 0.5);
+        if (d0) moved++;
+        if (d1) moved++;
+        most = Math.max(most, d0, d1);
+        if (a0[i] !== b0[i] || a1[i] !== b1[i]) same = false;
+        if (a0[i] !== a1[i]) chdiff = true;
+      }
+      return moved + '/' + (most <= 0.5e-5 + 6e-8 ? 'faint' : 'loud:' + most) +
+        ',' + (same ? 'same' : 'differs') + ',' + (chdiff ? 'chdiff' : 'chsame');
+    });
+  }
+  function fingerprintDeterminism() {
+    var c1 = document.createElement('canvas'); c1.width = 64; c1.height = 4;
+    var c2 = document.createElement('canvas'); c2.width = 64; c2.height = 4;
+    var d1 = draw2d(c1).getImageData(0, 0, 64, 4).data;
+    var d2 = draw2d(c2).getImageData(0, 0, 64, 4).data;
+    return audioDeterminism().then(function (aud) {
+      return 'det:2d=' + (sameBytes(d1, d2) ? 'same' : 'differs') +
+        ' gl2=' + webgl2Determinism() + ' audio=' + aud;
+    });
+  }
 </script>

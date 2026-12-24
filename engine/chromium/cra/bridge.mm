@@ -200,6 +200,7 @@
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "skia/ext/skia_utils_mac.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColorSpace.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/size_conversions.h"
 #include "ui/gfx/image/image.h"
@@ -1928,18 +1929,27 @@ bool TargetURL(content::WebContents* contents, const GURL& url) {
 // page, to a listed domain. The page is the asking frame's; a frame's navigation has none, and then it is the
 // navigation's top frame (up to engine -10 such frames were never blocked).
 bool BlockRequest(const GURL& url, const content::GlobalRenderFrameHostId& frame, const url::Origin* top_frame) {
-  if (!cra_blocker::Enabled().load(std::memory_order_relaxed)) {
+  if (!cra_blocker::IsActive()) {
     return false;
   }
-  std::string page;
+  if (!url.SchemeIsHTTPOrHTTPS() && !url.SchemeIsWSOrWSS()) {
+    return false;
+  }
   if (content::RenderFrameHost* host = content::RenderFrameHost::FromID(frame)) {
-    page = cra_blocker::WebHost(host->GetOutermostMainFrame()->GetLastCommittedURL().spec());
-  } else if (top_frame && !top_frame->opaque()) {
-    page = cra_blocker::WebHost(top_frame->GetURL().spec());
-  } else {
-    return false;
+    const GURL& page_url = host->GetOutermostMainFrame()->GetLastCommittedURL();
+    if (!page_url.SchemeIsHTTPOrHTTPS() && !page_url.SchemeIsWSOrWSS()) {
+      return false;
+    }
+    return cra_blocker::ShouldBlockHosts(url.host(), page_url.host());
   }
-  return cra_blocker::ShouldBlock(cra_blocker::WebHost(url.spec()), page);
+  if (top_frame && !top_frame->opaque()) {
+    const GURL top_url = top_frame->GetURL();
+    if (!top_url.SchemeIsHTTPOrHTTPS() && !top_url.SchemeIsWSOrWSS()) {
+      return false;
+    }
+    return cra_blocker::ShouldBlockHosts(url.host(), top_url.host());
+  }
+  return false;
 }
 
 // The pop-ups Chrome's blocker holds back on a page, oldest first (patches/blocked-popups.patch), for Cra's
@@ -5089,6 +5099,135 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
             done(rep.CGImage);
           },
           [completion copy])));
+}
+static bool ParseHexRGB(std::string_view hex, uint8_t& r, uint8_t& g, uint8_t& b) {
+  if (hex.size() != 7 || hex[0] != '#') {
+    return false;
+  }
+  auto digit = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  int v[6];
+  for (int i = 0; i < 6; ++i) {
+    v[i] = digit(hex[i + 1]);
+    if (v[i] < 0) return false;
+  }
+  r = static_cast<uint8_t>((v[0] << 4) | v[1]);
+  g = static_cast<uint8_t>((v[2] << 4) | v[3]);
+  b = static_cast<uint8_t>((v[4] << 4) | v[5]);
+  return true;
+}
+
+static bool ReadBitmapSRGB(const SkBitmap& bitmap, std::vector<uint8_t>& rgba) {
+  const int w = bitmap.width();
+  const int h = bitmap.height();
+  if (w <= 0 || h <= 0 || bitmap.drawsNothing()) {
+    return false;
+  }
+  const size_t row_bytes = static_cast<size_t>(w) * 4;
+  rgba.resize(row_bytes * static_cast<size_t>(h));
+  const SkImageInfo info = SkImageInfo::Make(w, h, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
+                                             SkColorSpace::MakeSRGB());
+  return bitmap.readPixels(info, rgba.data(), row_bytes, 0, 0);
+}
+
+static bool MeanHexFromBitmap(const SkBitmap& bitmap, uint8_t& out_r, uint8_t& out_g, uint8_t& out_b) {
+  std::vector<uint8_t> rgba;
+  if (!ReadBitmapSRGB(bitmap, rgba) || rgba.size() < 4) {
+    return false;
+  }
+  const size_t n = rgba.size() / 4;
+  uint64_t sr = 0, sg = 0, sb = 0;
+  for (size_t i = 0; i < n; ++i) {
+    sr += rgba[i * 4];
+    sg += rgba[i * 4 + 1];
+    sb += rgba[i * 4 + 2];
+  }
+  out_r = static_cast<uint8_t>((sr + n / 2) / n);
+  out_g = static_cast<uint8_t>((sg + n / 2) / n);
+  out_b = static_cast<uint8_t>((sb + n / 2) / n);
+  return true;
+}
+
+static bool BitmapHasNonCanvasPixel(const SkBitmap& bitmap, uint8_t cr, uint8_t cg, uint8_t cb) {
+  std::vector<uint8_t> rgba;
+  if (!ReadBitmapSRGB(bitmap, rgba) || rgba.size() < 4) {
+    return false;
+  }
+  const size_t n = rgba.size() / 4;
+  for (size_t i = 0; i < n; ++i) {
+    if (rgba[i * 4] != cr || rgba[i * 4 + 1] != cg || rgba[i * 4 + 2] != cb) {
+      return true;
+    }
+  }
+  return false;
+}
+
+- (void)sampleToolbarInRect:(NSRect)cornerRect
+               overviewRect:(NSRect)overviewRect
+             overviewPixels:(NSSize)overviewPixels
+                  canvasHex:(NSString*)canvasHex
+                 completion:(void (^)(NSString* _Nullable, BOOL))completion {
+  content::RenderWidgetHostView* view = [self viewWithPicture];
+  gfx::Rect area = gfx::ToEnclosingRect(gfx::RectF(cornerRect));
+  gfx::Rect viewBounds;
+  if (view) {
+    viewBounds = gfx::Rect(view->GetViewBounds().size());
+    area.Intersect(viewBounds);
+  }
+  if (!view || area.IsEmpty()) {
+    completion(nil, NO);
+    return;
+  }
+  gfx::Rect overviewArea = gfx::ToEnclosingRect(gfx::RectF(overviewRect));
+  overviewArea.Intersect(viewBounds);
+  const gfx::Size overviewSize = gfx::ToRoundedSize(gfx::SizeF(overviewPixels.width, overviewPixels.height));
+  const std::string canvasStr = UTF8(canvasHex);
+  CraBrowser* __weak weakSelf = self;
+  void (^done)(NSString*, BOOL) = [completion copy];
+  view->CopyFromSurface(
+      area, gfx::Size(), base::Seconds(2),
+      base::BindPostTaskToCurrentDefault(base::BindOnce(
+          [](CraBrowser* __weak weakBrowser, gfx::Rect overviewArea, gfx::Size overviewSize,
+             std::string canvasStr, void (^done)(NSString*, BOOL),
+             const content::CopyFromSurfaceResult& result) {
+            uint8_t r = 0, g = 0, b = 0;
+            if (!result.has_value() || !MeanHexFromBitmap(result->bitmap, r, g, b)) {
+              done(nil, NO);
+              return;
+            }
+            NSString* hex = [NSString stringWithFormat:@"#%02X%02X%02X", r, g, b];
+            uint8_t cr = 0, cg = 0, cb = 0;
+            const bool matchesCanvas =
+                ParseHexRGB(canvasStr, cr, cg, cb) && r == cr && g == cg && b == cb;
+            if (!matchesCanvas || overviewArea.IsEmpty() || overviewSize.IsEmpty()) {
+              done(hex, !matchesCanvas);
+              return;
+            }
+            CraBrowser* strong = weakBrowser;
+            content::RenderWidgetHostView* view = strong ? [strong viewWithPicture] : nullptr;
+            if (!view) {
+              done(nil, NO);
+              return;
+            }
+            view->CopyFromSurface(
+                overviewArea, overviewSize, base::Seconds(2),
+                base::BindPostTaskToCurrentDefault(base::BindOnce(
+                    [](NSString* hex, uint8_t cr, uint8_t cg, uint8_t cb,
+                       void (^done)(NSString*, BOOL),
+                       const content::CopyFromSurfaceResult& overviewResult) {
+                      if (!overviewResult.has_value() || overviewResult->bitmap.drawsNothing()) {
+                        done(nil, NO);
+                        return;
+                      }
+                      done(hex, BitmapHasNonCanvasPixel(overviewResult->bitmap, cr, cg, cb));
+                    },
+                    hex, cr, cg, cb, done)));
+          },
+          weakSelf, overviewArea, overviewSize, canvasStr, done)));
 }
 - (void)executeJavaScript:(NSString*)script inDevTools:(BOOL)inDevTools {
   if (!inDevTools) {
