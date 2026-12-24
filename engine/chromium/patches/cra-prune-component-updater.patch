@@ -1,10 +1,11 @@
 Cra: skip unused background component downloads (SubresourceFilter,
-OnDeviceHeadSuggest, ActorSafetyLists, MediaEngagementPreload, ZxcvbnData,
+OnDeviceHeadSuggest, ActorSafetyLists, MediaEngagementPreload,
 AmountExtractionHeuristicRegexes, WasmTtsEngine, CaptchaProvider). Cra uses
 its own content blocker and command bar and does not run Chrome Actor, Read
 Aloud WASM TTS, or Chrome Pay BNPL heuristics. Security and compatibility
 components (CRLSet, PKIMetadata, SafetyTips, CrowdDeny, FileTypePolicies,
-SSLErrorAssistant, OriginTrials, WidevineCdm) stay registered.
+SSLErrorAssistant, OriginTrials, WidevineCdm) stay registered, and so does
+ZxcvbnData: the password manager's Checkup finds weak passwords with it.
 
 diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
 --- a/chrome/browser/component_updater/registration.cc
@@ -32,15 +33,7 @@ diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/c
  
    MaybeRegisterPKIMetadataComponent(cus);
  
-@@ -190,7 +186,6 @@ void RegisterComponentsForUpdate() {
- #if !BUILDFLAG(IS_ANDROID)
-   RegisterDictationConnectorComponent(cus);
-   RegisterIwaKeyDistributionComponent(cus);
--  RegisterZxcvbnDataComponent(cus);
- #endif  // !BUILDFLAG(IS_ANDROID)
- 
- #if BUILDFLAG(IS_ANDROID)
-@@ -215,17 +210,7 @@ void RegisterComponentsForUpdate() {
+@@ -215,17 +211,7 @@ void RegisterComponentsForUpdate() {
        cus, g_browser_process->local_state());
  #endif  // BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
  

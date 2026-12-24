@@ -5322,10 +5322,7 @@ class HeldTaskRunner : public base::TaskRunner {
   if (g_log_path.length) {
     args.push_back("--enable-logging");
     args.push_back("--log-file=" + UTF8(g_log_path));
-    // Default to ERROR (2) in release; keep WARNING (1) when CRA_LOG=1 or scenario runs need engine log lines.
-    const char* cra_log = getenv("CRA_LOG");
-    const bool verbose = (cra_log && strcmp(cra_log, "1") == 0) || getenv("CRA_COMMAND_FILE") != nullptr;
-    args.push_back(verbose ? "--log-level=1" : "--log-level=2");
+    args.push_back("--log-level=1");
   }
   if (g_mock_keychain) {
     args.push_back("--use-mock-keychain");
