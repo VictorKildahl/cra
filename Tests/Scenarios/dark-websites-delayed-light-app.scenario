@@ -1,0 +1,19 @@
+# Dark websites on, a dark body stays dark for 3.5 s while restyling, then mounts a full-viewport white app.
+# Backoff must slow checks down to 1500 ms max without stopping permanently so Cra detects the light app and darkens it.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-delayed-light-app.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+# Let the initial dark body paint before #app mounts at 3.5 s.
+wait 1
+cra://debug?pagePixel=own-ground&x=300&y=300
+expect-log Cra page pixel own-ground: 1[6-8]/1[6-8]/1[6-8]$
+expect-log "GET /page\.html\?n=delayed-app-shown HTTP
+# Allow the 1500 ms max backoff check to observe #app and switch force dark on.
+wait 3
+cra://debug?pagePixel=app-ground&x=300&y=300
+expect-log Cra page pixel app-ground: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+cra://debug?pagePixel=app-chip&x=20&y=20
+expect-log Cra page pixel app-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
