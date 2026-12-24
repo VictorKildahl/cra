@@ -4002,7 +4002,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         menubar.addItem(submenu: file, title: L10n.tr("File"))
 
-        let edit = NSMenu(title: L10n.tr("Edit"))
+        let editMenuKey = L10n.key("Edit (menu)")
+        let editTitle = L10n.hasTranslation(forKey: editMenuKey) ? L10n.lookup(editMenuKey) : L10n.tr("Edit")
+        let edit = NSMenu(title: editTitle)
         edit.addItem(std(L10n.tr("Undo"), Selector(("undo:")), "z"))
         edit.addItem(std(L10n.tr("Redo"), Selector(("redo:")), "z", [.command, .shift]))
         edit.addItem(.separator())
@@ -4019,7 +4021,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let find = NSMenu(title: L10n.tr("Find"))
         for id in ["find", "findNext", "findPrevious", "useSelectionForFind", "jumpToSelection"] { find.addItem(item(id)) }
         edit.addItem(submenu: find, title: L10n.tr("Find"))
-        menubar.addItem(submenu: edit, title: L10n.tr("Edit"))
+        menubar.addItem(submenu: edit, title: editTitle)
 
         let view = NSMenu(title: L10n.tr("View"))
         // Arc: View ▸ Appearance ▸ "Websites, Easels, and Notes will use:" Automatic / Light / Dark.

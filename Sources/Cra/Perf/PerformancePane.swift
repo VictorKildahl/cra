@@ -216,7 +216,7 @@ struct PerformancePane: View {
     private func confirmClear() {
         let alert = AppDialog(title: L10n.tr("Clear the performance recording?"),
                               message: L10n.tr("This session's numbers, the last 24 hours and saved freezes are deleted."),
-                              actions: [DialogAction(L10n.tr("Clear"), role: .destructive), .cancel])
+                              actions: [DialogAction(L10n.lookup(L10n.key("Clear performance recording"), english: L10n.tr("Clear")), role: .destructive), .cancel])
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PerfRecorder.clear()
         report = nil

@@ -4,6 +4,16 @@ import Testing
 
 /// Open folders on cards: what a move does to a group, and the groups a person makes from a tab's menu.
 struct TabGroupEditsTests {
+    @Test func contextualFolderActionsUseTheirOwnTranslations() {
+        let french = L10nCatalog(language: "fr", strings: ["Share Folder…": "Partager le dossier…",
+                                                            "Create Group": "Créer un groupe"])
+        L10n.using(french) {
+            #expect(TabGroupEdits.shareRow(cards: false) == "Partager le dossier…")
+            #expect(TabGroupEdits.createFolderHelp(cards: true) == "Créer un groupe")
+            #expect(TabGroupEdits.createFolderHelp(cards: false) == "Create Folder")
+        }
+    }
+
     let space = UUID()
 
     func lookup(_ all: [SidebarItem]) -> (UUID) -> SidebarItem? {

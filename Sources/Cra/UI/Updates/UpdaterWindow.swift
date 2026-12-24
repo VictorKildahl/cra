@@ -131,7 +131,9 @@ struct UpdaterWindowView: View {
     @ViewBuilder private func offer(downloaded: Bool) -> some View {
         status(downloaded ? L10n.tr("You have v\(current). Would you like to install v\(subtitle) now?")
                           : L10n.tr("You have v\(current). Would you like to download v\(subtitle) now?"))
-        UpdaterButton(title: downloaded ? L10n.tr("Install and Relaunch") : L10n.tr("Download")) { updater.installAndRelaunch() }
+        let downloadKey = L10n.key("Download update action")
+        let downloadTitle = L10n.hasTranslation(forKey: downloadKey) ? L10n.lookup(downloadKey) : L10n.tr("Download")
+        UpdaterButton(title: downloaded ? L10n.tr("Install and Relaunch") : downloadTitle) { updater.installAndRelaunch() }
         LaterButton(title: L10n.tr("Remind me Later")) { updater.dismissWindowAction() }
     }
 

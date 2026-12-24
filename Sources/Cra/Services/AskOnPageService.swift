@@ -133,11 +133,11 @@ extension AskOnPageService {
     var failureText: String? {
         guard case .failed(let failure) = phase else { return nil }
         switch failure {
-        case .unreadablePage: return AskOnPagePrompt.unreadable
+        case .unreadablePage: return L10n.tr("Sorry, I can’t read this type of page.")
         case .inputTooLong: return L10n.tr("This question is too long. Try a shorter question.")
         case .unavailable: return L10n.tr("Apple Intelligence isn’t available right now.")
         case .timedOut: return L10n.tr("Sorry, the answer took too long. Try again.")
-        default: return AskOnPagePrompt.failed
+        default: return L10n.tr("Sorry, I encountered an error")
         }
     }
 

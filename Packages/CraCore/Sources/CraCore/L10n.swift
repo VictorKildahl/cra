@@ -49,6 +49,11 @@ public enum L10n {
         catalog.text(english)
     }
 
+    /// Checks the catalog key directly, including keys with format placeholders.
+    public static func hasTranslation(forKey key: String) -> Bool {
+        catalog.hasTranslation(forKey: key)
+    }
+
     /// English written somewhere else (a command's name, a Settings row's title, passed as a `String`) in Cra's
     /// language, or itself without a translation.
     public static func lookup(_ english: String) -> String {

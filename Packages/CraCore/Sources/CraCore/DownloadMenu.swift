@@ -16,6 +16,11 @@ public enum DownloadMenu {
     public enum Kind: CaseIterable, Equatable, Sendable {
         case image, diskImage, pdf, movie, audio, zip, archive
 
+        private static var archiveName: String {
+            let key = L10n.key("Archive file type")
+            return L10n.hasTranslation(forKey: key) ? L10n.lookup(key) : L10n.tr("Archive")
+        }
+
         public var name: String {
             switch self {
             case .image: L10n.tr("Image")
@@ -24,7 +29,7 @@ public enum DownloadMenu {
             case .movie: L10n.tr("Movie")
             case .audio: L10n.tr("Audio")
             case .zip: L10n.tr("Zip Archive")
-            case .archive: L10n.tr("Archive")
+            case .archive: Self.archiveName
             }
         }
 

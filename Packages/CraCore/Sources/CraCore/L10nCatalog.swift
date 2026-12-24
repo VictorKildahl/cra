@@ -57,6 +57,10 @@ public struct L10nCatalog: @unchecked Sendable {
 
     public var isPseudo: Bool { language == Self.pseudoLanguage }
 
+    func hasTranslation(forKey key: String) -> Bool {
+        isPseudo || strings[key] != nil
+    }
+
     /// The text for `english` in this language: its translation filled with its values, else the English.
     public func text(_ english: L10nString) -> String {
         if isPseudo { return L10nFormat.fill(L10nPseudo.transform(english.key), english.args) ?? english.english }
