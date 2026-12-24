@@ -150,6 +150,18 @@ struct WindowShadowKindTests {
 }
 
 struct DrawnShadowLookTests {
+    @Test
+    func lightSoftensTheShadowWithoutMovingIt() {
+        for active in [true, false] {
+            let light = DrawnShadowLook.look(active: active, dark: false, scale: 2)
+            let dark = DrawnShadowLook.look(active: active, dark: true, scale: 2)
+            #expect(light.opacity < dark.opacity)
+            #expect(light.ringOpacity < dark.ringOpacity)
+            #expect(light.frame(around: .zero) == dark.frame(around: .zero))
+            #expect(light.drop == dark.drop && light.blur == dark.blur)
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theShadowReachesAsFarAsTheSystems() {
         // What screencapture -l adds round a 1400x900 window: 112 px each side, 76 above, 148 below on a 2x screen.
