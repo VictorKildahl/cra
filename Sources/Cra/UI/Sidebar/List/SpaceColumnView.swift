@@ -1843,6 +1843,8 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         title.alignment = .center
         subtitle.font = .systemFont(ofSize: 11)
         subtitle.maximumNumberOfLines = 2
+        subtitle.alignment = .center
+        subtitle.isSelectable = false
         close.onPress = { [weak self] in self?.onDismiss() }
         for v in [badge, title, subtitle, close] { content.addSubview(v) }
         addSubview(content)
@@ -1925,7 +1927,10 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let b = badge.image?.size ?? NSSize(width: 16, height: 16)
         badge.frame = NSRect(x: ((w - b.width) / 2).rounded(.down), y: (19.75 - b.height / 2).rounded(), width: b.width, height: b.height)
         title.frame = NSRect(x: 10, y: 33.5, width: max(0, w - 20), height: 16)
-        let sw = min(150, max(0, w - 20))
+        let sw = FavoritesEmptyCardDrop.subtitleWidth(card: w) { [text = subtitle.attributedStringValue] width in
+            let inside = NSSize(width: max(1, width - 4), height: .greatestFiniteMagnitude)
+            return Int((text.boundingRect(with: inside, options: .usesLineFragmentOrigin).height / 15).rounded())
+        }
         subtitle.frame = NSRect(x: ((w - sw) / 2).rounded(), y: 53, width: sw, height: 30)
         close.frame = NSRect(x: w - 15 - 7, y: 15 - 7, width: 14, height: 14)
     }
