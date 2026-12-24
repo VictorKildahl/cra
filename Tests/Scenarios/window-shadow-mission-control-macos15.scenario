@@ -1,0 +1,36 @@
+# Coming back to Cra from Mission Control on macOS 15 showed a ripple across the page (#2495): macOS brought the drawn
+# shadow's window back over the browser window for about 0.2 s while Mission Control closed. There the shadow is now out
+# while Mission Control is up and back under the window once it has closed; macOS 26 puts it under itself, and nothing
+# is taken out. The rule is ShadowInMissionControlTests; what macOS 15 draws was recorded on a macOS 15.8.3 Mac.
+# Opens the real Mission Control, so it needs the screen.
+# promise: #2495
+requires real-mac opens Mission Control, which GitHub's virtual Mac doesn't say it shows (pip-mission-control)
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=mc15
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1200x800
+cra://debug?activate=1
+wait 1
+
+# As on macOS 15.
+cra://debug?shadowMacOS=15
+cra://debug?drawnShadow=before
+expect-log drawn shadow before: system=false drawn=(active|inactive) visible=true below=true
+cra://debug?missionControl=open
+expect-log mission control: showing after open
+expect-log window shadow: out for Mission Control
+cra://debug?drawnShadow=open
+expect-log drawn shadow open: system=false drawn=(active|inactive) visible=false
+cra://debug?missionControl=close
+expect-log mission control: not showing after close
+expect-log window shadow: back after Mission Control
+wait 1
+cra://debug?drawnShadow=after
+expect-log drawn shadow after: system=false drawn=(active|inactive) visible=true below=true
+cra://debug?drawnShadowFits=after
+expect-log drawn shadow fits after: true
+reject-log fault:
