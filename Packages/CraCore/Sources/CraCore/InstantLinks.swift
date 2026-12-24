@@ -337,6 +337,12 @@ public enum InstantLinks {
         """
     }
 
+    public static let frenchFolderTitleInstructions = """
+    Traduis le titre du dossier en français. Traduis les mots courants et garde les noms propres.
+    Exemples : « Toaster Reviews » devient « Avis sur les grille-pain » et « Hiking in Yosemite » devient « Randonnée à Yosemite ».
+    Réponds uniquement avec le titre français dans le champ name.
+    """
+
     private static func checkedFormat(model: Format, phrase: String) -> Format {
         let p = phrase.lowercased()
         // Whole words only: "splitting the bill", "leftover", "manila folders" ask for nothing.
