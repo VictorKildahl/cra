@@ -135,6 +135,7 @@ enum StoreTests {
             { reopenPassesOverALittleWindow() },
             { aLateTitleRetitlesTheVisit() },
             { historyFromBeforeProfilesTakesThemFromChromium() },
+            { pagesDeletedInHistoryLeaveCrasToo() },
             { persistenceFaults() },
             { try sharedEaselNeedsItsDocument() },
             { incognitoStaysOffDisk() },
@@ -3724,6 +3725,71 @@ enum StoreTests {
         expect(suggested(work.id) == ["https://example.com/work-only", "https://example.com/expired"], "Work's bar: \(suggested(work.id))")
         expect(suggested(nil) == ["https://example.com/home-only", "https://example.com/expired"], "Default's bar: \(suggested(nil))")
         expect(store.history["https://example.com/work-only"]?.visitCount == 2, "the entry keeps its visits")
+    }
+
+    /// Pages deleted on Work's chrome://history: Cra forgets the ones Work's Chromium History has no visits to any more,
+    /// their archived tabs too. A page with an earlier visit stays, last visited then, and one only reloaded since; Default
+    /// keeps its own; a container's History changes nothing; one that can't be read takes no archived tab.
+    @MainActor
+    private static func pagesDeletedInHistoryLeaveCrasToo() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        guard let folder = store.profilePath(profile: work.id) else { return expect(false, "Work has a folder") }
+        let gone = "https://example.com/deleted-page?it's", marked = "https://example.com/deleted-bookmark"
+        let often = "https://example.com/deleted-today-only", shared = "https://example.com/deleted-on-work"
+        let reloaded = "https://example.com/deleted-then-reloaded"
+        let urls = [gone, marked, often, shared, reloaded]
+        for url in urls { store.recordVisit(url: url, title: "Page", profile: work.id) }
+        store.recordVisit(url: shared, title: "Page", profile: nil)
+        store.recordQuerySelection(query: "gone", url: gone)
+        store.archiveLittleWindowPage(url: gone, title: "Page", profile: work.id)
+        store.archiveLittleWindowPage(url: gone, title: "Page", profile: nil)
+        store.archiveLittleWindowPage(url: often, title: "Page", profile: work.id)
+        store.archiveLittleWindowPage(url: reloaded, title: "Page", profile: work.id)
+        func archived(_ url: String) -> [String?] { store.archive.filter { $0.item.tab?.url == url }.map(\.sourceProfile) }
+
+        // What Chromium has left: a bookmarked page's row without visits, one visit of an earlier day, and a reload, which
+        // it doesn't count.
+        let earlier = Date(timeIntervalSince1970: 1_600_000_000)
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        sqlite3_open(folder + "/History", &db)
+        sqlite3_exec(db, "CREATE TABLE urls (id INTEGER PRIMARY KEY, url LONGVARCHAR, visit_count INTEGER, last_visit_time INTEGER)", nil, nil, nil)
+        sqlite3_exec(db, "INSERT INTO urls (url, visit_count, last_visit_time) VALUES ('\(marked)', 0, 0)", nil, nil, nil)
+        sqlite3_exec(db, "INSERT INTO urls (url, visit_count, last_visit_time) VALUES ('\(often)', 1, 13244473600000000)", nil, nil, nil)
+        sqlite3_exec(db, "INSERT INTO urls (url, visit_count, last_visit_time) VALUES ('\(reloaded)', 0, 13244473600000000)", nil, nil, nil)
+        sqlite3_exec(db, "CREATE TABLE visits (id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER, transition INTEGER)", nil, nil, nil)
+        sqlite3_exec(db, "INSERT INTO visits (url, visit_time, transition) SELECT id, last_visit_time, 0x30000008 FROM urls WHERE last_visit_time > 0", nil, nil, nil)
+        sqlite3_close(db)
+        func delete(_ urls: [String], on path: String?) {
+            var finished = false
+            store.forgetPagesDeletedInHistory(urls, profilePath: path) { finished = true }
+            let deadline = Date().addingTimeInterval(10)
+            while !finished && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            expect(finished, "the deletion finishes")
+        }
+
+        delete(urls, on: AppPaths.chromiumCache.appendingPathComponent("Container-not-a-profile").path)
+        expect(urls.allSatisfy { store.history[$0] != nil } && archived(gone).count == 2, "a container's History changes nothing")
+
+        delete(urls, on: folder)
+        expect(store.history[gone] == nil && store.history[marked] == nil, "the deleted pages are gone, a bookmarked one too")
+        expect(store.ranking.queriesToSelected["gone"] == nil, "and what was typed for one")
+        expect(store.history[often]?.lastVisit == earlier, "a page with an earlier visit stays: \(String(describing: store.history[often]))")
+        expect(store.history[shared]?.profiles == ["default"], "Default keeps the page it visited itself")
+        expect(archived(gone) == ["default"], "Work's archived tab of a deleted page goes, Default's stays: \(archived(gone))")
+        expect(archived(often) == [work.id.uuidString], "the archived tab of a page that stays is kept")
+        expect(store.history[reloaded] != nil && archived(reloaded) == [work.id.uuidString], "a page reloaded on another day stays")
+        waitForPersistenceWrites()
+        expect(!JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).contains { $0.url == gone }, "history.json no longer has it")
+
+        // A History that isn't a database: the page is forgotten as asked, its archived tab stays.
+        let faults = CraLog.faultCount
+        try? Data(repeating: 7, count: 4096).write(to: URL(fileURLWithPath: folder + "/History"))
+        delete([often], on: folder)
+        expect(store.history[often] == nil, "the deleted page is forgotten")
+        expect(archived(often) == [work.id.uuidString], "but no archived tab goes on a failed read")
+        expect(CraLog.faultCount == faults + 1, "and cra.log says so")
     }
 
     /// A file that can't be read or written says so (a fault) instead of failing silently.
