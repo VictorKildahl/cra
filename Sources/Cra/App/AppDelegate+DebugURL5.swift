@@ -239,7 +239,7 @@ extension AppDelegate {
             return true
         }
         // downloadMotion=<label> (#1747): how the download on the Library button last came or went, whether it shows there
-        // or in the open list, and whether that list is open.
+        // or the open list has taken its place, and whether that list is open.
         if let label = dict["downloadMotion"] {
             let motion = (main.sidebarUI.libraryAnchor as? LibraryButtonView)?.motionReadout ?? "no button"
             CraLog.note("download motion \(label): \(motion) list=\(main.sidebarUI.downloadsListOpen ? "open" : "closed")")

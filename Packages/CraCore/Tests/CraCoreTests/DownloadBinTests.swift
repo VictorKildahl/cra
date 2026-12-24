@@ -91,6 +91,14 @@ struct DownloadBinTests {
         #expect(!DownloadBin.flies(windowVisible: false, onActiveSpace: false, libraryShown: true))
         #expect(!DownloadBin.flies(windowVisible: true, onActiveSpace: true, libraryShown: false))
     }
+
+    /// GitHub #1747: with the downloads list open, the latest download's thumbnail stayed drawn over the Library button
+    /// when Cra found no row for it there: four newer ones, a file moved away.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
+    func nothingIsDrawnOverTheButtonWhileTheListIsOpen() {
+        #expect(!DownloadBin.showsOverButton(listOpen: true))
+        #expect(DownloadBin.showsOverButton(listOpen: false))
+    }
 }
 
 @Suite struct DownloadBinNoCheckTests {

@@ -1,3 +1,4 @@
+#1747  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::nothingIsDrawnOverTheButtonWhileTheListIsOpen  460fca0426bf
 #1747  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theBadgeGoesWithNoCheck  f0adac7cd158
 #1747  Packages/CraCore/Tests/CraCoreTests/DownloadMotionTests.swift::anAddressThrowsNothing  cf40bf01edb7
 #1747  Packages/CraCore/Tests/CraCoreTests/DownloadMotionTests.swift::onlyARunningDownloadGoesBackToTheButton  f84d51a2d151
@@ -24,6 +25,7 @@
 #1747  Tests/Scenarios/download-badge-no-check.scenario  6c0cdde14124
 #1747  Tests/Scenarios/download-cancelled-site.scenario  068b12722a88
 #1747  Tests/Scenarios/download-moves-into-list.scenario  c45f51dd36c1
+#1747  Tests/Scenarios/download-not-in-list-off-button.scenario  90e95d9f6c15
 #1747  Tests/Scenarios/download-tucks-into-library.scenario  e37ef04415ae
 #1747  Tests/Scenarios/downloads-list-waits-in-dock.scenario  9c7aa8e7c152
 #1747  Tests/Scenarios/downloads-tray-covers-banner.scenario  5667738f1e73

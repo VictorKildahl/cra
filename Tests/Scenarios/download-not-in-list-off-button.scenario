@@ -1,0 +1,30 @@
+# promise: #1747
+# While the downloads list is open nothing is drawn over the Library button, also when the list has no row for the
+# download there: here its file is gone. Cra kept drawing it over the button then. ${TRICKLE} keeps an older download
+# running: its ring is back on the button as the list closes. Once it is cancelled, the next close takes the finished
+# one off.
+home
+budget rss=600 stalls50=5
+cra://open?url=${TRICKLE}/trickle.bin
+until-log cra://debug?downloadState=running download state running: running=true .* bin=shown \(file\)
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1 # a click before the page is painted can be lost, and until-log would click again
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+cra://debug?downloadsFolderFile=-tree_01.3mf
+cra://debug?downloadsHover=1
+until-log cra://debug?downloadsList=without downloads list without: trickle\.bin$
+until-log cra://debug?downloadMotion=open download motion open: .* button=in the list list=open$
+# Not drawn, it keeps its hover and clicks.
+until-log cra://debug?downloadState=open download state open: .* bin=shown \(file\), its edge hits the bin
+cra://debug?downloadsHover=0
+until-log cra://debug?downloadMotion=ring download motion ring: .* button=shown list=closed$
+cra://debug?download=cancel
+until-log cra://debug?downloadState=ended download state ended: running=false .* bin=shown \(file\)
+cra://debug?downloadsHover=1
+until-log cra://debug?downloadMotion=again download motion again: .* list=open$
+cra://debug?downloadsHover=0
+# last= still says how the download came: leaving by itself after 30 s reads tucked or gone.
+until-log cra://debug?downloadMotion=closed download motion closed: last=(landed|faded in).* button=none list=closed$

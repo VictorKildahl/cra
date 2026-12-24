@@ -30,6 +30,9 @@ public enum DownloadBin {
     /// The file shows on the bin once its download has stopped running; until then the badge stands in its place.
     public static func showsFile(running: Bool) -> Bool { !running }
 
+    /// Not while the downloads list is open, with a row for the download there or not (#1747).
+    public static func showsOverButton(listOpen: Bool) -> Bool { !listOpen }
+
     /// Whether the badge marks a download that finished with a check before it goes. Arc's doesn't (#1747): the badge
     /// fades as the file lands on the bin, finished or not. Cra popped a check in for 1.2 s.
     public static func marksFinish(finished: Bool) -> Bool { false }

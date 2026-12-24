@@ -3445,7 +3445,7 @@ final class LibraryButtonView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    /// The downloads list was open at the last look: the download on the button is in it (#1747).
+    /// The downloads list was open at the last look (#1747).
     private var listOpen = false
 
     private func observe() {
@@ -3462,15 +3462,9 @@ final class LibraryButtonView: NSView {
             shownDownload = nil
             return
         }
-        let running = DownloadHistory.shared.live.contains { $0.id == download.id && $0.running }
-        let listed = DownloadHistory.shared.recent(incognito: ui.isIncognito).contains { row in
-            switch row {
-            case .live(let l): l.id == download.id
-            case .finished(let e): !download.path.isEmpty && e.path == download.path
-            }
-        }
-        // Seen in the list, a download that ended doesn't come back to the button, as in Arc; a running one does.
-        if closed, listed, !DownloadsTrayMotion.returnsToButton(running: running) {
+        // Any running one: the button's ring is theirs together (#272).
+        let running = DownloadHistory.shared.progress(incognito: ui.isIncognito) != nil
+        if closed, !DownloadsTrayMotion.returnsToButton(running: running) {
             bin.isHidden = true
             shownDownload = nil
             DownloadHistory.shared.cancelBin(window: ui.windowID)
@@ -3479,10 +3473,11 @@ final class LibraryButtonView: NSView {
         }
         bin.isHidden = false
         binImage.contents = download.image
-        // In the open list instead of here, it keeps its hover and clicks: the pointer may rest on it.
-        bin.alphaValue = open && listed ? 0 : active ? 1 : 0.4
-        if closed, listed, !ReduceMotion.isOn, let layer = bin.layer {
-            // Until its row has brought it back.
+        // Not drawn while the list is open, it keeps its hover and clicks: the pointer may rest on it.
+        let drawn = DownloadBin.showsOverButton(listOpen: open)
+        bin.alphaValue = drawn ? (active ? 1 : 0.4) : 0
+        if closed, !ReduceMotion.isOn, let layer = bin.layer {
+            // Not before the list has closed.
             let wait = CABasicAnimation(keyPath: "opacity")
             (wait.fromValue, wait.toValue) = (0, 0)
             wait.duration = DownloadsTrayMotion.closeDuration
@@ -3491,7 +3486,7 @@ final class LibraryButtonView: NSView {
         binTip.text = (download.path as NSString).lastPathComponent
         if shownDownload != download.id {
             shownDownload = download.id
-            if !(open && listed) { drop() }
+            if drawn { drop() }
         }
     }
 
@@ -3558,7 +3553,7 @@ final class LibraryButtonView: NSView {
     }
 
     /// For `cra://debug?downloadMotion` (#1747): how the download on the button last came or went, and whether it shows
-    /// there now or its row in the open list has it.
+    /// there now; "in the list" while the list is open, with a row for it or not.
     private var motion = "none"
     var motionReadout: String {
         "last=\(motion) button=\(bin.isHidden ? "none" : bin.alphaValue == 0 ? "in the list" : "shown")"
