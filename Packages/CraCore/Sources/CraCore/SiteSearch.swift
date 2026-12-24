@@ -413,6 +413,24 @@ public struct SiteSearch: Equatable, Sendable {
         prefJSON?.trimmingCharacters(in: .whitespacesAndNewlines) != "false"
     }
 
+    /// `all` with the addresses changed in Settings ▸ Profiles ▸ Site shortcuts (`AppSettings.siteSearchAddresses`,
+    /// Discussion #2190). A changed site keeps its name, colour and host, and its new host offers it too, once every
+    /// site has had its turn. An address that doesn't parse leaves its site as it was.
+    public static func sites(addresses: [String: String]) -> [SiteSearch] {
+        guard !addresses.isEmpty else { return all }
+        var byNewHost: [SiteSearch] = []
+        let sites = all.map { site -> SiteSearch in
+            guard let address = addresses[site.host],
+                  case .success(let engine) = CustomSearchEngine.parse(address, existing: []) else { return site }
+            let url = engine.chromium.url
+            if engine.keyword != site.host {
+                byNewHost.append(SiteSearch(name: site.name, host: engine.keyword, url: url, color: site.color))
+            }
+            return SiteSearch(name: site.name, host: site.host, url: url, color: site.color)
+        }
+        return sites + byNewHost
+    }
+
     /// Arc 1.170's list, in its order; colours measured off its pills.
     public static let all: [SiteSearch] = [
         SiteSearch(name: "Google Drive", host: "drive.google.com", url: "https://drive.google.com/drive/search?q=%s", color: "#0F9D58"),
