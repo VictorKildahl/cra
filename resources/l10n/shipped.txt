@@ -6,3 +6,4 @@ zh-Hans
 zh-Hant
 tr
 ru
+uk
