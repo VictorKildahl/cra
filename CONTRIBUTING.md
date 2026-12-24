@@ -175,7 +175,7 @@ How:
    English is the key. `%@` is a value Cra fills in (a name, a number); keep each one, and number them (`%1$@`,
    `%2$@`) to change their order. `"trigger.<command id>" = "words";` adds words the command bar finds that command
    by, as Arc's "little arc" finds Little Arc.
-   The live folders' texts and macOS's permission prompts ("Cra would like to access the camera") are in the same file.
+   The live folders' texts and macOS's and iOS's permission prompts ("Cra would like to access the camera") are in the same file.
 2. Counted text ("1 tab", "5 tabs") goes in `Localizable.stringsdict`, with your language's forms (one, few, many,
    other). Copy an entry from `resources/l10n/en.lproj/Localizable.stringsdict` and translate its forms.
 3. See it in Cra before it ships: every Cra carries the languages that don't ship yet too.
