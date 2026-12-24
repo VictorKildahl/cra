@@ -6,6 +6,10 @@ behind-window-blur	UI/Sidebar/NowPlayingFill.swift	1
 behind-window-blur	UI/Windows/ExtensionPopupWindow.swift	1
 behind-window-blur	UI/Windows/FloatingSidebarGround.swift	1
 behind-window-blur	UI/Windows/MainWindowController+SpaceMenu.swift	1
+cdp-page-enable	Services/MCPPage.swift	1
+cdp-page-enable	Services/PageCloseAsk.swift	1
+cdp-page-enable	Services/PageWatchPage.swift	1
+cdp-page-enable	engine/chromium/cra/page_protocol.mm	1
 design-circular-corner	UI/AppKitControls.swift	1
 design-circular-corner	UI/ArcTooltip.swift	1
 design-circular-corner	UI/BackForwardMenuView.swift	2
@@ -375,6 +379,14 @@ design-raw-radius	UI/Windows/ShinyToast.swift	2
 design-raw-radius	UI/Windows/SpaceEditorView.swift	5
 design-raw-radius	UI/Windows/SpaceStyleEditor.swift	5
 importer-without-fixture	Services/Import/FirefoxImporter.swift:Firefox	1
+lazy-view-is-hidden	UI/Sidebar/List/SidebarRowViews.swift	3
+lazy-view-is-hidden	UI/Sidebar/List/SpaceColumnView.swift	1
+lazy-view-is-hidden	UI/SiteControlCenter.swift	1
+mouse-moved-monitor	App/AppDelegate.swift	1
+mouse-moved-monitor	UI/PictureInPicture/PictureInPictureChrome.swift	2
+mouse-moved-monitor	UI/PointerHover.swift	1
+mouse-moved-monitor	UI/ShellView.swift	2
+mouse-moved-monitor	UI/Windows/FloatingSidebar.swift	2
 raw-observation-tracking	UI/Overlays.swift	2
 raw-observation-tracking	UI/Sidebar/DownloadsTray.swift	1
 raw-observation-tracking	UI/Sidebar/LibraryView.swift	1

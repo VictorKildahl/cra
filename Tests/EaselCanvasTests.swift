@@ -115,6 +115,7 @@ enum EaselCanvasTests {
         captureEditor()
         captureText()
         captureShapeHover()
+        captureShapeOutline()
         captureEditorGlides()
         reopenCaptureEditor()
         makeSpace()
@@ -972,6 +973,69 @@ enum EaselCanvasTests {
         print("Easel canvas: a shape on a capture is outlined under the pointer (#2154)")
     }
 
+    /// A circle or rectangle on a capture can be its line alone (#2154): the picker over it has Filled and Outline, what is
+    /// inside it shows through, the next shape drawn is outlined too, and an easel's picker stays Arc's.
+    // promise: #2154
+    @MainActor
+    static func captureShapeOutline() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.close() }
+        let editor = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        let sheet = editor.sheet, picker = sheet.colorPicker
+        func mouse(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: sheet.convert(p, to: nil), modifierFlags: [], timestamp: 1,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+        }
+        func draw(_ tool: Easel.Tool, _ a: NSPoint, _ b: NSPoint) {
+            sheet.tool = tool
+            sheet.mouseDown(with: mouse(.leftMouseDown, a))
+            sheet.mouseDragged(with: mouse(.leftMouseDragged, b))
+            sheet.mouseUp(with: mouse(.leftMouseUp, b))
+            sheet.tool = .pointer
+        }
+        func press(outline: Bool) {
+            let r = picker.fillRect(outline: outline)
+            picker.mouseDown(with: mouse(.leftMouseDown, picker.convert(NSPoint(x: r.midX, y: r.midY), to: sheet)))
+        }
+        /// How far from white the middle of a shape is.
+        func tint(_ item: Easel.Item) -> CGFloat {
+            let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds)!
+            sheet.cacheDisplay(in: sheet.bounds, to: rep)
+            let k = CGFloat(rep.pixelsWide) / sheet.bounds.width
+            let c = rep.colorAt(x: Int((item.frame.x + item.frame.width / 2) * Double(k)), y: Int((item.frame.y + item.frame.height / 2) * Double(k)))!
+                .usingColorSpace(.deviceRGB)!
+            return c.alphaComponent * (3 - c.redComponent - c.greenComponent - c.blueComponent)
+        }
+        draw(.rectangle, NSPoint(x: 100, y: 200), NSPoint(x: 300, y: 320))
+        _ = sheet.pick(index: 0)
+        precondition(!picker.isHidden && picker.offersFill && picker.outlined == false, "a rectangle on a capture is filled, and can be outlined")
+        precondition(tint(sheet.document.items[0]) > 0.3, "its fill shows: \(tint(sheet.document.items[0]))")
+        press(outline: true)
+        precondition(sheet.document.items[0].outlined == true && picker.outlined == true, "Outline takes the fill away")
+        precondition(tint(sheet.document.items[0]) < 0.05, "what is inside it shows through: \(tint(sheet.document.items[0]))")
+        // Arc's colours are where they were, and still pick a colour.
+        let purple = picker.dotRect(row: 1, column: 2)
+        picker.mouseDown(with: mouse(.leftMouseDown, picker.convert(NSPoint(x: purple.midX, y: purple.midY), to: sheet)))
+        precondition(sheet.document.items[0].shade == .purple && sheet.document.items[0].outlined == true, "an outlined one takes a colour")
+        draw(.ellipse, NSPoint(x: 400, y: 200), NSPoint(x: 520, y: 320))
+        precondition(sheet.document.items.last!.kind == .ellipse && sheet.document.items.last!.outlined == true, "the next shape is outlined too")
+        draw(.arrow, NSPoint(x: 600, y: 200), NSPoint(x: 700, y: 300))
+        precondition(sheet.document.items.last!.outlined == nil, "an arrow has no fill to leave out")
+        _ = sheet.pick(index: 2)
+        precondition(!picker.offersFill && picker.frame.width == EaselColorPicker.size.width, "and its picker is Arc's")
+        _ = sheet.pick(index: 0)
+        press(outline: false)
+        precondition(sheet.document.items[0].outlined == nil && tint(sheet.document.items[0]) > 0.3, "Filled brings the fill back")
+        sheet.undo(nil)
+        precondition(sheet.document.items[0].outlined == true, "and Undo takes that back")
+
+        let easel = EaselSheetView(document: Easel(items: [Easel.Item(kind: .rectangle, frame: .init(x: 100, y: 200, width: 120, height: 80))]))
+        easel.frame = NSRect(x: 0, y: 0, width: 800, height: 600)
+        _ = easel.pick(index: 0)
+        precondition(!easel.colorPicker.isHidden && !easel.colorPicker.offersFill, "an easel's picker is Arc's")
+        print("Easel canvas: a circle or rectangle on a capture can be an outline (#2154)")
+    }
+
     /// Text on a capture is Arc's (#2154): white and centred on a black band that hugs each line, in a box as wide as its
     /// placeholder where longer text wraps, with no colours to pick; it goes into the capture with its band, and a box
     /// nothing was typed in doesn't. It was the easel's plain text, lost on a page of its own colour.
@@ -1342,6 +1406,20 @@ enum EaselCanvasTests {
         liveSheet.setLive(true, for: capture.id)
         precondition(made.count == 1, "showing the live website starts its page")
         precondition(made[0].isSeen() == window.occlusionState.contains(.visible), "and it takes pictures only while the window is in sight")
+        // Scrolled out of the pane, a card's page takes no pictures; its edge showing is enough to take them again.
+        let pane = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        liveSheet.setFrameSize(NSSize(width: 1000, height: 3000))
+        pane.documentView = liveSheet
+        window.contentView = pane
+        liveSheet.windowIsSeen = { _ in true }
+        for (y, seen) in [(0, false), (810, true), (1300, true), (1390, true), (1410, false)] as [(CGFloat, Bool)] {
+            pane.contentView.scroll(to: NSPoint(x: 0, y: y))
+            precondition(made[0].isSeen() == seen, "scrolled to \(y), the live card is \(seen ? "in" : "out of") view")
+        }
+        pane.contentView.scroll(to: NSPoint(x: 0, y: 1300))
+        liveSheet.windowIsSeen = { _ in false }
+        precondition(!made[0].isSeen(), "a card in view takes no pictures while its window is out of sight")
+        window.contentView = liveSheet
         made[0].onFrame(NSImage(size: NSSize(width: 200, height: 100)))
         precondition(liveSheet.liveImages[capture.id] != nil, "the page's pictures reach the card")
         liveSheet.mouseDown(with: mouse(.leftMouseDown, NSPoint(x: 300, y: 1300), 1))

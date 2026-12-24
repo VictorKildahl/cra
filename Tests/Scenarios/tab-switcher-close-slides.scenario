@@ -1,0 +1,42 @@
+# promise: #2473
+# A card closed in the tab switcher (⌘W): the cards after it slide one place into theirs, as in Arc, and the ones before
+# it stay. The sixth tab, which fills the row, slides in with them. With Reduce motion on they are in place at once.
+budget rss=1100 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?reduceMotion=off
+cra://open?url=${PAGE}?n=1
+wait 1
+cra://open?url=${PAGE}?n=2
+wait 1
+cra://open?url=${PAGE}?n=3
+wait 1
+cra://open?url=${PAGE}?n=4
+wait 1
+cra://open?url=${PAGE}?n=5
+wait 1
+cra://open?url=${PAGE}?n=6
+wait 2
+
+cra://debug?switcher=held
+wait 0.5
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=1/5 Fixture 4
+cra://debug?switcher=slide
+expect-log tab switcher slide: 01111 moving=01111
+
+# Five tabs left, all on the row: the third closes and only the two after it move.
+cra://debug?key=%EF%9C%83,124,262144&page=1&app=1
+wait 0.5
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=2/4 Fixture 2
+cra://debug?switcher=slide
+expect-log tab switcher slide: 0011 moving=0011
+
+cra://debug?reduceMotion=on
+cra://debug?key=w,13,1310720&page=1&app=1
+until-log cra://debug?switcher=state tab switcher state: open=1 card=2/3 Fixture 1
+cra://debug?switcher=slide
+expect-log tab switcher slide: none
+cra://debug?modifierFlags=0
+until-log cra://debug?selectedTab=after selected tab after: .*n=1
+reject-log fault:

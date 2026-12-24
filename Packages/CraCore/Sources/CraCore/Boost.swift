@@ -186,12 +186,14 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    /// A new Boost's name on `host`: "My Boost", then "My Boost 2", "My Boost 3"… past the ones the site has.
+    /// A new Boost's name on `host`, in Cra's language: "My Boost", then "My Boost 2", "My Boost 3"… past the ones the
+    /// site has.
     public static func newName(forHost host: String, in boosts: [Boost]) -> String {
         let site = siteHost(host)
         let taken = Set(boosts.filter { siteHost($0.host) == site }.map(\.name))
-        if !taken.contains("My Boost") { return "My Boost" }
-        return (2...).lazy.map { "My Boost \($0)" }.first { !taken.contains($0) }!
+        let name = L10n.tr("My Boost")
+        if !taken.contains(name) { return name }
+        return (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) }!
     }
 
     /// The boost for a page, if one applies: same host, or a subdomain of it.

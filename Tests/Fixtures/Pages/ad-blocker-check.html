@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>ad blocker check fixture</title>
+<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+<body>
+<script>
+// As the check YouTube shows some signed-in accounts: an inline script looks at the page's own fetch.
+(function (w, f) { w.inlineCheck = 'ran'; })(window,"fetch");
+</script>
+<script>
+// A later script takes a fetch out of an empty frame, and reads whether the page's own was changed.
+window.look = () => {
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const part = document.createDocumentFragment();
+  const second = document.createElement('iframe');
+  part.appendChild(second);
+  document.body.appendChild(part);
+  const own = f => f === window.fetch ? 'page' : 'clean';
+  const prints = String(window.fetch) === 'function fetch() { [native code] }' ? 'native' : 'changed';
+  return [window.inlineCheck || 'removed', own(frame.contentWindow.fetch), own(second.contentWindow.fetch), prints].join();
+};
+</script>
+</body>

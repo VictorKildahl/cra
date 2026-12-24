@@ -1,0 +1,32 @@
+# promise: #2650
+# A question a button in Settings asks takes clicks. Asked from inside the SwiftUI button's action, the question's own
+# buttons took no click until that action returned, which it didn't while the question waited: Cancel and Clear only
+# answered to their keys. The hooks click both the page's button and the question's as a person's click arrives.
+home
+cra://open?url=${PAGE}
+wait 1
+
+# Settings, System, Reports, Export: Clear…, then Cancel (Clear would empty the recording the run is
+# checked against).
+cra://debug?settingsPane=performance
+wait 1
+cra://debug?settingsSegment=2
+expect-log settings segment 2: picked
+wait 1
+cra://debug?clickNextDialog=Cancel
+cra://debug?settingsClick=Clear…
+expect-log settings click Clear…: clicked
+wait 4
+expect-log next dialog Clear the performance recording\?: Cancel answered
+
+# Profiles: Rebuild from Arc… (a made-up Arc) has something to say.
+cra://debug?settingsPane=profiles
+wait 1
+cra://debug?settingsEnd=1
+wait 1
+cra://debug?clickNextDialog=OK
+cra://debug?settingsClick=Rebuild%20from%20Arc…
+expect-log settings click Rebuild from Arc…: clicked
+wait 4
+expect-log next dialog .*: OK answered
+reject-log next dialog .* not answered

@@ -100,6 +100,7 @@ enum ExtensionPopupWindowTests {
         dragsItsTitleBarWithThePageItself()
         keepsADragWithARealMouse()
         showsAsAPopoverWhenAttachedToItsIcon()
+        opensAsArcsWindowWithNoIconToPointAt()
         print("Extension popup window: \(checks) checks passed")
     }
 
@@ -898,6 +899,43 @@ enum ExtensionPopupWindowTests {
                "the material is the popover's first layer, under the page (#1787)")
         expect(popup.debugPageLayering == "page beside the material, corners=\(Int(ExtensionPopover.cornerRadius))",
                "the page lies beside the material and rounds its own corners (#1787)")
+    }
+
+    // promise: #2434
+    /// "Attach popups to their icon" with no icon to point at (the toolbar hidden, no button pressed): the popup is Arc's
+    /// titled window, its top left at the window's corner, and grows to the right. So is the window for the popup's page
+    /// with no tab open.
+    @MainActor
+    private static func opensAsArcsWindowWithNoIconToPointAt() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "extensionPopupWindowOffset")
+        ExtensionPopupWindow.style = { .popover }
+        defer { ExtensionPopupWindow.style = { .window } }
+        guard let screen = NSScreen.main?.visibleFrame else { fatalError("No screen") }
+        let corner = NSPoint(x: screen.minX + 100, y: screen.maxY - 50)
+        let page = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 314, height: 214),
+                            styleMask: [.borderless], backing: .buffered, defer: false)
+        page.isReleasedWhenClosed = false
+        ExtensionPopupWindow.present(page, anchor: corner, edge: .topLeft, style: .window)
+        guard let frame = page.parent as? ExtensionPopupWindow else { fatalError("Popup frame missing") }
+        expect(frame.styleMask.contains(.titled) && frame.isMovable && ExtensionPopupWindow.shownTip == nil,
+               "with no icon the popup is Arc's titled window, with no arrow (#2434)")
+        expect(frame.frame.minX == corner.x && frame.frame.maxY == corner.y, "its top left is on the window's corner (#2434)")
+        frame.performClose(nil)
+
+        let app = AppDelegate()
+        let owner = NSWindow(contentRect: NSRect(x: screen.minX + 60, y: screen.minY + 100, width: 240, height: 180),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        owner.orderFront(nil)
+        defer { ExtensionPageWindow.dismiss(owner: owner); owner.orderOut(nil) }
+        ExtensionPageWindow.open(url: "chrome-extension://corner/popup.html", anchor: corner, edge: .topLeft, style: .window,
+                                 app: app, owner: owner, profilePath: "test")
+        guard let own = owner.childWindows?.first(where: { $0 is ExtensionPageWindow }) as? ExtensionPageWindow else {
+            fatalError("The page window should open")
+        }
+        expect(own.styleMask.contains(.titled) && own.popoverTip == nil && own.frame.minX == corner.x && own.frame.maxY == corner.y,
+               "Cra's own window for the popup's page opens at the same corner, with no arrow (#2434)")
     }
 
     /// Esc in an extension's popup page in Cra's own window (a WebKit page's popup): the page gets it first, and one the

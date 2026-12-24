@@ -1,0 +1,23 @@
+# A window meant for full screen whose entry macOS fails behind the lock screen, as when a restarted Mac starts Cra before
+# the person has unlocked it: it stayed windowed for good (#2587). The unlock asks again, once.
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+# promise: #2587
+requires screen
+budget rss=700 stalls50=5
+cra://open?url=${PAGE}?n=first
+wait 3
+cra://debug?fullscreen=1
+wait 3
+cra://debug?screenLocked=1
+cra://debug?failFullScreenEntry=1
+cra://action/newWindow
+expect-log full screen: failed behind the lock screen, asks again once unlocked
+cra://dismiss
+until-log cra://debug?windowState=locked window state locked: main1 fullscreen=0 visible=1
+reject-log failed to enter, trying once more
+cra://debug?screenLocked=0
+until-log cra://debug?windowState=unlocked window state unlocked: main1 fullscreen=1 visible=1 onSpace=1
+cra://action/closeWindow
+wait 3
+cra://debug?fullscreen=0
+wait 3

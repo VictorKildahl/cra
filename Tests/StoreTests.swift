@@ -249,6 +249,7 @@ enum StoreTests {
             { blankWindows() },
             { blankWindowWithoutItsWindow() },
             { tornOffTabMovesToABlankWindow() },
+            { draggedOutWindowShowsFavorites() },
             { tornOffTabKeepsItsProfile() },
             { archiveTabsBelow() },
             { archiveTabsAboveAndOthers() },
@@ -268,6 +269,7 @@ enum StoreTests {
             { fullSplitTakesNoMorePanes() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
+            { recentTabsTakeDuplicates() },
             { recentTabsOnlyThisSession() },
             { recentTabsKeepTheLaunchTabLeftBySpace() },
             { recentTabsPerWindow() },
@@ -11251,6 +11253,72 @@ enum StoreTests {
         expect(reloaded.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    // promise: #2589
+    /// "Show Favorites in dragged-out windows": the window lists the Favorites of the space its tab came from, a click opens
+    /// one as a tab of that window, and closing it leaves them where they live.
+    @MainActor
+    private static func draggedOutWindowShowsFavorites() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sharedBefore = store.settings.sharedFavorites
+        defer {
+            store.setFavoritesShared(sharedBefore)
+            store.settings.favoritesInDraggedOutWindows = false
+            store.saveAll()
+        }
+        store.setFavoritesShared(false)
+        store.settings.favoritesInDraggedOutWindows = false
+        let home = store.createSpace(title: "Favorites Home", emoji: "🏠").id
+        let main = store.activeWindowID
+        let mail = store.createTab(url: "https://mail.example/", in: home, window: main)
+        store.addToFavorites(mail.id, in: home)
+        let torn = store.createTab(url: "https://example.com/torn-with-favorites", in: home, window: main)
+        store.selectTab(mail.id, window: main)
+        let blank = store.addBlankWindow(frame: nil).id
+        let own = store.focusedSpaceID(window: blank)
+        store.moveToBlankWindow(torn.id, window: blank)
+        func shown(_ window: UUID) -> [UUID] {
+            store.children(of: store.shownFavoritesID(of: store.space(store.focusedSpaceID(window: window))!)).map(\.id)
+        }
+        expect(shown(blank).isEmpty && !store.openDraggedOutFavorite(mail.id, window: blank), "off, a dragged-out window has no Favorites (Arc)")
+
+        store.settings.favoritesInDraggedOutWindows = true
+        expect(shown(blank) == [mail.id], "on, it shows its space's Favorites, a window already open too")
+        let plain = store.addBlankWindow(frame: nil).id
+        expect(shown(plain).isEmpty, "a Blank Window from its shortcut stays empty")
+        store.removeWindow(plain)
+        expect(!store.openDraggedOutFavorite(mail.id, window: main), "the main window opens the Favorite itself")
+
+        expect(store.openDraggedOutFavorite(mail.id, window: blank), "a click opens it there")
+        let copy = store.selectedTab(window: blank)
+        expect(copy?.id != mail.id && copy?.tab?.url == "https://mail.example/" && copy.flatMap { store.spaceID(ofItem: $0.id) } == own,
+               "as a tab of that window")
+        expect(store.selectedTabID(window: main) == mail.id && store.isFavorite(mail.id), "the main window keeps the Favorite open")
+        expect(store.showsDraggedOutFavorite(mail.id, window: blank), "its tile is lit")
+        store.updateTab(copy!.id, url: "https://mail.example/inbox/7")
+        store.selectTab(torn.id, window: blank)
+        expect(!store.showsDraggedOutFavorite(mail.id, window: blank), "and not once another tab is open")
+        let count = store.tabs(under: store.space(own)!.todayContainerID).count
+        store.openDraggedOutFavorite(mail.id, window: blank)
+        expect(store.selectedTabID(window: blank) == copy?.id && store.tabs(under: store.space(own)!.todayContainerID).count == count,
+               "the next click goes back to that tab")
+
+        // Dragged on from there, the new window has the same Favorites.
+        let second = store.addBlankWindow(frame: nil).id
+        store.moveToBlankWindow(torn.id, window: second)
+        expect(shown(second) == [mail.id], "a tab dragged out of a dragged-out window takes the Favorites along")
+        store.removeWindow(second)
+
+        store.saveAll()
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.shownFavoritesID(of: reloaded.space(own)!) == reloaded.space(home)!.favoritesContainerID, "a relaunch keeps them")
+
+        store.setFavoritesShared(true)
+        expect(shown(blank).contains(mail.id), "with Favorites shared it shows its profile's")
+        store.removeWindow(blank)
+        expect(store.item(mail.id) != nil && store.isFavorite(mail.id) && store.item(copy!.id) == nil && store.integrityProblems().isEmpty,
+               "closing the window takes its tabs and leaves the Favorites")
+    }
+
     // promise: #219
     /// A tab dragged out of every window moves into a new Blank Window (Arc 1.172): it leaves its
     /// space, opens there, and the window it left shows no tab. "Move to…" sends it to a space.
@@ -11987,6 +12055,44 @@ enum StoreTests {
         clock.advance(by: 1)
         store.selectTab(link.id)
         expect(store.recentTabs(in: sid, limit: .max) == [link.id, source.id, older.id], "on it, the next tab is the one it came from")
+    }
+
+    // promise: #2575
+    /// Arc's ⌃Tab after Duplicate Tab (#2575): the copy is next after the current tab, so duplicate and ⌃Tab lands on it.
+    /// It is still saved read and never visited, as Arc saves it (#600), so a relaunch doesn't list it.
+    @MainActor
+    private static func recentTabsTakeDuplicates() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let sid = store.createSpace(title: "Duplicates in ⌃Tab", emoji: "👯").id
+        let older = store.createTab(url: "https://example.com/older", in: sid)
+        clock.advance(by: 1)
+        let source = store.createTab(url: "https://example.com/source", in: sid)
+        clock.advance(by: 1)
+        guard let copy = store.duplicateTab(source.id) else { return expect(false, "a tab duplicates") }
+        expect(store.recentTabs(in: sid, limit: .max) == [source.id, copy.id, older.id],
+               "the copy comes right after the current tab, before the one visited earlier")
+        expect(copy.tab?.timeLastActiveAt == nil && !copy.isUnread, "and is still saved read and never visited")
+        clock.advance(by: 1)
+        store.selectTab(copy.id)
+        expect(store.recentTabs(in: sid, limit: .max) == [copy.id, source.id, older.id], "on it, the next tab is the one it was copied from")
+        clock.advance(by: 1)
+        store.selectTab(older.id)
+        expect(store.recentTabs(in: sid, limit: .max) == [older.id, copy.id, source.id], "after that it counts by when it was shown")
+
+        let left = store.createTab(url: "https://example.com/left", in: sid)
+        let right = store.createTab(url: "https://example.com/right", in: sid)
+        guard let split = store.createSplit(with: [left.id, right.id]) else { return expect(false, "the split is made") }
+        store.selectTab(right.id)
+        clock.advance(by: 1)
+        guard let twin = store.duplicateSplit(split.id) else { return expect(false, "a split duplicates") }
+        let cards = store.recentCards(in: sid, limit: .max)
+        expect(cards.map(\.id).prefix(2) == [split.id, twin.id] && cards[1].opens == twin.split?.focusTabID,
+               "a split's copy is one card, next after the split, and opens on the copy of its focused pane")
+
+        store.archiveTab(copy.id, reason: .manual)
+        expect(!store.recentTabs(in: sid, limit: .max).contains(copy.id), "a closed copy leaves it")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     // promise: #554

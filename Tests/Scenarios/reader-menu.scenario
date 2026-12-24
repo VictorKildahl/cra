@@ -1,0 +1,5 @@
+# Reader's Aa menu (#2595): the page's four themes by name, the picked one marked, with no name or label cut off. In the
+# segmented control before it, "Automatic" was cut to "Auto…".
+until-log cra://debug?readerMenu=default reader menu default: Automatic\* Light Sepia Dark cut=0$
+cra://debug?readerSettings=font:sans,size:26,width:wide,theme:sepia
+until-log cra://debug?readerMenu=sepia reader menu sepia: Automatic Light Sepia\* Dark cut=0$

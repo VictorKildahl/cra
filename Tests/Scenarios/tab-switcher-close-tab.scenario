@@ -1,6 +1,6 @@
 # promise: #2473
 # ⌘W in the open tab switcher (⌃Tab) closes the highlighted card's tab, as in Arc: the cards after it move up and the
-# next recent tab fills the row. ⌃ is held, so the key comes as ⌃⌘W. The switcher stays open for the next one, and
+# next recent tab fills the row. ⌃ is held, so the key comes as ⌃⌘W; ⌃W, Arc's own key, does the same. The switcher stays open for the next one, and
 # letting go of ⌃ goes to the card highlighted then. A Favorite leaves the switcher too, which Arc's didn't. A page that
 # asks "Leave site?" closes the switcher, so its question is in front. Before, the switcher swallowed ⌘W.
 budget rss=1100 stalls50=40
@@ -28,9 +28,6 @@ cra://debug?switcher=state
 expect-log tab switcher state: open=1 card=1/5 Fixture 6
 cra://debug?key=w,13,1310720&page=1&app=1
 until-log cra://debug?switcher=state tab switcher state: open=1 card=1/5 Fixture 5
-# W with ⌃ alone isn't Close Tab.
-cra://debug?key=w,13,262144&page=1&app=1
-wait 0.5
 # The last card closes: the last tab takes its place, and once no tab is left to fill the row it goes to the one before.
 cra://debug?key=%EF%9C%82,123,262144&page=1&app=1
 cra://debug?key=%EF%9C%82,123,262144&page=1&app=1
@@ -39,7 +36,8 @@ cra://debug?switcher=state
 expect-log tab switcher state: open=1 card=4/5 Fixture 2
 cra://debug?key=w,13,1310720&page=1&app=1
 until-log cra://debug?switcher=state tab switcher state: open=1 card=4/5 Fixture 1
-cra://debug?key=w,13,1310720&page=1&app=1
+# W with ⌃ alone, as in Arc.
+cra://debug?key=w,13,262144&page=1&app=1
 until-log cra://debug?switcher=state tab switcher state: open=1 card=3/4 Fixture 3
 # Letting go of ⌃ goes to the card highlighted now.
 cra://debug?modifierFlags=0

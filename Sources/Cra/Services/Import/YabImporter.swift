@@ -63,7 +63,7 @@ enum YabImporter {
     static func plan(supportDir dir: URL, pinsInEverySpace: Bool?) throws -> ImportPlan {
         var spaces: [[String: Any]] = [["id": firstID, "name": "Personal", "icon": "🏠", "ownSignIns": false]]
         if let data = try? Data(contentsOf: dir.appendingPathComponent("spaces.json")) {
-            guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw ImportError.unreadable("Yab's spaces") }
+            guard let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw ImportError.unreadableSpaces("Yab") }
             if !list.isEmpty { spaces = list }
         }
         let shared = entries(dir.appendingPathComponent("session-\(sharedPinsID).json"))

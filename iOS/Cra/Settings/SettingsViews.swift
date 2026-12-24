@@ -562,7 +562,7 @@ struct BlockListsView: View {
                     } else if let list {
                         // A list with full rules (#570) says how many apply once they're read.
                         let summary = lists.rules[address].map(CustomBlocklist.summary) ?? L10n.tr("Reading the list…")
-                        Text(L10n.tr("\(summary) · Updated \(list.fetched.formatted(.relative(presentation: .named)))"))
+                        Text(L10n.tr("\(summary) · Updated \(list.fetched.formatted(.relative(presentation: .named).locale(L10n.locale)))"))
                     } else {
                         Text(L10n.tr("Fetching…"))
                     }

@@ -147,8 +147,8 @@ takes fixes to help pages, copy and layout under the same rules (`/take`, the CL
 ## Translating Cra
 
 Cra shows its own text (menus, the command bar, Settings, dialogs, the sidebar, the iPhone app) in the Mac's or
-iPhone's first language, once that language is translated well enough, and in English until then. There is no
-language picker: Cra follows the system. Websites keep their own language.
+iPhone's first language, once that language is translated well enough, and in English until then. On the Mac,
+Settings ▸ General ▸ Language picks another of Cra's languages. Websites keep their own language.
 
 - **One maintainer per language.** Say on [Discussion #240](https://github.com/crabrowser/cra/discussions/240)
   which language you take. That person keeps the language's file and reviews other people's changes to it.
@@ -175,6 +175,7 @@ How:
    English is the key. `%@` is a value Cra fills in (a name, a number); keep each one, and number them (`%1$@`,
    `%2$@`) to change their order. `"trigger.<command id>" = "words";` adds words the command bar finds that command
    by, as Arc's "little arc" finds Little Arc.
+   The live folders' texts and macOS's and iOS's permission prompts ("Cra would like to access the camera") are in the same file.
 2. Counted text ("1 tab", "5 tabs") goes in `Localizable.stringsdict`, with your language's forms (one, few, many,
    other). Copy an entry from `resources/l10n/en.lproj/Localizable.stringsdict` and translate its forms.
 3. See it in Cra before it ships: every Cra carries the languages that don't ship yet too.

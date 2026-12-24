@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 @main
 @MainActor enum LinkSummaryImageTests {
@@ -82,7 +84,28 @@ import Foundation
         expect(await early.value == nil, "already-cancelled image work returns immediately")
         stats = try await records(port)
         expect(stats["/never-started"] == nil, "already-cancelled image work makes no wire request")
+        downsampling()
         print("Link summary image transport: \(checks) checks passed")
+    }
+
+    /// A picture is kept no wider than the card ever draws it, the right way up, and a small one is left alone.
+    private static func downsampling() {
+        func jpeg(_ w: Int, _ h: Int, orientation: Int = 1) -> Data {
+            let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            let out = NSMutableData(), file = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(file, context.makeImage()!, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+            CGImageDestinationFinalize(file)
+            return out as Data
+        }
+        func size(_ data: Data) -> [Int]? { LinkSummaryImageFetch.downsampled(data).map { [$0.width, $0.height] } }
+        expect(size(jpeg(4000, 2000)) == [900, 450], "a wide photo is decoded at the width the card draws")
+        expect(size(jpeg(1200, 2400)) == [900, 1800], "a tall one keeps that width too")
+        expect(size(jpeg(4000, 2000, orientation: 6)) == [900, 1800], "a photo stored on its side is turned upright first")
+        expect(size(jpeg(4000, 400)) == [2000, 200], "a very wide one still fills the card's strip at 2x")
+        expect(size(jpeg(3000, 150)) == nil, "and is left alone when it is lower than the strip")
+        expect(size(jpeg(900, 473)) == nil && size(jpeg(800, 2000)) == nil, "a picture no wider than the card is left as it is")
+        expect(size(Data("<svg/>".utf8)) == nil && size(Data()) == nil, "what ImageIO can't read is left to NSImage")
     }
 
     private static func records(_ port: Int) async throws -> [String: [String: Any]] {

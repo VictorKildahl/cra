@@ -36,6 +36,7 @@ enum PictureInPictureOverlayTests {
         restingFingersThatDontPinchLeaveTheWindow()
         playbackKeysGoToTheVideo()
         hardwareArrowsSeek()
+        backToTabGivesTheKeysBackFirst()
         aSwipeLetGoStaysAndAFlickGoesToACorner()
         aPointerMoveEndsASwipeWhoseLiftWasLost()
         theCursorGoesByWhereThePointerIs()
@@ -396,6 +397,28 @@ enum PictureInPictureOverlayTests {
         expect(secondOverlay.firstResponder === secondOverlay.contentView, "a click on another desktop assigns the PiP gesture responder")
         chrome.desktopActivationBlocked = nil
         close(secondTarget, secondOverlay)
+        chrome.actions = nil
+        close(target, overlay)
+    }
+
+    // promise: #2585
+    /// Back to Tab while Cra still comes forward for a press on the window: its own windows may take the keyboard before
+    /// the tab's window is asked to.
+    @MainActor
+    private static func backToTabGivesTheKeysBackFirst() {
+        let chrome = PictureInPictureChrome.shared
+        var did: [String] = []
+        let (target, overlay) = pip()
+        chrome.actions = PictureInPictureActions(backToTab: { did.append("back") }, togglePlayback: {}, skip: { _ in }, close: {})
+        chrome.windowsComingForward = { did.append("held"); return { _ in } }
+        chrome.windowsTakeKeysAgain = { did.append("keys") }
+        chrome.pressed(on: overlay, craActive: false)
+        expect(did == ["held"], "the press holds Cra's windows back (#741): \(did)")
+        chrome.backToTab()
+        expect(did == ["held", "keys", "back"], "Back to Tab lets them have the keyboard first: \(did)")
+        expect(!chrome.isInFrontForWindow, "and Cra is in front for good")
+        chrome.windowsComingForward = nil
+        chrome.windowsTakeKeysAgain = nil
         chrome.actions = nil
         close(target, overlay)
     }
