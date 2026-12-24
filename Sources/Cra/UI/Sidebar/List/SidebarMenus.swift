@@ -198,7 +198,10 @@ enum SidebarMenus {
         containerItems(menu, [id], list: list)
         // On cards every folder is a group, and Move to Group ▸ lists each folder Move to Folder ▸ does, Today's groups
         // too, so the menu has only Dia's Move to Group ▸.
-        if !store.settings.folderCards { moveToFolderItems(menu, id, list: list) }
+        if !store.settings.folderCards {
+            moveToFolderItems(menu, id, list: list)
+            newHeaderItem(menu, [id], list: list)
+        }
         menu.addItem(.separator())
         // Not in Arc (Zen's Unload Tab; asked on X, Victor 5 Dec 2026): dimmed while the tab has no live page (TabUnload).
         add(menu, action: "unloadTab", L10n.tr("Unload Tab"), enabled: TabUnload.isEnabled(awake: ui.awakeTabIDs.contains(id))) {
@@ -351,6 +354,23 @@ enum SidebarMenus {
         add(sub, TabGroupEdits.moveToNewRow(cards: cards)) { ui.renamingID = store.createFolder(with: [moving]).id }
     }
 
+    private static func newHeaderItem(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
+        let store = list.store, ui = list.ui
+        guard store.tabsForNewHeader(ids) != nil else { return }
+
+        add(menu, L10n.plural("New Header with %lld Items", one: "New Header with %lld Item", ids.count)) {
+            guard let window = list.window ?? AppDialog.parentWindow else { return }
+            let dialog = AppDialog(title: L10n.tr("New Tab Header"), actions: [DialogAction(L10n.tr("Create")), .cancel],
+                                   input: "", placeholder: L10n.tr("Header name"), requiresInput: true)
+            dialog.present(over: window) { response in
+                guard response == .alertFirstButtonReturn else { return }
+                if store.createTabHeader(named: dialog.input ?? "", with: ids) != nil {
+                    ui.clearPicks()
+                }
+            }
+        }
+    }
+
     /// The menu on a tab that is one of several picked with ⌘/⇧-click (#356): Arc's rows for every
     /// pick at once, from PickedTabsMenu. `ids` are the picks in sidebar order, `clicked` the row.
     static func picked(_ ids: [UUID], clicked: UUID, list: SpaceListView) -> NSMenu {
@@ -432,19 +452,7 @@ enum SidebarMenus {
                             ui.renamingID = store.createFolder(with: ids).id
                         }
                     }
-                    if store.tabsForNewHeader(ids) != nil {
-                        add(menu, L10n.plural("New Header with %lld Items", one: "New Header with %lld Item", ids.count)) {
-                            guard let window = list.window ?? AppDialog.parentWindow else { return }
-                            let dialog = AppDialog(title: L10n.tr("New Tab Header"), actions: [DialogAction(L10n.tr("Create")), .cancel],
-                                                   input: "", placeholder: L10n.tr("Header name"), requiresInput: true)
-                            dialog.present(over: window) { response in
-                                guard response == .alertFirstButtonReturn else { return }
-                                if store.createTabHeader(named: dialog.input ?? "", with: ids) != nil {
-                                    ui.clearPicks()
-                                }
-                            }
-                        }
-                    }
+                    newHeaderItem(menu, ids, list: list)
                 case "archive":
                     // Arc archives every pick, pinned ones too, without asking; a Today tab goes as ⌘W does, and on cards
                     // takes a group whose last tab it is, as ⌘W over the picks does. With folders picked it is Delete: each
