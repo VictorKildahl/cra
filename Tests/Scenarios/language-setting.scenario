@@ -2,6 +2,7 @@
 # Settings ▸ General ▸ Language. The Mac's languages are German, Turkish, English, which is English for Cra; settings.json
 # has Turkish chosen, and Cra is in Turkish from the launch on. Same as Mac and Cra's languages are in the menu, each
 # named in itself, and picking another asks for a restart; after it Cra is in that language.
+# A language that ships later (resources/l10n/shipped.txt) may stand between the ones named here.
 budget rss=600 stalls50=14
 arg -AppleLanguages
 arg (de-DE, tr-DE, en-DE)
@@ -17,7 +18,7 @@ wait 1
 cra://debug?settingsPane=general
 wait 1
 cra://debug?languageMenu=seeded
-expect-log language menu seeded: running tr, setting tr, menu Türkçe, restart 0, items [^,]+,English,Türkçe,Русский,简体中文,繁體中文$
+expect-log language menu seeded: running tr, setting tr, menu Türkçe, restart 0, items [^,]+,English,(.+,)?Türkçe,(.+,)?Русский,(.+,)?日本語,(.+,)?简体中文,繁體中文(,.+)?$
 cra://debug?languageMenu=russian&pick=Русский
 expect-log language menu russian: running tr, setting ru, menu Русский, restart 1, items
 cra://debug?languageMenu=back&pick=Türkçe
