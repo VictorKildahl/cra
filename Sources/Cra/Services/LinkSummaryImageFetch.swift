@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// Preview-only image bytes. The card owns this work independently of summary completion.
 @MainActor
@@ -11,6 +12,28 @@ final class LinkSummaryImageFetch {
     init(configuration: URLSessionConfiguration = .ephemeral, clock: Scheduler? = nil) {
         self.configuration = configuration.copy() as! URLSessionConfiguration
         self.clock = clock ?? LiveScheduler.shared
+    }
+
+    /// The widest a picture is drawn: 300 pt at 3x, in the card copied as an image (LinkSummaryShareImage).
+    nonisolated static let drawnWidth = 900.0
+    /// The least height it fills: the card's 100 pt strip at 2x, which a very wide picture is cropped to.
+    nonisolated static let stripHeight = 200.0
+
+    /// A picture larger than it is ever drawn, decoded at the size that fills both: a site's 4000 px photo took 33 MB
+    /// for as long as its card was remembered. Nil for one that is small enough, or that ImageIO can't read.
+    nonisolated static func downsampled(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = properties[kCGImagePropertyPixelWidth] as? Double, let h = properties[kCGImagePropertyPixelHeight] as? Double else { return nil }
+        // Orientations 5 to 8 are photos stored on their side.
+        let (width, height) = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? (h, w) : (w, h)
+        let scale = max(drawnWidth / width, stripHeight / height)
+        guard scale < 1 else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int((max(w, h) * scale).rounded(.up)),
+        ] as CFDictionary)
     }
 
     func load(_ url: URL, httpsOnly: Bool) async -> Data? {

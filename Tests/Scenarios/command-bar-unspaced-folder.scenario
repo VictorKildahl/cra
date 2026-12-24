@@ -1,0 +1,24 @@
+# Discussion #240 (shiroemons): Chinese and Japanese put no spaces between words, so 資料 in the command bar found no
+# folder named 仕事の資料, neither to move the open tab into nor to show on the new tab bar. The site menu's "…" rows
+# stayed in English whatever Cra's language. UnspacedScriptTests and LocalizedTextTests have the rules.
+budget rss=600 stalls50=10
+arg -AppleLanguages
+arg (zh-Hans-CN)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-01T03:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-01T03:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"旅行の資料","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000022","title":"Blandet","children":["F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"仕事の資料","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}}]}
+cra://open?url=${PAGE}?n=move
+wait 2
+cra://commandbar?mode=edit&query=資料
+until-log cra://debug?commandBarRows=pin command bar rows pin: open=1 .*Work / Blandet / 仕事の資料
+cra://dismiss
+cra://commandbar?mode=newTab&query=資料
+until-log cra://debug?commandBarRows=folder command bar rows folder: open=1 .*旅行の資料
+cra://dismiss
+# A word that no folder holds finds none.
+cra://commandbar?mode=edit&query=書類
+until-log cra://debug?commandBarRows=none command bar rows none: open=1
+reject-log command bar rows none: .*資料
+cra://dismiss
+# The site menu's "…": the rows whose words Chinese already has read in Chinese.
+cra://debug?siteControls=1
+until-log cra://debug?siteControlsPress=More:none site controls more menu: .*清除 Cookie\|.*管理扩展…\|添加扩展…

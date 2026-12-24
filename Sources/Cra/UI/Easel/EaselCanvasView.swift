@@ -322,6 +322,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private let sizePill = EaselSizePill()
     /// Arc's colour picker over a picked shape.
     let colorPicker = EaselColorPicker()
+    /// Outline was the last pick in this editor, for the shapes drawn next (#2154).
+    private var drawsOutlined = false
     private var dragStart: Easel.Point?
     private var dragLast: Easel.Point?
     private var preview: Easel.Item?
@@ -361,6 +363,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let editing = texts.first { $0.value.currentEditor() != nil }?.key
         return Easel.hoverOutline(of: item, longestLine: item.map(longestLine) ?? 0, visibleHeight: item.map(visibleHeight) ?? 0, picked: picked, editing: editing, tool: tool)
     }
+    /// The shape a click here would pick, outlined along its lines on a capture (#2154). An easel's shapes show the hand alone.
+    var hoveredShape: UUID? { editsImage ? document.hoveredShape(at: pointerAt, picked: picked, tool: tool) : nil }
     /// The canvas is dark: Arc's palette swaps black and white. Light in Light appearance (#1042).
     static var dark: Bool { EaselLook.dark }
 
@@ -392,6 +396,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         addSubview(sizePill)
         colorPicker.isHidden = true
         colorPicker.onPick = { [weak self] shade in self?.setShade(shade) }
+        colorPicker.onOutline = { [weak self] outline in self?.setOutlined(outline) }
         addSubview(colorPicker)
         // Boxes saved by Cra before #580 are one 240 pt line whatever their text: fit them to it.
         for i in self.document.items.indices {
@@ -467,6 +472,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func clearPicks() {
         window?.makeFirstResponder(self)
         picked = []
+        // Or a shape under a resting pointer would keep its outline in the capture.
+        pointerAt = nil
         needsDisplay = true
     }
 
@@ -527,7 +534,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        for item in document.items + [preview].compactMap({ $0 }) { draw(item) }
+        let outlined = hoveredShape
+        for item in document.items + [preview].compactMap({ $0 }) {
+            if item.id == outlined, let lines = lines(of: item) {
+                Self.arcSelection.setStroke()
+                lines.lineWidth = Easel.shapeStroke + 2 * Easel.shapeHoverEdge
+                lines.stroke()
+            }
+            draw(item)
+        }
         if stroke.count > 1, let s = Easel.freehand(stroke) { draw(s) }
         // Arc's outline round a text box's text under the pointer (#2247): rounded, 2 pt, in Arc's selection blue.
         if let outline = hoverOutline {
@@ -644,27 +659,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         return item.color.flatMap { NSColor(hexString: $0) } ?? Self.ink
     }
 
-    private func draw(_ item: Easel.Item) {
-        let color = color(of: item)
-        let r = rect(item.frame)
-        // Arc's shapes (EaselShapeView, its export viewer's renderShape): filled at 75 % and stroked
-        // 2.5 pt in the same colour, round joins and caps.
-        func paint(_ p: NSBezierPath, fill: Bool) {
-            if fill { color.withAlphaComponent(Easel.shapeFillOpacity).setFill(); p.fill() }
-            color.setStroke()
-            p.lineWidth = Easel.shapeStroke
-            p.lineJoinStyle = .round
-            p.lineCapStyle = .round
-            p.stroke()
-        }
+    /// A shape's lines, round at its joins and ends. Nil for what isn't a shape.
+    private func lines(of item: Easel.Item) -> NSBezierPath? {
+        let p: NSBezierPath
         switch item.kind {
-        case .rectangle:
-            paint(NSBezierPath(rect: r), fill: true)
-        case .ellipse:
-            paint(NSBezierPath(ovalIn: r), fill: true)
+        case .rectangle: p = NSBezierPath(rect: rect(item.frame))
+        case .ellipse: p = NSBezierPath(ovalIn: rect(item.frame))
         case .arrow(let a, let b):
             // Arc's CGPath+Easel arrow: two flares at the tip, 45° off the line, min(32, 0.3 × length) long.
-            let p = NSBezierPath()
+            p = NSBezierPath()
             p.move(to: NSPoint(x: a.x, y: a.y)); p.line(to: NSPoint(x: b.x, y: b.y))
             let dx = a.x - b.x, dy = a.y - b.y, length = max(hypot(dx, dy), 1)
             let k = min(32, 0.3 * length) / length
@@ -672,13 +675,33 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 let fx = dx * k * cos(angle) - dy * k * sin(angle), fy = dx * k * sin(angle) + dy * k * cos(angle)
                 p.move(to: NSPoint(x: b.x + fx, y: b.y + fy)); p.line(to: NSPoint(x: b.x, y: b.y))
             }
-            paint(p, fill: false)
         case .freehand(let pts):
-            guard let first = pts.first else { return }
-            let p = NSBezierPath()
+            guard let first = pts.first else { return nil }
+            p = NSBezierPath()
             p.move(to: NSPoint(x: first.x, y: first.y))
             for q in pts.dropFirst() { p.line(to: NSPoint(x: q.x, y: q.y)) }
-            paint(p, fill: false)
+        case .image, .link, .capture, .text: return nil
+        }
+        p.lineJoinStyle = .round
+        p.lineCapStyle = .round
+        return p
+    }
+
+    private func draw(_ item: Easel.Item) {
+        let color = color(of: item)
+        let r = rect(item.frame)
+        // Arc's shapes (EaselShapeView, its export viewer's renderShape): filled at 75 % and stroked
+        // 2.5 pt in the same colour, round joins and caps.
+        func paint(fill: Bool) {
+            guard let p = lines(of: item) else { return }
+            if fill { color.withAlphaComponent(Easel.shapeFillOpacity).setFill(); p.fill() }
+            color.setStroke()
+            p.lineWidth = Easel.shapeStroke
+            p.stroke()
+        }
+        switch item.kind {
+        case .rectangle, .ellipse: paint(fill: item.outlined != true)
+        case .arrow, .freehand: paint(fill: false)
         case .image(let file):
             picture(file)?.draw(in: r)
         case .link(let link):
@@ -866,7 +889,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             stroke.append(p)
             needsDisplay = true
         default:
-            preview = Easel.Item.drawn(tool, from: start, to: p)
+            preview = Easel.Item.drawn(tool, from: start, to: p).map(outlinedAsLast)
             needsDisplay = true
         }
     }
@@ -895,7 +918,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             if stroke.count > 1, let item = Easel.freehand(stroke) { commit(L10n.tr("Draw")) { $0.items.append(item) }; selected = nil }
         default:
             // A drag draws the box it spans; a click places Arc's 200 pt rectangle or ellipse.
-            if let start = dragStart, let item = Easel.shape(tool, from: start, to: point(event)) {
+            if let start = dragStart, let item = Easel.shape(tool, from: start, to: point(event)).map(outlinedAsLast) {
                 commit(L10n.tr("Draw")) { $0.items.append(item) }
                 selected = item.id
                 onToolDone()
@@ -915,9 +938,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let p = point(event)
         let line = tool == .pointer && !editsImage && Easel.SpaceHandle.reaches(x: p.x, edge: Double(visibleRect.minX), scale: spaceScale) ? p.y : nil
         if line != spaceLine { spaceLine = line; needsDisplay = true }
-        let outline = hoverOutline
+        let outline = hoverOutline, shape = hoveredShape
         pointerAt = p
-        if hoverOutline != outline { needsDisplay = true }
+        if hoverOutline != outline || hoveredShape != shape { needsDisplay = true }
         let hit = document.item(at: p)
         if let hit, case .capture = hit.kind { hovered = hit.id } else { hovered = nil }
         // Arc's tooltip over a link card: its whole title and its address.
@@ -930,7 +953,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     }
 
     override func mouseExited(with event: NSEvent) {
-        if hoverOutline != nil { needsDisplay = true }
+        if hoverOutline != nil || hoveredShape != nil { needsDisplay = true }
         pointerAt = nil
         hovered = nil
         if spaceLine != nil { spaceLine = nil; needsDisplay = true }
@@ -1200,7 +1223,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 self.liveFrameCount += 1
                 if let item = self.item(id) { self.setNeedsDisplay(self.rect(item.frame).insetBy(dx: -2, dy: -2)) }
             }
-            live.isSeen = { [weak self] in self?.window?.occlusionState.contains(.visible) == true }
+            live.isSeen = { [weak self] in self.map { $0.windowIsSeen($0) && $0.isInView(id) } == true }
             live.onFail = { [weak self] in
                 guard let self else { return }
                 self.lives[id] = nil
@@ -1210,6 +1233,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             lives[id] = live
         }
     }
+
+    /// Whether the window can be seen. The harness stands in for it: its window never is.
+    var windowIsSeen: (EaselSheetView) -> Bool = { $0.window?.occlusionState.contains(.visible) == true }
+
+    /// Whether any of an item is in the part of the canvas the pane shows.
+    func isInView(_ id: UUID) -> Bool { item(id).map { rect($0.frame).intersects(visibleRect) } == true }
 
     // A tab's page moves between its pane and the window's hidden pages by leaving its window and coming back in the
     // same turn (BrowserManager.show): live pages follow once the move has settled, not at each step. They were closed
@@ -1487,7 +1516,10 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let shades = Set(items.map { $0.shade ?? ($0.color == nil ? Easel.defaultShade($0.kind) : nil) })
         colorPicker.palette = document.palette
         colorPicker.current = shades.count == 1 ? shades.first! : nil
-        colorPicker.frame = EaselColorPicker.frame(over: rect(box))
+        let outlines = Set(items.map { $0.outlined == true })
+        colorPicker.offersFill = Easel.offersFill(to: items.map(\.kind), editsImage: editsImage)
+        colorPicker.outlined = outlines.count == 1 ? outlines.first : nil
+        colorPicker.frame = EaselColorPicker.frame(over: rect(box), offersFill: colorPicker.offersFill)
         colorPicker.isHidden = false
     }
 
@@ -1500,6 +1532,25 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
         for item in document.items where ids.contains(item.id) { texts[item.id]?.textColor = textColor(of: item) }
         placeColorPicker()
+    }
+
+    /// Filled or Outline from the picker, for the picked circles and rectangles and the ones drawn next (#2154).
+    func setOutlined(_ outlined: Bool) {
+        let ids = picked
+        guard !ids.isEmpty else { return }
+        drawsOutlined = outlined
+        commit(L10n.tr("Change Fill")) {
+            for i in $0.items.indices where ids.contains($0.items[i].id) { $0.items[i].outlined = outlined ? true : nil }
+        }
+        placeColorPicker()
+    }
+
+    /// A new circle or rectangle in the image editor has the fill last picked there.
+    private func outlinedAsLast(_ item: Easel.Item) -> Easel.Item {
+        guard drawsOutlined, Easel.offersFill(to: [item.kind], editsImage: editsImage) else { return item }
+        var item = item
+        item.outlined = true
+        return item
     }
 
     /// A text's colour: its shade in the easel's palette (#658), else the canvas's ink (white, black in Light).

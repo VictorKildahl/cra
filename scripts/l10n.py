@@ -3,8 +3,8 @@
 
 English is the key. Code writes `L10n.tr("Close Tab")`, `L10n.tr("Switch to \\(name)")` (key "Switch to %@"),
 `L10n.key("New Tab…")` for a name a table holds, and `L10n.plural("%lld tabs", n)` for counted text; Settings rows
-and the Settings kit's headers are read the way scripts/settings-index.py reads them, and the bundled live folder
-plugins' commands from their manifests. Each language is a folder
+and the Settings kit's headers are read the way scripts/settings-index.py reads them, the bundled live folder plugins'
+commands and texts from their manifests and main.js, and macOS's permission prompts from resources/Info.plist. Each language is a folder
 resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdict for counted text).
 
     scripts/l10n.py check            the files read, every translation fits its key, counted text is safe, no key is
@@ -14,6 +14,8 @@ resources/l10n/<code>.lproj with Localizable.strings (and Localizable.stringsdic
     scripts/l10n.py status [code]    how much of Cra each language translates, Mac and iPhone; with a code, what's left
     scripts/l10n.py update <code>    adds what <code> doesn't translate yet to its file, commented out, for its translator
     scripts/l10n.py keys             every key, where it is written (--platform mac|ios)
+    scripts/l10n.py infoplist <Info.plist> <folder> [--platform ios]  writes <folder>/<code>.lproj/InfoPlist.strings, the permission prompts
+                                     macOS shows, for each language that ships on the Mac (scripts/build.sh runs this)
 
 A language ships (resources/l10n/shipped.txt) once it translates 90 % of Cra's text on that platform; after that a new
 string shows in English until it is translated, and the language stays.
@@ -225,6 +227,51 @@ def plugin_manifests():
             yield os.path.relpath(path, ROOT), json.load(f)
 
 
+# The properties a plugin's main.js puts words in that Cra shows (docs/live-folder-plugins.md). A name spliced in
+# ("Sign In to " + org + " with SSO…") is a value.
+PLUGIN_TEXT = re.compile(
+    r"\b(?:folderTitle|menuTitle|title|description|item|note|message|invalidTitle|invalidMessage|warning|emptyText|failureText|"
+    r"actionMessage|notSignedIn|rateLimited|unexpectedPage|network):\s*(?:[\w.]+\s*\?\s*)?"
+    r'("(?:[^"\\\n]|\\.)*"(?:\s*\+\s*\w+(?=\s*\+\s*")|\s*\+\s*"(?:[^"\\\n]|\\.)*")*)')
+JS_PIECE = re.compile(r'"(?:[^"\\\n]|\\.)*"|\w+')
+
+
+def plugin_texts(script):
+    """[(key, line)] for the words a plugin's main.js shows."""
+    out = []
+    for m in PLUGIN_TEXT.finditer(script):
+        key = "".join(json.loads(p).replace("%", "%%") if p.startswith('"') else "%@" for p in JS_PIECE.findall(m.group(1)))
+        if key:
+            out.append((key, script.count("\n", 0, m.start(1)) + 1))
+    return out
+
+
+INFO_PLIST = os.path.join(ROOT, "resources", "Info.plist")
+IOS_INFO_PLIST = os.path.join(ROOT, "iOS", "Support", "Info.plist")
+
+
+def permission_texts(path):
+    """{key: English} for what an Info.plist tells people when macOS or iOS asks them for a permission."""
+    with open(path, "rb") as f:
+        return {k: v for k, v in plistlib.load(f).items() if k.endswith("UsageDescription")}
+
+
+def write_info_strings(plist, out, platform):
+    """<out>/<code>.lproj/InfoPlist.strings for each language shipped on `platform`: the system reads the prompts there,
+    not through L10n. A prompt without a translation is left out, and shows Info.plist's English."""
+    texts = permission_texts(plist)
+    for code, platforms in shipped().items():
+        path = os.path.join(L10N, f"{code}.lproj", "Localizable.strings")
+        if platform not in platforms or not os.path.exists(path):
+            continue
+        words = {k: v for k, v, _ in read_strings(path)[0]}
+        lines = [f'"{k}" = "{escape_strings(words[t])}";\n' for k, t in texts.items() if words.get(t)]
+        if lines:
+            os.makedirs(os.path.join(out, f"{code}.lproj"), exist_ok=True)
+            with open(os.path.join(out, f"{code}.lproj", "InfoPlist.strings"), "w", encoding="utf-8") as f:
+                f.writelines(lines)
+
+
 def settings_index():
     spec = importlib.util.spec_from_file_location("settings_index", os.path.join(ROOT, "scripts", "settings-index.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -271,6 +318,7 @@ def keys():
     wrap = r"(?:L10n\.tr\(\s*)?"
     patterns = [si.HEADER, si.ROW, si.TARGET, re.compile(r"\bSettings(?:Footnote|Blurb)\(\s*" + wrap + si.LIT),
                 re.compile(r"\bSettingsInlinePicker\(\s*label:\s*" + wrap + si.LIT),
+                re.compile(r"\bSettingsMenu\(\s*" + wrap + si.LIT),
                 re.compile(r"\bdetail:\s*(?:Text\(\s*)?" + wrap + si.LIT)]
     for dp, dns, fns in os.walk(os.path.join(ROOT, "Sources/Cra/UI/Settings")):
         for fn in sorted(fns):
@@ -295,6 +343,13 @@ def keys():
             text = cmd.get(field)
             if isinstance(text, str) and text:
                 add(text.replace("%", "%%"), "text", "mac", rel)
+        script = os.path.join(ROOT, os.path.dirname(rel), manifest.get("entry") or "main.js")
+        if os.path.isfile(script):
+            for text, line in plugin_texts(read_text(script)):
+                add(text, "text", "mac", f"{os.path.relpath(script, ROOT)}:{line}")
+    for path, platform in ((INFO_PLIST, "mac"), (IOS_INFO_PLIST, "ios")):
+        for name, text in permission_texts(path).items():
+            add(text.replace("%", "%%"), "text", platform, f"{os.path.relpath(path, ROOT)}:{name}")
     return found
 
 
@@ -891,6 +946,8 @@ def main(argv):
     elif cmd == "keys":
         platform = argv[argv.index("--platform") + 1] if "--platform" in argv else None
         list_keys(platform)
+    elif cmd == "infoplist" and len(argv) > 3:
+        write_info_strings(argv[2], argv[3], argv[argv.index("--platform") + 1] if "--platform" in argv else "mac")
     else:
         sys.exit(__doc__)
 

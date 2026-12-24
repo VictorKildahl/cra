@@ -239,6 +239,152 @@ final class SearchEngines {
         CustomSearchEngine.joined(keywords(profilePath: profilePath), custom)
     }
 
+    // MARK: Arc's sites in the profile's keywords (SiteSearchSeed, #2563)
+
+    /// Whether the engine has the seeding call (SiteSearchSeeding sets it at launch): with an older one nothing is seeded,
+    /// and Arc's list stands in.
+    var engineSeedsSiteSearches = false
+    /// Profiles seeded, by profile folder ("" is Default): their marker is in their folder, or their seed landed this
+    /// session though the marker couldn't be saved yet.
+    private var seeded: [String: Bool] = [:]
+    /// Seeded profiles whose marker still has to be saved: only the file is tried again, never the steps.
+    private var unsavedMarkers: Set<String> = []
+    /// Profiles whose seed the engine is carrying out.
+    private var seeding: Set<String> = []
+    /// Seeds carried out whose write Chromium hasn't landed in Web Data yet (it batches it for five seconds): the steps,
+    /// and the watch on the file that looks for them.
+    private var unconfirmed: [String: (steps: [SiteSearchSeed.Step], watch: DispatchSourceFileSystemObject?)] = [:]
+
+    /// Whether the profile's own rows decide which sites Tab offers from the typed text's start (it's seeded), or Arc's
+    /// list still stands in.
+    func rowsDecideSiteSearch(profilePath: String?) -> Bool {
+        confirmSeed(profilePath: profilePath)
+        return isSeeded(profilePath: profilePath)
+    }
+
+    /// Puts Arc's sites into a loaded profile's keywords, once. The marker is written when Web Data shows the seed's
+    /// write landed, so a site removed on the search engines page after that never comes back, and a crash before it
+    /// seeds again. A profile that hasn't loaded waits until it has. One whose Web Data is there but can't be read, as
+    /// while Chromium is still creating it, is tried again each second.
+    func seedSiteSearches(profilePath: String?) {
+        let key = profilePath ?? ""
+        guard engineSeedsSiteSearches else { return }
+        if isSeeded(profilePath: profilePath) {
+            if unsavedMarkers.contains(key) { saveMarker(profilePath: profilePath) }
+            return
+        }
+        guard !seeding.contains(key), unconfirmed[key] == nil, CraEngineRuntime.loadState(ofProfile: profilePath) == 2 else { return }
+        guard let rows = seedRows(profilePath: profilePath) else { return seedLater(profilePath: profilePath) }
+        seedTries[key] = nil
+        let steps = SiteSearchSeed.steps(for: rows)
+        guard !steps.isEmpty else { return markSeeded(profilePath: profilePath) }
+        seeding.insert(key)
+        CraEngineRuntime.seedSiteSearches(steps.map(\.fields), profilePath: profilePath) { [weak self] applied in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.seeding.remove(key)
+                guard applied else { return CraLog.note("search engines: site searches not seeded yet") }
+                let watch = self.watchKeywords(profilePath: profilePath) { [weak self] in self?.confirmSeed(profilePath: profilePath) }
+                self.unconfirmed[key] = (steps, watch)
+                CraLog.note("search engines: Arc's site searches put in \(SearchEngines.profileName(profilePath)), \(steps.count) step(s)")
+                self.confirmSeed(profilePath: profilePath)
+                // A Web Data the watch couldn't open (a profile's first, not yet created) is looked at again each second.
+                if watch == nil { self.confirmLater(profilePath: profilePath, tries: 60) }
+            }
+        }
+    }
+
+    /// Tries left for a loaded profile whose keywords couldn't be read, by profile folder.
+    private var seedTries: [String: Int] = [:]
+    /// Profiles with a try on its way.
+    private var seedWaits: Set<String> = []
+    /// CRA_TEST_KEYWORDS_UNREADABLE=<n>: seeding finds the keywords unreadable its first n times (scenario
+    /// site-search-seed-waits-for-keywords).
+    private var unreadableForTest = Int(ProcessInfo.processInfo.environment["CRA_TEST_KEYWORDS_UNREADABLE"] ?? "") ?? 0
+
+    private func seedRows(profilePath: String?) -> [ChromiumSearchEngine]? {
+        if unreadableForTest > 0 { unreadableForTest -= 1; return nil }
+        return freshKeywords(profilePath: profilePath)
+    }
+
+    private func seedLater(profilePath: String?) {
+        let key = profilePath ?? ""
+        let left = seedTries[key] ?? 60
+        guard left > 0, seedWaits.insert(key).inserted else { return }
+        if left == 60 { CraLog.note("search engines: the keywords in \(SearchEngines.profileName(profilePath)) can't be read yet") }
+        seedTries[key] = left - 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            self?.seedWaits.remove(key)
+            self?.seedSiteSearches(profilePath: profilePath)
+        }
+    }
+
+    /// The marker, once Web Data shows the seed's write landed.
+    private func confirmSeed(profilePath: String?) {
+        let key = profilePath ?? ""
+        guard let seed = unconfirmed[key], let rows = freshKeywords(profilePath: profilePath),
+              SiteSearchSeed.landed(seed.steps, in: rows) else { return }
+        seed.watch?.cancel()
+        unconfirmed[key] = nil
+        markSeeded(profilePath: profilePath)
+    }
+
+    private func confirmLater(profilePath: String?, tries: Int) {
+        guard tries > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.unconfirmed[profilePath ?? ""] != nil else { return }
+            self.confirmSeed(profilePath: profilePath)
+            self.confirmLater(profilePath: profilePath, tries: tries - 1)
+        }
+    }
+
+    private func isSeeded(profilePath: String?) -> Bool {
+        let key = profilePath ?? ""
+        if let known = seeded[key] { return known }
+        let found = FileManager.default.fileExists(atPath: seedFile(profilePath: profilePath).path)
+        seeded[key] = found
+        return found
+    }
+
+    /// The profile counts as seeded from now on, this session whether or not its marker can be saved yet.
+    private func markSeeded(profilePath: String?) {
+        let key = profilePath ?? ""
+        seeded[key] = true
+        unsavedMarkers.insert(key)
+        CraLog.note("search engines: Arc's site searches seeded in \(SearchEngines.profileName(profilePath))")
+        saveMarker(profilePath: profilePath)
+    }
+
+    private func saveMarker(profilePath: String?) {
+        do {
+            try SiteSearchSeed.fileContents.write(to: seedFile(profilePath: profilePath), options: .atomic)
+            unsavedMarkers.remove(profilePath ?? "")
+        } catch {
+            // Tried again as a profile loads or the bar opens.
+            CraLog.note("search engines: the site search marker couldn't be saved")
+        }
+    }
+
+    /// The profile's rows read now: none when it has no Web Data yet (seeding then loads its keywords, which creates
+    /// the file), nil when the file is there but can't be read, which seeding never goes by.
+    private func freshKeywords(profilePath: String?) -> [ChromiumSearchEngine]? {
+        let file = keywordsFile(profilePath: profilePath)
+        guard let modified = Self.modificationDate(file) else { return [] }
+        if let cached = keywordCache[file.path], cached.modified == modified { return cached.engines }
+        guard let engines = Self.readKeywords(file) else { return nil }
+        keywordCache[file.path] = (modified, engines)
+        return engines
+    }
+
+    private func seedFile(profilePath: String?) -> URL {
+        profileFolder(profilePath).appendingPathComponent(SiteSearchSeed.fileName)
+    }
+
+    /// No "<profile>: …" in a log line: "Default:" holds "fault:", which every scenario's reject-log fault: refuses.
+    private static func profileName(_ profilePath: String?) -> String {
+        profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default"
+    }
+
     // MARK: Settings ▸ Profiles' engines (CustomSearchEngine)
 
     /// The field on profile `profileID`'s card: the engine `text` makes joins the app's list, or the reason it doesn't.

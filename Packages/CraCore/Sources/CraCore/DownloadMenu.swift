@@ -24,7 +24,7 @@ public enum DownloadMenu {
             case .movie: L10n.tr("Movie")
             case .audio: L10n.tr("Audio")
             case .zip: L10n.tr("Zip Archive")
-            case .archive: L10n.tr("Archive")
+            case .archive: L10n.lookup(L10n.key("Archive file type"), english: L10n.tr("Archive"))
             }
         }
 

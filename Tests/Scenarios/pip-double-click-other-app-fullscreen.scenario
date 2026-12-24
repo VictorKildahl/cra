@@ -1,0 +1,35 @@
+# promise: #2585
+# Another app in front, a video in Picture in Picture, and a real double click on its window: back on the tab, the browser
+# window has the keyboard and the page goes full screen. A press on that window brings Cra forward with its browser
+# windows kept from the keyboard until the activation has landed (#741), and Back to Tab came sooner: Cra was in front
+# with no key window, so keys went nowhere and Chromium refused full screen ("not granted").
+requires screen
+# Cra has to come to the front to have a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/sound-video.html?n=video
+expect-log GET /sound-video.html\?n=video
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+cra://open?url=${PAGE}?n=away
+expect-log enters Picture in Picture
+wait 2
+cra://debug?yieldTo=com.apple.finder
+wait 2
+cra://debug?keyMismatch=behind
+expect-log key window behind: app says none, window says not key
+click pip double
+expect-log pip: double click, back to tab
+wait 2
+cra://debug?back=double
+expect-log back double: selected=\S+n=video
+cra://debug?keyMismatch=back
+expect-log key window back: app says main, window says key
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'back: full screen',e=>'back: '+e.message)","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"back: full screen"

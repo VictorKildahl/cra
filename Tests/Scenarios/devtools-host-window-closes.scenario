@@ -1,0 +1,23 @@
+# Closing DevTools closes and releases CraDevToolsHostWindow instead of keeping it alive, and
+# reopening DevTools creates a fresh host window cleanly.
+budget rss=900 stalls50=40
+cra://open?url=${PAGE}?n=dev
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+
+cra://action/devTools
+wait 6
+cra://debug?devToolsShown=open
+expect-log tab devtools open: windows=0 open=1 drawn=1 docked=1
+expect-log tab devtools open host windows: 1$
+
+cra://action/devTools
+wait 3
+cra://debug?devToolsShown=closed
+expect-log tab devtools closed: windows=0 open=0
+expect-log tab devtools closed host windows: 0$
+
+cra://action/devTools
+wait 6
+cra://debug?devToolsShown=reopened
+expect-log tab devtools reopened: windows=0 open=1 drawn=1 docked=1
+expect-log tab devtools reopened host windows: 1$

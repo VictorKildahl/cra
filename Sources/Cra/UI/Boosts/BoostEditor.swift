@@ -488,7 +488,8 @@ private struct BoostEditorView: View {
     }
 
     private var boostHeader: some View {
-        HStack(spacing: 0) {
+        let titleShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return HStack(spacing: 0) {
             Button { model.onClose() } label: {
                 Image(systemName: "xmark.circle.fill").font(BoostStyle.headerSymbol)
                     .foregroundStyle(BoostStyle.color(overClose ? BoostEditorLook.doneHover : BoostEditorLook.done))
@@ -521,12 +522,16 @@ private struct BoostEditorView: View {
                     Text(model.boost.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(white: 0.145)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 13, weight: .medium)).foregroundStyle(BoostStyle.secondary)
                 }
+                .padding(4)
+                .contentShape(titleShape)
             }
             .menuStyle(.button).buttonStyle(BoostHeaderStyle()).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .background(titleShape
                 .fill(overTitle ? BoostStyle.color(BoostEditorLook.buttonHover) : .clear)
-                .padding(-4).allowsHitTesting(false))
+                .allowsHitTesting(false))
             .onHover { overTitle = $0 }
+            // The 4 pt round the name take clicks but no room: a name keeps the 103 pt between Done and Undo.
+            .padding(-4)
             Spacer(minLength: 0)
             Button { model.undo() } label: {
                 Image(systemName: "arrow.counterclockwise").font(BoostStyle.headerSymbol).frame(width: 40, height: 40)

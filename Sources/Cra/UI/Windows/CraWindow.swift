@@ -41,6 +41,18 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
+    /// In the Dock too it is a standard window to accessibility, as Arc's (WindowManagers.browserWindowSubrole, #2576).
+    /// Clients ask by attribute name, which NSWindow answers without its getter, so both answer.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        WindowManagers.browserWindowSubrole(appKit: super.accessibilitySubrole()?.rawValue, minimized: isMiniaturized)
+            .map(NSAccessibility.Subrole.init(rawValue:))
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        let given = super.accessibilityAttributeValue(attribute)
+        guard attribute == .subrole else { return given }
+        return WindowManagers.browserWindowSubrole(appKit: given as? String, minimized: isMiniaturized)
+    }
+
     /// After every ordering of the window: orderFront, orderOut, makeKeyAndOrderFront and the rest all come through
     /// order(_:relativeTo:). The drawn shadow, which isn't attached to the window, follows it from here (#1693).
     var onOrdered: (() -> Void)?
@@ -204,6 +216,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
     private var stripPress = TitleStripPress()
 
     override func sendEvent(_ event: NSEvent) {
+        tellKeyIfMismatched(before: event)
         // A press or key of an overlay drawn in the window (#1927) goes to it, as it went to the overlay's own window.
         if let panel = inWindowPanels.panel(taking: event) {
             if event.type == .keyDown, panel.takesHostedKey(event) { return }
@@ -595,4 +608,15 @@ enum SidebarSwipeTick {
     static var count = 0
     /// Those asked for after the fingers lifted, which a Force Touch trackpad can't play (#1392).
     static var lifted = 0
+}
+
+extension NSWindow {
+    /// AppKit's key window that says it isn't key is told so before a key or a click goes on to it (KeyWindowMismatch, #2585).
+    func tellKeyIfMismatched(before event: NSEvent) {
+        guard [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+              KeyWindowMismatch.tellsWindow(appActive: NSApp.isActive, isAppsKeyWindow: NSApp.keyWindow === self, saysItIsKey: isKeyWindow)
+        else { return }
+        CraLog.note("key window said it wasn't key: told before a \(event.type == .keyDown ? "key" : "click")")
+        becomeKey()
+    }
 }

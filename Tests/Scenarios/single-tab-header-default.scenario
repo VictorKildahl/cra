@@ -1,0 +1,10 @@
+# promise: #2526
+# Right-clicking one tab adds no header action with the existing setting off.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"tidyTabs":false,"folderCards":false}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?groupRows=ready group rows ready: .*Fixture one d0$
+cra://debug?tabMenu=1&label=default
+expect-log tab menu default: .*Move to Folder ▸\|──\|Unload Tab
+reject-log tab menu default: .*New Header

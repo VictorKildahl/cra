@@ -194,6 +194,8 @@ extension AppDelegate {
         }
         // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
+        // iconPickerSize=<label>: its popover's and its own size, and where its tabs are.
+        if let label = dict["iconPickerSize"] { CraLog.note("icon picker size \(label): \(IconPickerEscapeView.sizeReadout)"); return true }
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }
         // emojiPicker=<label>: what the Emoji tab's search found (its text, how many, the first), or "closed".
         if let label = dict["emojiPicker"] { CraLog.note("emoji picker \(label): \(SpaceIconPicker.emojiReadout ?? "closed")"); return true }
@@ -730,10 +732,11 @@ extension AppDelegate {
             return true
         }
         // drawnShadow=<label>: "drawn shadow <label>: system=… drawn=active|inactive|none visible=… below=… frame=… window=…
-        // shadowWindow=…", the front window's shadow drawn once under it (DrawnWindowShadow, #1068).
+        // shadowWindow=… look=dark|light", the front window's shadow drawn once under it (DrawnWindowShadow, #1068).
         if let label = dict["drawnShadow"], let w = main.window {
             CraLog.note("drawn shadow \(label): system=\(w.hasShadow) " + (main.drawnShadow?.readout ?? "drawn=none")
-                        + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
+                        + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)"
+                        + (main.drawnShadow?.isShown == true ? " look=\(main.drawnShadow?.shownAppearance ?? "none")" : ""))
             return true
         }
         // windowRim=<label>: "window rim <label>: drawn=true white=… width=… radius=… fills=… top=…" or "drawn=false", the

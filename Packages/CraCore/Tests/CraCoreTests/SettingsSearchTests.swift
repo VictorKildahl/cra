@@ -8,6 +8,19 @@ import Testing
         SettingsEntry(tab: tab, section: section, title: title, detail: detail, marked: marked, keywords: keywords)
     }
 
+    /// The character counts, not the key: "/" is ⇧7 on a Turkish or German keyboard.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2568"))
+    func slashOpensTheSearch() {
+        #expect(SettingsSearch.opens(typing: "/", modifiers: []))
+        #expect(SettingsSearch.opens(typing: "/", modifiers: .shift))
+        for held: KeyChord.Modifiers in [.command, .control, .option, [.command, .shift]] {
+            #expect(!SettingsSearch.opens(typing: "/", modifiers: held))
+        }
+        for other in ["?", "7", "f", "", nil] {
+            #expect(!SettingsSearch.opens(typing: other, modifiers: []))
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func everyWordStartsAWord() {
         let rows = [entry(.design, "Switch to Dark Mode"), entry(.system, "Bookmarks bar")]

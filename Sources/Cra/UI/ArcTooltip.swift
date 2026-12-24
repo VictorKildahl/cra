@@ -242,6 +242,8 @@ final class ArcTooltipController {
         let caps = label.map { l in zip(l.keys.caps, l.debugSunkCaps).map { $1 ? "[\($0)]" : $0 }.joined(separator: " ") } ?? "none"
         return "caps=\(caps) returns=\(debugAnchor.map { visit.mayShow(ObjectIdentifier($0)) ? "1" : "0" } ?? "-")"
     }
+    /// Testing: what the caps' last change moved (#2154).
+    var debugSink: String { label?.debugSink ?? "none" }
     private weak var debugAnchor: ArcTooltipAnchorView?
     /// Testing: the pointer leaves that control.
     func debugLeave() { if let debugAnchor { mouseExited(debugAnchor) } }
@@ -282,7 +284,7 @@ final class ArcTooltipController {
         let colors = spaceTones.map(ArcTooltipLabel.Colors.init) ?? .little
         let label = ArcTooltipLabel(text: option ?? view.text, keys: option == nil ? view.keys : [],
                                     subtitle: option == nil ? view.subtitle : nil, badge: option == nil ? view.badge : nil,
-                                    colors: colors)
+                                    colors: colors, wrapsFullTitle: view.wrapsFullTitle)
         // Keys held for another app aren't this tip's, and Cra isn't told when they're let go.
         if NSApp.isActive { label.keys.hold(modifiers: NSEvent.modifierFlags.rawValue) }
         let size = label.frame.size
@@ -309,7 +311,9 @@ final class ArcTooltipController {
             origin.x = min(max(origin.x, screen.minX + 4), screen.maxX - size.width - 4)
             if origin.y < screen.minY + 4 { origin.y = (view.followsCursor ? mouse.y : r.midY) + 7; above = true }
         }
-        if view.followsCursor, view.placement == .corner { label.pointing = above ? .bottomLeading : .topLeading }
+        if view.placement == .corner {
+            label.pointing = TooltipCorner.pointed(followsPointer: view.followsCursor, above: above, pushedSideways: origin.x != hung.x)
+        }
         // Pushed along by the screen's edge, its corner no longer lies on what it names.
         if origin == hung {
             if view.placement == .siteTile { label.pointing = .bottomLeading }
@@ -412,9 +416,12 @@ protocol ArcTooltipTarget: AnyObject {
     /// Waits its delay even when another tip was just up (Arc's tab tips, #944); other controls' tips show at once then.
     var alwaysWaits: Bool { get }
     var placement: ArcTooltipPlacement { get }
+    /// Lets help that carries several sentences display all its lines.
+    var wrapsFullTitle: Bool { get }
 }
 
 extension ArcTooltipTarget {
+    var wrapsFullTitle: Bool { false }
     var badge: String? { nil }
     var idleDelay: TimeInterval { ArcTooltipController.idleDelay }
     var alwaysWaits: Bool { false }
@@ -437,6 +444,7 @@ enum ArcTooltipPlacement {
 
 /// Tracks the pointer over an AppKit control without taking its clicks.
 final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
+    var wrapsFullTitle = false
     /// For scenarios (#1172): how many anchors have left their window, each one ending its tip's wait.
     static var debugDetaches = 0
     var text = ""
@@ -618,13 +626,15 @@ final class ArcTooltipLabel: NSView {
     private var caps: [NSView] = []
     private var faces: [(face: NSView, glyph: NSView)] = []
     /// The caps' keys, and which are held.
-    var keys: TooltipKeys { didSet { if keys.down != oldValue.down { layoutFaces() } } }
+    var keys: TooltipKeys { didSet { if keys.down != oldValue.down { sinkFaces() } } }
+    /// Testing: what the caps' last change moved, "bounds position", or "none" when they jumped.
+    private(set) var debugSink = "none"
     /// Testing: which caps are drawn down.
     var debugSunkCaps: [Bool] { faces.map { $0.face.frame.minY < TooltipKeys.face(side: Self.cap, down: false).minY } }
     private var pill: ProfilePill?
     private let multiline: Bool
 
-    init(text: String, keys: [String], subtitle: String? = nil, badge: String? = nil, colors: Colors = .little) {
+    init(text: String, keys: [String], subtitle: String? = nil, badge: String? = nil, colors: Colors = .little, wrapsFullTitle: Bool = false) {
         let wraps = Self.width(of: text) > Self.maxTextWidth
         multiline = wraps || subtitle != nil
         self.keys = TooltipKeys(caps: keys)
@@ -638,9 +648,9 @@ final class ArcTooltipLabel: NSView {
         title.textColor = colors.title
         title.stringValue = text
         // Long titles wrap at a fixed width (ArcTooltipConfiguration.maxWidth; Arc's value is unknown).
-        title.maximumNumberOfLines = wraps ? 3 : 1
+        title.maximumNumberOfLines = wraps ? (wrapsFullTitle ? 0 : 3) : 1
         title.lineBreakMode = wraps ? .byWordWrapping : .byClipping
-        title.cell?.truncatesLastVisibleLine = true
+        title.cell?.truncatesLastVisibleLine = !wrapsFullTitle
         addSubview(title)
         if let subtitle {
             sub.stringValue = subtitle
@@ -679,6 +689,25 @@ final class ArcTooltipLabel: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The caps go down and up in `TooltipKeys.sink`; at once before the tip is on screen (keys held as it opens) and with
+    /// Reduce Motion.
+    private func sinkFaces() {
+        if window == nil || ReduceMotion.isOn {
+            // The last move may still be on them.
+            for f in faces { f.face.layer?.removeAllAnimations(); f.glyph.layer?.removeAllAnimations() }
+            layoutFaces()
+        } else {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = TooltipKeys.sink
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                context.allowsImplicitAnimation = true
+                layoutFaces()
+            }
+        }
+        let moved = Set(faces.flatMap { $0.face.layer?.movingKeyPaths ?? [] }.map { String($0.prefix { $0 != "." }) })
+        debugSink = moved.isEmpty ? "none" : moved.sorted().joined(separator: " ")
+    }
+
     private func layoutFaces() {
         for (view, down) in zip(faces, keys.down) {
             let r = TooltipKeys.face(side: Self.cap, down: down)
@@ -701,9 +730,9 @@ final class ArcTooltipLabel: NSView {
         if pointing != nil { applyPointing() }
     }
 
-    /// The corner by the pointer of a tip that follows it (a tab's): nearly square, the others round, as Arc's tab
-    /// tips are (#944: giladgd's screenshot, 4 pt at 1x). Top leading below the pointer, bottom leading above it.
-    enum Pointing { case topLeading, bottomLeading }
+    /// The corner on what the tip names: nearly square, the others round, as Arc's are (giladgd's screenshots of a tab's
+    /// tip, #944, 4 pt at 1x, and of a button's, #1769). CraCore TooltipCorner says which.
+    typealias Pointing = TooltipCorner
     static let pointedRadius: CGFloat = 4
     var pointing: Pointing? { didSet { applyPointing() } }
     private let edge = CAShapeLayer()
@@ -752,7 +781,7 @@ final class ArcTooltipLabel: NSView {
     }
 
     private var titleSize: NSSize {
-        let w = multiline && title.maximumNumberOfLines > 1 ? Self.maxTextWidth : ceil(Self.width(of: title.stringValue))
+        let w = min(Self.maxTextWidth, ceil(Self.width(of: title.stringValue)))
         let h = title.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: w + 2 * SidebarText.inset, height: 1000)).height ?? 15
         return NSSize(width: w, height: ceil(h))
     }

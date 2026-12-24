@@ -36,7 +36,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .profiles: return L10n.tr("Profiles")
         case .design: return L10n.tr("Design")
         case .tabs: return L10n.tr("Tabs & Links")
-        case .ai: return "AI"
+        case .ai: return L10n.tr("AI")
         case .shortcuts: return L10n.tr("Shortcuts")
         case .system: return L10n.tr("System")
         case .privacy: return L10n.tr("Privacy")

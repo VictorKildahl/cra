@@ -122,17 +122,11 @@ struct SyncSection: View {
         // CloudKit: "Synced" only once every change here is in iCloud (CloudSyncProgress).
         if sync.location == .iCloud, let line = sync.cloudProgress?.line { return line }
         guard let date = sync.lastSync else { return L10n.tr("Not synced yet") }
-        return L10n.tr("Synced \(Self.relative.localizedString(for: date, relativeTo: Date()))")
+        return L10n.tr("Synced \(L10n.ago(date))")
     }
 
-    private static let relative: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        return f
-    }()
-
     private static func describe(_ s: SyncBundleSummary) -> String {
-        let when = s.writtenAt.formatted(date: .abbreviated, time: .shortened)
+        let when = s.writtenAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.dateLocale()))
         return L10n.tr("\(s.device) saved \(L10n.plural("%lld spaces", s.spaces)) and \(L10n.plural("%lld tabs", s.tabs)) on \(when).")
     }
 
