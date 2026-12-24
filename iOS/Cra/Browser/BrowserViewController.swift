@@ -2814,6 +2814,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func webPage(_ page: WebPage, didFinishLoading success: Bool) {
         pageDrew(page)
+        if success, let address = page.webView.url?.absoluteString { spaceTabs.loaded(page.tabID, page: address) }
         // A private page's icon too, for its card: kept in memory only.
         if success, let tab = store.tabs.first(where: { $0.id == page.tabID }), let address = page.webView.url?.absoluteString {
             page.iconCandidates { [weak self] candidates in
@@ -2881,7 +2882,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     private func send(_ leaving: MobileMacToday.Leaving, origin: UUID?) {
         var request: PhonePins.Request?
         macToday.change {
-            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, macPage: spaceTabs.macPage(of: leaving.tab),
+            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, macPages: spaceTabs.macPages(of: leaving.tab),
                                  macSpaces: SyncedSidebar.macSpaceIDs, search: settings.value.search, now: Date())
         }
         if let request { SyncedSidebar.send(request) }
