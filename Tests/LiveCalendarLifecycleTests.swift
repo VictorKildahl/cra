@@ -99,6 +99,13 @@ struct LiveCalendarLifecycleTests {
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         check(client.runningCount == 3, "activation catches up before window visibility changes")
 
+        // Added before its window is on screen and with nobody at the Mac: its first read waits for the window only.
+        favorites.append((favorite, "New"))
+        client.watch(favorite: favorite, profilePath: "New")
+        client.windowSeen = { true }
+        client.pollWatchedIfDue(now: now, secondsSinceInput: CalendarPreview.idleThreshold)
+        check(client.runningCount == 4, "a calendar never read is read once a window shows, even while idle")
+
         HiddenPage.onClose = nil
         if failed > 0 { exit(1) }
         print("LiveCalendarLifecycleTests: all passed")

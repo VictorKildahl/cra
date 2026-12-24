@@ -104,8 +104,10 @@ final class LiveCalendarClient {
         let seen = force || windowSeen()
         let idle = force || !seen ? 0 : secondsSinceInput ?? CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         func due(_ k: String) -> Bool {
-            CalendarPreview.shouldPoll(secondsSinceInput: idle, lastAttempt: lastAttempt[k] ?? states[k]?.fetched,
-                                       now: now, windowSeen: seen, force: force)
+            let last = lastAttempt[k] ?? states[k]?.fetched
+            // A calendar never read yet waits for a window on screen, not for input too.
+            return CalendarPreview.shouldPoll(secondsSinceInput: last == nil ? 0 : idle, lastAttempt: last,
+                                              now: now, windowSeen: seen, force: force)
         }
         guard watched.keys.contains(where: due) else { return }
         pruneWatches()
