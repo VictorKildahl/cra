@@ -58,6 +58,40 @@ import Testing
                                                        Self.window(914, pid: Self.dock, owner: "Dock", layer: Int(Int32.min) + 24, monitor)]))
     }
 
+    /// macOS 27.0.1's list as a window is picked in Mission Control (24 Dec 2026, a 1024 × 768 display). The windows are
+    /// WindowManager's, so Cra never saw Mission Control there: a window picked was taken for a link and put behind.
+    static let small = CGRect(x: 0, y: 0, width: 1024, height: 768)
+    static let windowManager: Int32 = 512
+    static func onMacOS27(_ layers: [(Int, CGRect)], cra: CGRect) -> [[String: Any]] {
+        [window(40, pid: 400, owner: "Window Server", layer: 24, CGRect(x: 0, y: 0, width: 1024, height: 30)),
+         window(41, pid: dock, owner: "Dock", layer: 20, small)]
+            + layers.enumerated().map { window(50 + $0.offset, pid: windowManager, owner: "WindowManager", layer: $0.element.0, $0.element.1) }
+            + [window(60, pid: Self.cra, owner: "Cra", layer: 0, cra),
+               window(61, pid: windowManager, owner: "WindowManager", layer: Int(Int32.min) + 24, small)]
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    func missionControlIsUpOnMacOS27() {
+        let strip = CGRect(x: 0, y: 0, width: 1024, height: 96)
+        let inGrid = CGRect(x: 18, y: 78, width: 488, height: 318), full = CGRect(x: 60, y: 59, width: 904, height: 586)
+        // Open, and as it closes on the window picked: what Cra reads as it comes forward.
+        #expect(WindowCoverage.missionControlShowing(Self.onMacOS27([(19, Self.small), (14, strip)], cra: inGrid)))
+        #expect(WindowCoverage.missionControlShowing(Self.onMacOS27([(1500, Self.small), (14, strip)], cra: full)))
+        // Closed: only WindowManager's window under the desktop.
+        #expect(!WindowCoverage.missionControlShowing(Self.onMacOS27([], cra: full)))
+    }
+
+    /// The windows WindowManager lays over the display on macOS 27 cover nothing: a window in the grid is in sight, and
+    /// its video stays in the page.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
+    func missionControlOnMacOS27CoversNoWindow() {
+        let inGrid = CGRect(x: 18, y: 78, width: 488, height: 318)
+        let list = Self.onMacOS27([(19, Self.small)], cra: inGrid)
+        let reading = WindowCoverage.read(window: list[3], inFront: Array(list[..<3]), pid: Self.cra) { _ in false }
+        #expect(!reading.covered)
+        #expect(reading.overlapping.isEmpty)
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
     func anOrdinaryDesktopIsNotMissionControl() {
         #expect(!WindowCoverage.missionControlShowing([Self.menuBar, Self.craWindow, Self.wallpaper]))
