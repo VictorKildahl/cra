@@ -67,8 +67,10 @@ final class CaptureEditorView: NSView, CaptureEditing {
         CATransaction.setDisableActions(true)
         picture.frame = card.bounds
         CATransaction.commit()
+        let bar = CaptureEditorLayout.toolbar(in: c.size)
+        toolbar.frame = bar
+        sheet.avoidedRect = bar
         sheet.frame = card.bounds
-        toolbar.frame = CaptureEditorLayout.toolbar(in: c.size)
     }
 
     /// The sheet takes the keys, so a tool's letter picks it.

@@ -1,0 +1,6 @@
+#2710  Packages/CraCore/Tests/CraCoreTests/EaselColorPickerTests.swift::aboveAndCentredWhenThereIsRoom  d796cb20c01c
+#2710  Packages/CraCore/Tests/CraCoreTests/EaselColorPickerTests.swift::clampsAcrossAndAimsArrowAtShape  5712ba63718d
+#2710  Packages/CraCore/Tests/CraCoreTests/EaselColorPickerTests.swift::fallsBackInsideAndClearOfToolbarWhenNeitherSideFits  34b65b8dded4
+#2710  Packages/CraCore/Tests/CraCoreTests/EaselColorPickerTests.swift::flipsBelowWhenNearTopEdge  a91f834eddba
+#2710  Packages/CraCore/Tests/CraCoreTests/EaselColorPickerTests.swift::unboundedFallsBackToArcAbove  ca6c1d7fb2c8
+#2710  Tests/EaselCanvasTests.swift::captureColorPickerStaysInCard  570a8f65dd28

@@ -156,34 +156,46 @@ enum EaselCards {
 /// In the image editor the panel over a circle or rectangle is wider: past a line, Filled and Outline (#2154, Cra's own).
 @MainActor
 final class EaselColorPicker: NSView {
-    var palette: Easel.Palette?
-    var current: Easel.Shade? { didSet { needsDisplay = true } }
+    var palette: Easel.Palette? { didSet { if palette != oldValue { needsDisplay = true } } }
+    var current: Easel.Shade? { didSet { if current != oldValue { needsDisplay = true } } }
     var onPick: (Easel.Shade) -> Void = { _ in }
     /// Filled and Outline show too (Easel.offersFill).
-    var offersFill = false { didSet { if offersFill != oldValue { needsDisplay = true } } }
+    var offersFill = false { didSet { if offersFill != oldValue { needsDisplay = true; updateToolTips() } } }
     /// Whether the picked shapes are outlined; nil when some are and some aren't.
-    var outlined: Bool? { didSet { needsDisplay = true } }
+    var outlined: Bool? { didSet { if outlined != oldValue { needsDisplay = true } } }
     var onOutline: (Bool) -> Void = { _ in }
+    /// Which side of the shape the bar sits on (`Easel.ColorPicker.Side`, #2710).
+    private(set) var side: Easel.ColorPicker.Side = .above
+    /// The arrow tip's x in the picker's coordinates, kept on the flat edge when clamped across.
+    private(set) var arrowX: CGFloat = CGFloat(Easel.ColorPicker.baseWidth) / 2
 
-    static let size = NSSize(width: 180, height: 75)  // the panel, 69 pt, and its 6 pt arrow
-    static let panelHeight: CGFloat = 69
+    static let size = NSSize(width: CGFloat(Easel.ColorPicker.baseWidth), height: CGFloat(Easel.ColorPicker.height))
+    static let panelHeight = CGFloat(Easel.ColorPicker.panelHeight)
     static let dot: CGFloat = 20, pitch: CGFloat = 26
     /// What Filled and Outline add to the panel's width: a line, their buttons, and the dots' own 15 pt after them.
-    static let fillWidth: CGFloat = 44
+    static let fillWidth = CGFloat(Easel.ColorPicker.fillWidth)
+
+    private var panelTop: CGFloat { side == .below ? CGFloat(Easel.ColorPicker.arrowHeight) : 0 }
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// Where the panel goes for a shape at `r`: centred above it, its arrow 7 pt off the shape.
-    static func frame(over r: NSRect, offersFill: Bool = false) -> NSRect {
-        let width = size.width + (offersFill ? fillWidth : 0)
-        return NSRect(x: r.midX - width / 2, y: r.minY - 7 - size.height, width: width, height: size.height)
+    /// Applies a `Easel.ColorPicker.Placement` from CraCore (#2710).
+    func apply(_ placement: Easel.ColorPicker.Placement) {
+        let targetFrame = NSRect(x: placement.frame.x, y: placement.frame.y, width: placement.frame.width, height: placement.frame.height)
+        let sideChanged = side != placement.side
+        let arrowChanged = arrowX != CGFloat(placement.arrowX)
+        side = placement.side
+        arrowX = CGFloat(placement.arrowX)
+        if frame != targetFrame { frame = targetFrame }
+        if sideChanged { updateToolTips() }
+        if sideChanged || arrowChanged { needsDisplay = true }
     }
 
     /// Filled, over Outline, right of the dots.
     func fillRect(outline: Bool) -> NSRect {
-        NSRect(x: Self.size.width + 9, y: (outline ? 47 : 21) - Self.dot / 2, width: Self.dot, height: Self.dot)
+        NSRect(x: Self.size.width + 9, y: panelTop + (outline ? 47 : 21) - Self.dot / 2, width: Self.dot, height: Self.dot)
     }
 
     /// Filled (false) or Outline (true) under a point.
@@ -194,6 +206,10 @@ final class EaselColorPicker: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        updateToolTips()
+    }
+
+    private func updateToolTips() {
         removeAllToolTips()
         guard offersFill else { return }
         addToolTip(fillRect(outline: false), owner: L10n.tr("Filled") as NSString, userData: nil)
@@ -203,7 +219,7 @@ final class EaselColorPicker: NSView {
     func dotRect(row: Int, column: Int) -> NSRect {
         let count = CGFloat(Easel.pickerRows[0].count)
         let left = (Self.size.width - (count - 1) * Self.pitch - Self.dot) / 2 + (row == 1 ? Self.pitch / 2 : 0)
-        let cy: CGFloat = row == 0 ? 21 : 47
+        let cy: CGFloat = panelTop + (row == 0 ? 21 : 47)
         return NSRect(x: left + CGFloat(column) * Self.pitch, y: cy - Self.dot / 2, width: Self.dot, height: Self.dot)
     }
 
@@ -216,14 +232,28 @@ final class EaselColorPicker: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.black.setFill()
-        let panel = NSRect(x: 0, y: 0, width: bounds.width, height: Self.panelHeight)
-        NSBezierPath(roundedRect: panel, xRadius: 8, yRadius: 8).fill()
-        let arrow = NSBezierPath()
-        arrow.move(to: NSPoint(x: bounds.midX - 6, y: Self.panelHeight))
-        arrow.line(to: NSPoint(x: bounds.midX, y: bounds.height))
-        arrow.line(to: NSPoint(x: bounds.midX + 6, y: Self.panelHeight))
-        arrow.close()
-        arrow.fill()
+        let panel = NSRect(x: 0, y: panelTop, width: bounds.width, height: Self.panelHeight)
+        let radius = CGFloat(Easel.ColorPicker.cornerRadius)
+        NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius).fill()
+        let half = CGFloat(Easel.ColorPicker.arrowHalfWidth)
+        switch side {
+        case .above:
+            let arrow = NSBezierPath()
+            arrow.move(to: NSPoint(x: arrowX - half, y: Self.panelHeight))
+            arrow.line(to: NSPoint(x: arrowX, y: bounds.height))
+            arrow.line(to: NSPoint(x: arrowX + half, y: Self.panelHeight))
+            arrow.close()
+            arrow.fill()
+        case .below:
+            let arrow = NSBezierPath()
+            arrow.move(to: NSPoint(x: arrowX - half, y: panelTop))
+            arrow.line(to: NSPoint(x: arrowX, y: 0))
+            arrow.line(to: NSPoint(x: arrowX + half, y: panelTop))
+            arrow.close()
+            arrow.fill()
+        case .inside:
+            break
+        }
         for (r, row) in Easel.pickerRows.enumerated() {
             for (c, shade) in row.enumerated() {
                 let d = dotRect(row: r, column: c)
@@ -254,7 +284,7 @@ final class EaselColorPicker: NSView {
     private func drawFill() {
         let tones = EaselTones(dark: true)
         EaselLook.color(tones.toolPicked).setFill()
-        NSRect(x: Self.size.width - 5, y: 11, width: 1, height: Self.panelHeight - 22).fill()
+        NSRect(x: Self.size.width - 5, y: panelTop + 11, width: 1, height: Self.panelHeight - 22).fill()
         for outline in [false, true] {
             let r = fillRect(outline: outline)
             if outlined == outline {
