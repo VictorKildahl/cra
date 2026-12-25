@@ -285,9 +285,8 @@ enum PerfTests {
         expect(!FileManager.default.fileExists(atPath: c.folder.path), "and nothing written")
 
         PerfRecorder.setRecording(true)
-        spin(0.6)
         let files = PerfFiles(folder: c.folder)
-        expect(FileManager.default.fileExists(atPath: files.marker.path), "turned on: a session starts")
+        expect(waitUntil { FileManager.default.fileExists(atPath: files.marker.path) }, "turned on: a session starts")
         PerfRecorder.setRecording(false)
         expect(!FileManager.default.fileExists(atPath: files.marker.path), "turned off: its marker goes")
         let before = snapshot(c.folder)
