@@ -1411,7 +1411,8 @@ extension AppDelegate {
         }
         // clickNextDialog=<button>: the next modal question (a quit's, which holds the commands while it is up) gets a click
         // on that button, the way a person's click arrives; "next dialog <title>: <button> answered" once it closed (#2334).
-        if let button = dict["clickNextDialog"] { Self.clickNextDialog(button); return true }
+        // &in=<title>: only the question with that title, when another one is still up as this is sent.
+        if let button = dict["clickNextDialog"] { Self.clickNextDialog(button, in: dict["in"]); return true }
         // appsAloneCheck=1: what a launcher's start does after WebAppLaunch.waitForItsApp: Cra quits when no app opened (#2334).
         if dict["appsAloneCheck"] != nil { quitIfOnlyForApps("no app opened after its launcher started Cra"); return true }
         // appsAloneUnhide=1: Cra unhidden from outside, as Show All in another app's menu does (#2334); =regular: with macOS
@@ -1455,13 +1456,14 @@ extension AppDelegate {
         return false
     }
 
-    /// Waits up to 30 s for a dialog to show, then clicks `button` in it. Timers in the common modes run inside a modal
-    /// question's loop too. First "next dialog <title>: dock=<policy> front=<no other app's window over it> key=<0|1>".
-    private static func clickNextDialog(_ button: String) {
+    /// Waits up to 30 s for a dialog to show (the one titled `title`, when given), then clicks `button` in it. Timers in
+    /// the common modes run inside a modal question's loop too. First "next dialog <title>: dock=<policy> front=<no other app's window over it> key=<0|1>".
+    private static func clickNextDialog(_ button: String, in title: String?) {
         let started = Date()
         let poll = Timer(timeInterval: 0.25, repeats: true) { timer in
             MainActor.assumeIsolated {
-                guard let dialog = AppDialog.presented, dialog.isShowing, let panel = dialog.window else {
+                guard let dialog = AppDialog.presented, dialog.isShowing, let panel = dialog.window,
+                      title == nil || dialog.title == title else {
                     if Date().timeIntervalSince(started) > 30 { timer.invalidate(); CraLog.note("next dialog: none to click \(button) in") }
                     return
                 }

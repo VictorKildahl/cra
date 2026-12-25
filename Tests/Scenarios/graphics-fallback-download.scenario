@@ -1,0 +1,36 @@
+# promise: #2637
+# Relaunch in the slow graphics question restarts Cra, which would cancel a running download without a word. It asks
+# about the download first, as an update's restart does, and Keep browsing leaves both Cra and the download running.
+requires real-mac GitHub's virtual Mac has no GPU Chromium uses, so it never falls back from one
+home
+budget rss=900 stalls50=60
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "warnBeforeQuitting": false, "warnBeforeQuittingDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=gpu
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?pageEval=link&js=(a=>(a.href='${TRICKLE}/trickle.bin',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))
+expect-log page eval link: clicked
+wait 2
+cra://debug?downloadState=started&until=progress
+expect-log download state started: running=true
+cra://debug?cdp=Cra.debugCrashGpu
+wait 5
+cra://debug?cdp=Cra.debugCrashGpu
+wait 5
+cra://debug?cdp=Cra.debugCrashGpu
+expect-log graphics: Chromium draws on the CPU until Cra restarts
+until-log cra://debug?dialogField=slow dialog field slow: Graphics are running slowly\. input=-
+reject-log quit asks: downloads in progress
+cra://debug?clickNextDialog=Keep%20browsing&in=Downloads%20in%20progress
+cra://debug?answerDialog=Relaunch
+expect-log quit asks: downloads in progress
+expect-log next dialog Downloads in progress: Keep browsing answered
+wait 2
+cra://debug?downloadState=kept
+expect-log download state kept: running=true
+cra://debug?dialogField=after
+expect-log dialog field after: no dialog
+cra://debug?download=cancel
+expect-log download control: cancel
+reject-log fault:

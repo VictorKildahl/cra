@@ -573,6 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 for u in urls { self.openExternalURL(u) }
             }
         }
+        watchGraphicsFallback()
         let urls = pendingURLs
         pendingURLs = []
         for u in urls { openExternalURL(u) }

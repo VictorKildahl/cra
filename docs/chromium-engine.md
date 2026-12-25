@@ -739,7 +739,8 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     `extension-page-typed-stays-awake`.
   - After three crashes of the GPU process close together (one is forgiven per five minutes), Chromium draws on the CPU
     until the app restarts. `+[CraEngineRuntime setGraphicsFallbackHandler:]` tells the app, once, from
-    `GpuDataManagerObserver`. No patch. The app calls nothing yet; it checks `respondsToSelector:` first.
+    `GpuDataManagerObserver`. No patch. The app then offers to relaunch (`AppDelegate+GraphicsFallback.swift`). Scenario
+    `graphics-fallback-relaunch`.
 - 24 Dec 2026: **engine-159.0.8154.113-23**: Zingzy's faster paths for work done on every request and
   page load (#2639), and memory given back when Cra hides (#2638).
   - The content blocker (`CraContentBlocker.h`) looks hosts up in one flat table, without a lock or an allocation. A new
