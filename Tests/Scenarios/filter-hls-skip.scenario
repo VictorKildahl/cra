@@ -12,7 +12,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain ad:'+(seen>5)"}
 expect-log Cra cdp Runtime.evaluate .*"value":"plain ad:true"
 
 cra://debug?blockLists=http://127.0.0.1:47172/blocklist-hls-skip.txt
-expect-log filter page scripts: scriptlets on
+expect-log block lists: .* 1 added list, .* 1 scriptlets
 wait 2
 cra://open?url=${WEBKIT}/hls-player.html?n=cut
 wait 9
