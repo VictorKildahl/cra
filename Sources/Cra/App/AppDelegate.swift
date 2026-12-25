@@ -581,7 +581,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     controller.browsers.show(opened.tab, focus: true)
                     controller.showWindow(nil)
                     // Chromium's hidden window doesn't bring Cra forward for it (#2714).
-                    if TabActivationRaise.newTabBringsCraForward(behind: background, appActive: NSApp.isActive, openedByAgent: false) {
+                    if TabActivationRaise.newTabBringsCraForward(behind: background, appActive: NSApp.isActive, openedByAgent: false,
+                                                                 headless: self.isHeadless) {
                         NSApp.activate(ignoringOtherApps: true)
                     }
                 }

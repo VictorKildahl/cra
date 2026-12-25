@@ -3461,7 +3461,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if reopened, let source { delegate?.browserManagerDidUpdate(source) }
         // Chromium's hidden window doesn't bring Cra forward for the page it opened (#2714): a user's page still does.
         if TabActivationRaise.newTabBringsCraForward(behind: background, appActive: NSApp.isActive,
-                                                     openedByAgent: source.map { MCPServer.shared.works(in: $0) } ?? false) {
+                                                     openedByAgent: source.map { MCPServer.shared.works(in: $0) } ?? false,
+                                                     headless: HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)) {
             NSApp.activate(ignoringOtherApps: true)
         }
         // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
