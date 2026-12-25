@@ -17,6 +17,25 @@ public enum ChromePageAddress {
         return craPrefix + rest
     }
 
+    /// Omit common web prefixes and clip long command bar addresses to 67 characters plus an ellipsis.
+    public static func commandBarPreview(_ url: String) -> String {
+        let address = display(url)
+        var text = address[...]
+        for prefix in ["https://www.", "http://www.", "https://", "http://"] where address.hasPrefix(prefix) {
+            text = address.dropFirst(prefix.count)
+            break
+        }
+        // With 73 ordinary ASCII bytes the preview must overflow even if the
+        // final character joins a combining mark or a trailing slash is dropped.
+        // CRLF and Unicode need Swift's grapheme boundaries.
+        if text.utf8.count >= 73, let preview = text.utf8.withContiguousStorageIfAvailable({ bytes -> String? in
+            for byte in bytes.prefix(73) where byte >= 128 || byte == 13 { return nil }
+            return String(decoding: bytes.prefix(67), as: UTF8.self) + "…"
+        }) ?? nil { return preview }
+        if text.hasSuffix("/") { text = text.dropLast() }
+        return text.count > 70 ? String(text.prefix(67)) + "…" : String(text)
+    }
+
     public static let arcPrefix = "arc://"
 
     /// Typed `cra://<page>` is the Chromium page's address, and so is Arc's `arc://<page>` (#1768): an address from Arc's
