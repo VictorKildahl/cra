@@ -45,6 +45,21 @@ final class NowPlayingFillView: NSView {
     private var floating = false
     private var material: NSVisualEffectView?
     private let overlay = NSView()
+    private var cachedWash: CALayer?
+    private var artworkWash: CALayer? { cachedWash?.superlayer == nil ? nil : cachedWash }
+    private var palette: CGImage?
+    private var artworkUnderGlass = false
+
+    func setArtwork(_ palette: CGImage?, underGlass: Bool) {
+        guard self.palette !== palette || artworkUnderGlass != underGlass else { return }
+        self.palette = palette
+        artworkUnderGlass = underGlass
+        if expandedPlayer { updatePlayerBackground() }
+    }
+
+    var expandedPlayer = false {
+        didSet { if expandedPlayer != oldValue { updatePlayerBackground() } }
+    }
 
     init(colors: NowPlayingColors) {
         self.colors = colors
@@ -234,7 +249,6 @@ final class NowPlayingFillView: NSView {
             overlay.layer?.backgroundColor = glass.cgColor
             overlay.isHidden = false
         } else {
-            layer?.backgroundColor = colors.fill.cgColor
             overlay.isHidden = true
         }
         capture?.isHidden = ground != .behindWindow
@@ -245,6 +259,66 @@ final class NowPlayingFillView: NSView {
         }
         updateControlGlass()
         CATransaction.commit()
+        updatePlayerBackground()
+    }
+
+    private func updatePlayerBackground() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer {
+            // A translucent sidebar already provides the real backdrop under the glass.
+            if ground == .fill {
+                // Without glass, keep the normal player's light or dark fill under the cover.
+                let base = artworkWash != nil && artworkUnderGlass ? colors.artworkFill : nil
+                layer?.backgroundColor = (base ?? colors.fill).cgColor
+            }
+            CATransaction.commit()
+        }
+        updateArtworkGradient()
+    }
+
+    private func updateArtworkGradient() {
+        guard expandedPlayer, let palette else {
+            // Keep the layer and its radial mask for the next hover, but release the cover.
+            artworkWash?.contents = nil
+            artworkWash?.removeFromSuperlayer()
+            return
+        }
+        let gradient = cachedWash ?? CALayer()
+        if cachedWash == nil {
+            gradient.zPosition = 0.25
+            // Interpolate from pixel centre to pixel centre, without flat bands at the edges.
+            gradient.contentsRect = CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+            gradient.magnificationFilter = .linear
+            // Keep the colour strongest near the cover, tapering into the sidebar
+            // at the corners and across the transport controls.
+            let fade = CAGradientLayer()
+            fade.type = .radial
+            fade.startPoint = CGPoint(x: 0.32, y: 0.60)
+            fade.endPoint = CGPoint(x: 1.04, y: 1.36)
+            fade.colors = [1.0, 0.85, 0.24].map { NSColor.black.withAlphaComponent($0).cgColor }
+            gradient.mask = fade
+            cachedWash = gradient
+        }
+        if gradient.superlayer == nil { layer?.addSublayer(gradient) }
+        gradient.frame = bounds
+        gradient.mask?.frame = gradient.bounds
+        gradient.contents = palette
+        // Only the glass bezel over a solid sidebar needs the softer tint.
+        let soften = colors.glass == nil && artworkUnderGlass
+        let strength = colors.isDark ? 0.28 : 0.34
+        gradient.opacity = Float(strength * (soften ? 0.65 : 1))
+    }
+
+    var controlReadout: String {
+        var readout = ""
+        if let gradient = artworkWash {
+            guard gradient.frame == bounds, gradient.mask?.frame == gradient.bounds,
+                  let data = palette?.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return " controls=misaligned" }
+            readout += String(format: " artworkGradient=#%02X%02X%02X@%d", bytes[0], bytes[1], bytes[2],
+                          Int((gradient.opacity * 100).rounded()))
+        }
+        return readout
     }
 
     /// cra://debug: "full" while every ground view in use covers the whole card, else which one doesn't and its size
@@ -276,5 +350,10 @@ final class NowPlayingFillView: NSView {
     override func layout() {
         super.layout()
         placeGround()
+        if expandedPlayer {
+            if let artworkWash, artworkWash.frame != bounds {
+                updatePlayerBackground()
+            }
+        }
     }
 }

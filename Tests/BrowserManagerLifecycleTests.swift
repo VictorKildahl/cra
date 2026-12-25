@@ -614,6 +614,7 @@ enum BrowserManagerLifecycleTests {
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
         await nowPlayingIslandPausesWhileHiddenOrOccludedCase()
+        await playerArtworkCacheCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
         lostPictureInPictureWindowCase()
@@ -4394,7 +4395,7 @@ enum BrowserManagerLifecycleTests {
 
     /// Discussion #761: with the island player chosen, a card's page is asked what plays (its media session and
     /// media element, in PageScript's world), the answer lands on the card with the time it was read, it is
-    /// asked again every 2 s while a card shows, and skipping moves the page's media. Arc's cards ask nothing.
+    /// asked again every 2 s while a card shows, and skipping moves the page's media. Arc's cards ask nothing by default.
     @MainActor
     private static func nowPlayingIslandReadsMediaCase() async {
         let store = SidebarStore()
@@ -4410,7 +4411,7 @@ enum BrowserManagerLifecycleTests {
         manager.browser(ra.browser, didChangeAudible: true)
         manager.show(b, focus: false)
         manager.performNowPlaying(a, .refreshMedia)
-        expect(!ra.browser.lastIsolatedParams.contains(mediaScript), "Arc's cards never read the page's media session")
+        expect(!ra.browser.lastIsolatedParams.contains(mediaScript), "Arc's cards ignore the media session by default")
 
         store.settings.nowPlayingStyle = .island
         manager.performNowPlaying(a, .refreshMedia)
@@ -4437,10 +4438,35 @@ enum BrowserManagerLifecycleTests {
         while ra.browser.hasPending("\(PageScript.world):Runtime.evaluate") { ra.browser.reply(to: "\(PageScript.world):Runtime.evaluate", with: nil) }
 
         store.settings.nowPlayingStyle = .arc
+        await drainMainQueue() // Finish both seeks' refreshes before requesting the compact cover.
         let before = ra.browser.lastIsolatedParams
         clock.advance(by: 4)
         manager.performNowPlaying(a, .refreshMedia)
         expect(ra.browser.lastIsolatedParams == before, "back on Arc's cards, nothing is read")
+
+        store.settings.nowPlayingArtworkGradient = true
+        manager.performNowPlaying(a, .refreshMedia)
+        expect(ra.browser.lastIsolatedParams == before, "folded Arc cards still ask for nothing")
+        _ = np.compactArtwork.show([a])
+        manager.performNowPlaying(a, .refreshMedia)
+        expect(ra.browser.lastIsolatedParams.contains(mediaScript), "the expanded card asks for artwork")
+        let world = "\(PageScript.world):Runtime.evaluate"
+        let cover = #"{"artwork":[{"src":"cover.png"}]}"#
+        let reply = String(data: try! JSONSerialization.data(withJSONObject: ["result": ["value": cover]]), encoding: .utf8)!
+        while ra.browser.hasPending(world) { ra.browser.reply(to: world, with: reply) }
+        await drainMainQueue()
+        expect(np.compactArtwork.urls[a] == "cover.png", "the visible card receives its artwork")
+        expect(np.entries.first { $0.id == a }?.mediaReadAt == read?.mediaReadAt, "reading a cover leaves the playback clock alone")
+        // The controls also use this world, so count only requests for the media session.
+        func reads() -> Int { ra.browser.isolatedParams.filter { $0.contains(mediaScript) }.count }
+        let initial = reads()
+        clock.advance(by: 2)
+        expect(reads() == initial + 1, "expanded cards poll for cover changes")
+        _ = np.compactArtwork.show([])
+        while ra.browser.hasPending(world) { ra.browser.reply(to: world, with: reply) }
+        await drainMainQueue()
+        clock.advance(by: 2)
+        expect(np.compactArtwork.urls[a] == nil && reads() == initial + 1, "folding drops the late reply and stops polling")
         manager.closeAll()
     }
 
@@ -4501,6 +4527,31 @@ enum BrowserManagerLifecycleTests {
         }
         await drainMainQueue()
         manager.closeAll()
+    }
+
+    /// A compact card needs only colours. Switching to the artwork player for the same track also needs a thumbnail.
+    @MainActor
+    private static func playerArtworkCacheCase() async {
+        let browser = CraBrowser(frame: .zero, url: nil, delegate: nil, incognito: false, profilePath: nil)
+        let png = try! Data(contentsOf: URL(fileURLWithPath: "Tests/Fixtures/Pages/icon-orange.png"))
+        let cover = "data:image/png;base64," + png.base64EncodedString()
+        let cache = NowPlayingArtwork()
+        func loadCover(paletteOnly: Bool) async -> NowPlayingArtwork.Picture? {
+            cache.load(cover, through: browser, paletteOnly: paletteOnly)
+            for _ in 0..<100 {
+                if let picture = cache.picture(cover), paletteOnly || picture.image != nil { return picture }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return nil
+        }
+
+        let compact = await loadCover(paletteOnly: true)
+        expect(compact?.palette.width == 2 && compact?.palette.height == 2 && compact?.image == nil,
+               "a compact card keeps the cover's palette without retaining a thumbnail")
+
+        let island = await loadCover(paletteOnly: false)
+        expect(island?.image?.size == NSSize(width: 32, height: 32),
+               "a palette-only cache entry does not hide the cover when switching to the artwork player")
     }
 
     // promise: #1007

@@ -135,6 +135,7 @@ extension NowPlayingCard {
 struct NowPlayingColors {
     let isDark: Bool
     private(set) var fill: NSColor
+    private(set) var artworkFill: NSColor?
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
     /// The docked sidebar's glass is live: false while the window is inactive, when it is flat (#2132).
@@ -182,6 +183,11 @@ struct NowPlayingColors {
         if tint == .theme, let g = ground?.usingColorSpace(.sRGB) {
             let f = NowPlayingTint.themeFill(ground: (Double(g.redComponent), Double(g.greenComponent), Double(g.blueComponent)), dark: dark)
             fill = NSColor(srgbRed: f.r, green: f.g, blue: f.b, alpha: 1)
+        }
+        // Let the sidebar colour carry through the artwork instead of stacking the
+        // full selected-tab white and the glass highlight. Classic stays more neutral.
+        if let ground {
+            artworkFill = fill.blended(withFraction: tint == .theme ? 0.62 : 0.25, of: ground)
         }
         self.glass = glass.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
         self.floatingGlass = floatingGlass.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
@@ -235,6 +241,8 @@ final class NowPlayingTrayView: NSView {
     private var ticker: Timer?
     private var hoverWork: DispatchWorkItem?
     private let observation = ObservationGate()
+    private enum ArtworkStyle { case off, plain, underGlass }
+    private var artworkStyle: ArtworkStyle = .off
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
@@ -293,7 +301,16 @@ final class NowPlayingTrayView: NSView {
         self.favicons = favicons
         super.init(frame: .zero)
         wantsLayer = true
-        observe()
+        // A slider step doesn't change the artwork unless glass turns on or off.
+        // Observe that choice separately from the sidebar palette and the card models.
+        observeChanges(of: { [weak self] () -> ArtworkStyle in
+            guard let settings = self?.store.settings, settings.nowPlayingArtworkGradient else { return .off }
+            let glass = SidebarControlGlass.isClear(in: settings) || SidebarControlGlass.opacity(in: settings) != nil
+            return glass ? .underGlass : .plain
+        }) { [weak self] style in
+            self?.artworkStyle = style
+            self?.observe(rearm: true)
+        }
         observeDownloadsList()
     }
 
@@ -336,6 +353,20 @@ final class NowPlayingTrayView: NSView {
                                        Int((g.greenComponent * 255).rounded()), Int((g.blueComponent * 255).rounded()), g.alphaComponent)
     }
 
+    private var visibleForArtwork: Bool {
+        guard let window, window.occlusionState.contains(.visible), !isHiddenOrHasHiddenAncestor else { return false }
+        let tray = convert(bounds, to: nil)
+        return tray.minX >= 0 && tray.maxX <= window.frame.width
+    }
+
+    /// Compact cards ask for covers only while they're seen, also when the tray keeps its size (library, floating sidebar,
+    /// minimized window). Layout handles resizing and opening the volume drawer.
+    @objc func visibilityChanged() {
+        guard expanded, style == .arc, artworkStyle != .off else { return }
+        if !visibleForArtwork { _ = ui.nowPlaying.compactArtwork.show([]) }
+        else if ui.nowPlaying.compactArtwork.visible.isEmpty { needsLayout = true }
+    }
+
     private func observe(rearm: Bool = false) {
         var agents: [MCPAgentPresence.AgentCard] = []
         let shown = observation.track({ () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
@@ -348,6 +379,7 @@ final class NowPlayingTrayView: NSView {
                 guard case .agent(let tab) = item else { return nil }
                 return ui.agentCards.first { $0.tab == tab }
             }
+            let gradient = artworkStyle != .off
             return ui.nowPlaying.shown.map { e in
                 let item = store.item(e.id)
                 let icon = favicons.image(forKey: item?.tab?.iconKey)
@@ -361,8 +393,14 @@ final class NowPlayingTrayView: NSView {
                 if style == .island {
                     model.media = e.media
                     model.clock = e.clock
-                    model.artwork = NowPlayingArtwork.shared.picture(e.media?.artworkURL(forPixels: NowPlayingArtwork.pixels))?.image
+                    let picture = NowPlayingArtwork.shared.picture(e.media?.artworkURL(forPixels: NowPlayingArtwork.pixels))
+                    model.artwork = picture?.image
+                    if gradient, e.call == nil { model.palette = picture?.palette }
+                } else if gradient, e.call == nil {
+                    let url = ui.nowPlaying.compactArtwork.urls[e.id]
+                    model.palette = NowPlayingArtwork.shared.picture(url)?.palette
                 }
+                model.artworkUnderGlass = model.palette != nil && artworkStyle == .underGlass
                 return (e, model)
             }
         }, rearm: rearm) { [weak self] in self?.observe() }
@@ -565,6 +603,9 @@ final class NowPlayingTrayView: NSView {
     private func place(animated: Bool) {
         let m = layoutStyle
         var frames: [(any NowPlayingCard, NSRect, CGFloat)] = []
+        let wantsArtwork = expanded && style == .arc && artworkStyle != .off && visibleForArtwork
+        let room = wantsArtwork ? visibleRect : .zero
+        var compact: Set<UUID> = []
         var y: CGFloat = 0
         for (k, id) in order.reversed().enumerated() {
             guard var card = cards[id] else { continue }
@@ -575,11 +616,16 @@ final class NowPlayingTrayView: NSView {
                 let h = (card.openHeight(width: w) ?? m.expandedHeight(width: w)) + (card.drawerOpen ? m.drawerHeight : 0)
                 let f = NSRect(x: m.inset, y: y, width: bounds.width - 2 * m.inset, height: h)
                 y += h + m.gap
-                frames.append((card, f, f.maxY <= bounds.height ? 1 : 0))
+                let fits = f.maxY <= bounds.height
+                frames.append((card, f, fits ? 1 : 0))
+                if wantsArtwork, fits, !f.isEmpty, room.contains(f), (card as? NowPlayingCardView)?.isPlayback == true {
+                    compact.insert(id)
+                }
             } else {
                 frames.append((card, restFrame(level: k), k < m.restingCards ? 1 - CGFloat(k) * m.peekFade : 0))
             }
         }
+        for id in ui.nowPlaying.compactArtwork.show(compact) { ui.nowPlaying.perform(id, .refreshMedia) }
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
         for (card, _, alpha) in frames.reversed() {
@@ -711,18 +757,24 @@ final class NowPlayingTrayView: NSView {
         center.removeObserver(self, name: name, object: nil)
         if let window { center.addObserver(self, selector: #selector(windowOcclusionChanged), name: name, object: window) }
         tickCards()
+        visibilityChanged()
     }
 
-    @objc private func windowOcclusionChanged() { tickCards() }
+    @objc private func windowOcclusionChanged() {
+        tickCards()
+        visibilityChanged()
+    }
 
     override func viewDidHide() {
         super.viewDidHide()
         tickCards()
+        visibilityChanged()
     }
 
     override func viewDidUnhide() {
         super.viewDidUnhide()
         tickCards()
+        visibilityChanged()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -747,6 +799,8 @@ struct NowPlayingCardModel: NowPlayingIslandModel {
     var media: NowPlayingMedia?
     var clock: NowPlayingClock?
     var artwork: NSImage?
+    var palette: CGImage?
+    var artworkUnderGlass = false
 }
 
 /// The player card's title (#1818). As the card folds its frame is already the resting one, which leaves the title
@@ -848,6 +902,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     private let ghost = NowPlayingGhostRow()
     private let fill: NowPlayingFillView
     private var model: NowPlayingCardModel?
+    var isPlayback: Bool { model?.call == nil }
     private let perform: (NowPlaying.Action) -> Void
     var colors: NowPlayingColors { didSet { applyColors() } }
     var drawerOpen = false {
@@ -865,6 +920,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
     /// out from behind the controls row as it fades in, and goes back behind it as the card folds, faded out well before
     /// (PlayerCardMotion). It was all there, lit and in place, the moment the card began to grow.
     func setOpened(_ open: Bool, animated: Bool) {
+        fill.expandedPlayer = open && model?.call == nil
         guard titleShown != open else { return }
         titleShown = open
         let rows: [NSView] = [titleRow, pip, close]
@@ -1006,6 +1062,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         guard m != model else { return }
         let old = model
         model = m
+        fill.setArtwork(m.palette, underGlass: m.artworkUnderGlass)
         title.stringValue = m.title
         icon.image = m.icon
         if old?.playing != m.playing {
@@ -1104,7 +1161,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         let clipped = fill.frame == bounds && fill.layer?.masksToBounds == true
             && fill.layer?.cornerRadius == NowPlayingMetrics.corner && fill.layer?.cornerCurve == .continuous
         let overlay = fill.overlaySizeReadout.map { " overlay=\($0) clip=\(clipped ? "card" : "mismatch")" } ?? ""
-        return "arc h=\(Int(frame.height.rounded()))\(glass)\(fill.blursReadout) cover=\(fill.coverReadout)\(overlay)"
+        return "arc h=\(Int(frame.height.rounded()))\(glass)\(fill.blursReadout) cover=\(fill.coverReadout)\(overlay)\(fill.controlReadout)"
     }
 }
 

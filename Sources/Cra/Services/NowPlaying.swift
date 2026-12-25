@@ -54,6 +54,8 @@ final class NowPlaying {
     /// Settings ▸ Tabs ▸ "Sidebar player" (#1317, not in Arc). Off, no card shows; the entries are still kept, so
     /// the tabs' speakers and Picture in Picture work as before and the cards are back when it's on again.
     var playerOn = true
+    /// Compact cards need media metadata only while showing the optional artwork gradient.
+    let compactArtwork = CompactPlayerArtwork()
     @ObservationIgnored var perform: (UUID, Action) -> Void = { _, _ in }
 
     /// Oldest first, as Arc stacks them (the newest is the front card).

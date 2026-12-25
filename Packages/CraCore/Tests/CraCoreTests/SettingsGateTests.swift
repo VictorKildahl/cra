@@ -26,7 +26,7 @@ struct SettingsGateTests {
     /// With defaults, the rows whose setting is on by default show, the others wait.
     @Test func defaults() {
         let open = Set(SettingsGate.allCases.filter { $0.isOpen(state()) })
-        #expect(open == [.peekInEveryTab, .playerTint, .playerArtwork, .blockLists])
+        #expect(open == [.peekInEveryTab, .playerTint, .playerArtwork, .playerGradient, .blockLists])
     }
 
     @Test func eachGateFollowsItsSetting() {
@@ -43,6 +43,7 @@ struct SettingsGateTests {
         #expect(!SettingsGate.peekInEveryTab.isOpen(state { $0.peekLinksToOtherSites = false }))
         #expect(!SettingsGate.playerTint.isOpen(state { $0.sidebarPlayer = false }))
         #expect(!SettingsGate.playerArtwork.isOpen(state { $0.sidebarPlayer = false }))
+        #expect(!SettingsGate.playerGradient.isOpen(state { $0.sidebarPlayer = false }))
         #expect(SettingsGate.agentGlow.isOpen(state(agents: true)))
         #expect(!SettingsGate.agentGlow.isOpen(state(agents: false)))
         #expect(SettingsGate.agentShowsWork.isOpen(state(agents: true)))

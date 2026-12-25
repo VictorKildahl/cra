@@ -129,6 +129,36 @@ struct DesignSidebarPage: View {
                                   isOn: $store.settings.libraryClickBesideCloses) { SettingsArt.libraryClickBeside }
             }
 
+            SettingsFeatureCard {
+                // GitHub #1317, not in Arc: the now-playing player turned off (SidebarPlayerCards).
+                SettingsSwitchRow("Sidebar player",
+                                  detail: "Shows what other tabs are playing at the bottom of the sidebar.",
+                                  isOn: $store.settings.sidebarPlayer) { SettingsArt.sidebarPlayer }
+                if SettingsGate.playerTint.isOpen(gate) {
+                    SettingsCardDivider()
+                    // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
+                    SettingsSwitchRow("Player in the space’s colour",
+                                      detail: "The player takes your space’s colour.",
+                                      isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
+                                                    set: { store.settings.nowPlayingTint = $0 ? .theme : .arc })) { SettingsArt.nowPlayingTint }
+                }
+                if SettingsGate.playerArtwork.isOpen(gate) {
+                    SettingsCardDivider()
+                    // Discussion #761, not in Arc: the island player (NowPlayingStyle), after Yab's.
+                    SettingsSwitchRow("Player with artwork",
+                                      detail: "A slim player with artwork, progress and 15-second skips.",
+                                      isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
+                                                    set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
+                }
+                if SettingsGate.playerGradient.isOpen(gate) {
+                    SettingsCardDivider()
+                    SettingsSwitchRow("Artwork gradient",
+                                      detail: "The expanded player takes its colours from the album artwork.",
+                                      isOn: $store.settings.nowPlayingArtworkGradient) { SettingsArt.nowPlayingGradient }
+                }
+            }
+            .padding(.top, 20)
+
             SettingsHeader("Tabs").padding(.top, 20)
             SettingsFeatureCard {
                 // Discussions #637 and SherpaScott on Discord, not in Arc: the sidebar's rows and their titles (TabSize). Corners,
@@ -226,30 +256,6 @@ struct DesignSidebarPage: View {
                 SettingsSwitchRow("More folder icons",
                                   detail: "Change Icon… offers emoji and suggested symbols.",
                                   isOn: $store.settings.moreFolderIcons) { SettingsArt.moreFolderIcons }
-            }
-
-            SettingsHeader("Player").padding(.top, 20)
-            SettingsFeatureCard {
-                // GitHub #1317, not in Arc: the now-playing player turned off (SidebarPlayerCards).
-                SettingsSwitchRow("Sidebar player",
-                                  detail: "Shows what other tabs are playing at the bottom of the sidebar.",
-                                  isOn: $store.settings.sidebarPlayer) { SettingsArt.sidebarPlayer }
-                if SettingsGate.playerTint.isOpen(gate) {
-                    SettingsCardDivider()
-                    // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
-                    SettingsSwitchRow("Player in the space’s colour",
-                                      detail: "The player takes your space’s colour.",
-                                      isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
-                                                    set: { store.settings.nowPlayingTint = $0 ? .theme : .arc })) { SettingsArt.nowPlayingTint }
-                }
-                if SettingsGate.playerArtwork.isOpen(gate) {
-                    SettingsCardDivider()
-                    // Discussion #761, not in Arc: the island player (NowPlayingStyle), after Yab's.
-                    SettingsSwitchRow("Player with artwork",
-                                      detail: "A slim player with artwork, progress and 15-second skips.",
-                                      isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
-                                                    set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
-                }
             }
         }
     }
