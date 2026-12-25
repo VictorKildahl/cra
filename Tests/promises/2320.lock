@@ -40,6 +40,14 @@
 #2320  Packages/CraCore/Tests/CraCoreTests/ProfileMoveTests.swift::theWordsAreArcs  9f7ec4196fdc
 #2320  Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::aClosedPeekKeepsItsHistory  5941cc4fbcbb
 #2320  Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::automaticPictureInPictureRowIsForSecurePages  e57fef6cba4a
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aDropElsewhereClosesTheFolderAndItsSubfolders  dfdc24b54457
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aFileOrALinkOpensATabAndADraggedTabDoesNot  6d899347df32
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aFolderThatClosesAgainKeepsTheTabsItKeptInSight  c1a203edc656
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aRestOnAClosedFolderOpensIt  964343f4a69c
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aRowTheDragComesBackToWaitsAgain  68f2e6e97490
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::aWindowThatIsGoneClosesNoFolderInAnother  5ce644ab3837
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::theFoldersAroundTheDropStayOpen  52819e10b673
+#2320  Packages/CraCore/Tests/CraCoreTests/SidebarSpringTests.swift::withReduceMotionTheRowOpensWithNoBlink  f4c9d2fb7f16
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::swatchesFadeAtTheRowsEnds  ddc93fa0cca0
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::aSpaceNotInTheListHasNothingToUndo  004174b1309b
 #2320  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::undoPutsTheSpaceBackInItsPlace  205d9094619d
@@ -69,6 +77,7 @@
 #2320  Tests/Scenarios/pip-opted-out-frame.scenario  590079402789
 #2320  Tests/Scenarios/pip-opted-out-menu.scenario  89c7fa923bbf
 #2320  Tests/Scenarios/pip-opted-out.scenario  689d80ff71c7
+#2320  Tests/Scenarios/sidebar-spring-loading.scenario  710f083b5d94
 #2320  Tests/Scenarios/site-controls-pip-blocked.scenario  b32e5290fcc4
 #2320  Tests/Scenarios/space-emoji-search.scenario  f6b96ce74950
 #2320  Tests/Scenarios/space-emoji-skin-tones.scenario  00166051308a

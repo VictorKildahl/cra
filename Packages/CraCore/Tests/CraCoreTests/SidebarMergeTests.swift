@@ -316,6 +316,8 @@ struct SidebarMergeTests {
         let merged = SidebarMerge.merge(base: f.doc, local: local, remote: remote)
         #expect(item(f.folder.id, in: merged)?.groupColor == color)
         #expect(item(f.folder.id, in: merged)?.title == "Office")
+        let made = SidebarMerge.merge(base: f.doc, local: edited { $0.groupMaker = "claude" }, remote: remote)
+        #expect(item(f.folder.id, in: made)?.groupMaker == "claude", "and the extension that made it")
     }
 
     /// A group given an icon here (Open folders on cards, `GroupIcon`) and renamed there keeps both changes.

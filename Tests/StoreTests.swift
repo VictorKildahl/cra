@@ -6487,8 +6487,13 @@ enum StoreTests {
         } else {
             expect(false, "set up: a live folder")
         }
+        // The extension that made it (EngineTabGroups) is saved beside the icon, for when that is taken away.
+        store.setGroupMaker("claude", for: group)
+        store.setGroupMaker("claude", for: inside[0])
+        expect(store.item(inside[0]).map { $0.groupMaker == nil } == true, "no extension made a tab")
         store.saveAll()
         expect(AppComposition(clock: ManualScheduler()).store.item(group)?.groupIconKey == "custom-emoji-trip", "and reads back after a relaunch")
+        expect(AppComposition(clock: ManualScheduler()).store.item(group)?.groupMaker == "claude", "and so does the extension that made it")
 
         store.moveItem(group, to: space.pinnedContainerID, index: 0)
         expect(store.item(group)?.groupIconKey == "custom-emoji-trip" && shown(group) == .picked("custom-emoji-trip"),

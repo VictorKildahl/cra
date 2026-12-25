@@ -12,9 +12,9 @@ import Foundation
 /// holds no group.
 ///
 /// The name and the color are the extension's, the color as Dia shows it (`GroupColor(_:)`); an untitled group is
-/// named "Group N", as New Group with Tab names one. Cra keeps the engine's group id in memory only (`Link`). A tab the
-/// extension takes out of its group goes out of the sidebar group, right after it, as Chrome puts an ungrouped tab next
-/// to its group.
+/// named "Group N", as New Group with Tab names one. The extension's id stays with the group, for its icon
+/// (`SidebarItem.groupMaker`). Cra keeps the engine's group id in memory only (`Link`). A tab the extension takes out of
+/// its group goes out of the sidebar group, right after it, as Chrome puts an ungrouped tab next to its group.
 ///
 /// On an engine that takes edits (`Link.shared`), what the person changes in the sidebar goes to the engine, so the
 /// extension hears of it (`look`, #2622): the name, the color, a tab in or out. The last change wins, the person's or the
@@ -28,9 +28,11 @@ public enum EngineTabGroup {
         public var title: String
         public var color: Int
         public var tabs: [UUID]
+        /// The id of the extension that made the group; nil on an engine that doesn't say.
+        public var maker: String?
 
-        public init(title: String, color: Int, tabs: [UUID]) {
-            self.title = title; self.color = color; self.tabs = tabs
+        public init(title: String, color: Int, tabs: [UUID], maker: String? = nil) {
+            self.title = title; self.color = color; self.tabs = tabs; self.maker = maker
         }
 
         /// The color as Dia shows it; neutral for a color a newer engine adds.
@@ -97,16 +99,17 @@ public enum EngineTabGroup {
     }
 
     /// A sidebar group for an engine group Cra does not show yet: named `name` in `color`, at `index` among `parent`'s
-    /// children, holding `tabs` in the engine's order.
+    /// children, holding `tabs` in the engine's order, and saved as made by the extension `maker` (`GroupIcon`).
     public struct Make: Equatable, Sendable {
         public var parent: UUID
         public var index: Int
         public var name: String
         public var color: GroupColor
         public var tabs: [UUID]
+        public var maker: String?
 
-        public init(parent: UUID, index: Int, name: String, color: GroupColor, tabs: [UUID]) {
-            self.parent = parent; self.index = index; self.name = name; self.color = color; self.tabs = tabs
+        public init(parent: UUID, index: Int, name: String, color: GroupColor, tabs: [UUID], maker: String? = nil) {
+            self.parent = parent; self.index = index; self.name = name; self.color = color; self.tabs = tabs; self.maker = maker
         }
 
         /// What Cra keeps of `event`'s group once it made `group` for it.
@@ -150,7 +153,7 @@ public enum EngineTabGroup {
             var tabs: [UUID] = []
             for t in event.tabs where !tabs.contains(t) && Self.today(of: t, item: item)?.id == today.id { tabs.append(t) }
             let name = event.title.isEmpty ? LinkGroupFolder.name(taken: folderTitles(space)) : event.title
-            return Make(parent: parent, index: index, name: name, color: event.groupColor, tabs: tabs)
+            return Make(parent: parent, index: index, name: name, color: event.groupColor, tabs: tabs, maker: event.maker)
         }
         return nil
     }

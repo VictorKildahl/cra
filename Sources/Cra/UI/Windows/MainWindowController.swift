@@ -102,6 +102,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var windowFullscreenEscape = WindowFullscreenEscape()
     /// Between AppKit's will- and did-callbacks of entering or leaving full screen: Esc does nothing then (#1398).
     var fullScreenTransitioning = false
+    /// From the window starting for the Dock until it has landed again: its shadow is the system's (refreshShadow, #2673).
+    var dockTrip = WindowDockTrip()
     /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
     /// new window from a full-screen one, #426): the user didn't just ask, so no toast (#1398).
     var restoringFullScreen = false
@@ -793,8 +795,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// lands, when the sidebar takes it over, docked.
     var hiddenLibrary: (view: LibraryView, page: LibraryPage, width: CGFloat, reveal: CGFloat)?
 
-    /// A swipe out of the Library that ended on a hidden sidebar: the rest of it pages nothing.
+    /// A swipe out of the Library that ended on a hidden sidebar, or one a drag sent the Library back from: the rest
+    /// of it pages nothing.
     var swipeSpent = false
+    /// Whether the swipe may go on past the spaces.
+    var swipeEnds = SidebarSwipeEnds()
 
     /// When the "+"'s ring became full, while it is.
     var newSpaceFullSince: CFTimeInterval?
