@@ -3236,11 +3236,19 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         if grid.store.openDraggedOutFavorite(id, window: grid.ui.windowID) { return }
         // A double-click on a favorite away from its pinned page goes back there (#264) and closes its Peeks, a sign-in
         // pop-up's (#1460); a ⌘-click
-        // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2). In a
-        // split, both act on the pressed pane.
+        // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2); an ⌥-click opens
+        // it in Split View with the open tab, as on a tab's row (#922). In a split, all act on the pressed pane.
         let away = grid.store.item(id)?.tab.map { $0.url != $0.savedURL } ?? false
-        let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue)
+        // What the tile menu's Open in Split View needs: another tab, with a page, open in this window.
+        let canSplit = grid.store.selectedTabID(window: grid.ui.windowID).map { $0 != id && grid.store.item($0)?.isEmptyTab == false } ?? false
+        let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue, canSplit: canSplit)
         switch action {
+        case .openInSplit:
+            CraLog.note("favorite option-click: open in split view")
+            grid.ui.clearPicks(anchor: id)
+            grid.actions.performAction("openInSplit:\(id.uuidString)")
+        case .ignore:
+            break
         case .separateFromFavorite:
             grid.ui.clearPicks(anchor: id)
             grid.actions.separateFavorite(id)
