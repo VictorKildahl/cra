@@ -296,13 +296,13 @@ extension SidebarUIState {
     }
 
     /// The rows an action on this row moves: every picked tab and folder, in sidebar order, a row inside a picked folder
-    /// going with its folder (SidebarRowPicks.acted), when the row is one of several picks; otherwise just the row.
+    /// going with its folder (SidebarRowPicks.acted), when the row is one of several picks; otherwise just the row. Never none.
     /// The row's own space, since a drag can switch spaces on the way to its drop.
     func group(for id: UUID, in store: SidebarStore) -> [UUID] {
         guard multiSelection.count > 1, multiSelection.contains(id) else { return [id] }
         let space = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: windowID)
         let order = store.pickableRows(in: space, window: windowID).map(\.id)
-        return SidebarRowPicks.acted(multiSelection, order: order, folders: store.folderChain(of:))
+        return SidebarRowPicks.acted(on: id, picks: multiSelection, order: order, folders: store.folderChain(of:))
     }
 
     /// `open` is now the open tab: the picks end when it is another tab than at the last pick, not one of them (#1931).

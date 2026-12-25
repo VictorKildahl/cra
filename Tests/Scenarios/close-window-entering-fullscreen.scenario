@@ -1,0 +1,26 @@
+# promise: crash-close-entering-full-screen
+# ⇧⌘W on ⌘N's window while it is still sliding into full screen. On macOS 27 Cra gives the window its full-screen style
+# before AppKit has finished the entry, and closing it asked AppKit for the way out of a full screen it wasn't in yet:
+# "Must have content controller", and Cra quit. The close now waits until the window is in, leaves and closes. The hooks
+# take the macOS 27 way on macOS 26 as well.
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+wait 3
+cra://debug?fullscreen=1
+wait 3
+cra://debug?fullScreenSpaces=start&baseline=1
+expect-log full screen spaces start: extra=0 windows=1 browser=1
+cra://debug?customFullScreenEntry=1
+cra://debug?closeLeavesFullScreenFirst=1
+pace 0
+cra://action/newWindow
+cra://action/closeWindow
+wait 6
+expect-log full screen: asked to leave while entering, waits until it is in
+expect-log full screen close: out, closing
+cra://debug?fullScreenSpaces=closed
+expect-log full screen spaces closed: extra=0 windows=1 browser=1
+reject-log fault:

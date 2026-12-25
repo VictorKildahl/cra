@@ -439,6 +439,12 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         return images.count == buttons.count ? images : nil
     }
 
+    /// Every way in and out of full screen comes here: ⌃⌘F, the green button, a window closed in full screen (#1238).
+    override func toggleFullScreen(_ sender: Any?) {
+        if let main = windowController as? MainWindowController, main.holdsFullScreenToggle(self) { return }
+        super.toggleFullScreen(sender)
+    }
+
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {

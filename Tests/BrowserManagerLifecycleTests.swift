@@ -590,6 +590,7 @@ enum BrowserManagerLifecycleTests {
         await sleepCountsCase()
         shortTimerCase()
         recentlyAudibleCase()
+        soundStartsCase()
         speakerHoldsQuietGapsCase()
         speakerHoldMovesWithItsTabCase()
         adoptedPlayingPageHoldsItsFirstPauseCase()
@@ -3941,6 +3942,33 @@ enum BrowserManagerLifecycleTests {
         expect(!runtime.browser.replies.contains { $0.method == isolatedProbe }, "at 4 hours or more the tab used last stays")
         manager.sleepIdleTabs(.timer(.twoHours))
         expect(runtime.browser.replies.contains { $0.method == isolatedProbe }, "below 4 hours it is asked")
+        manager.closeAll()
+    }
+
+    /// The window hears that a page begins to make sound, and then looks for clear windows over it
+    /// (lookAtWindowsUsedThrough): only a page in sight counts, also with its video in Picture in Picture.
+    @MainActor
+    private static func soundStartsCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let video = store.createTab(url: "https://example.test/video").id
+        let other = store.createTab(url: "https://example.test/other").id
+        manager.show(video, focus: false)
+        let page = manager.runtime(for: video)!.browser
+        expect(!manager.hasSoundInSight, "a quiet page")
+        page.isAudible = true
+        manager.browser(page, didChangeAudible: true)
+        expect(observer.soundStarts == 1 && manager.hasSoundInSight, "the window hears that the sound began")
+        page.isInPictureInPicture = true
+        expect(manager.hasSoundInSight && !manager.hasAutoPiPCandidate, "its video coming home from Picture in Picture still counts")
+        page.isInPictureInPicture = false
+        manager.show(other, focus: false)
+        expect(!manager.hasSoundInSight, "a tab out of sight playing doesn't")
+        page.isAudible = false
+        manager.browser(page, didChangeAudible: false)
+        expect(observer.soundStarts == 1, "going quiet is no start")
         manager.closeAll()
     }
 
@@ -7568,6 +7596,8 @@ private final class Observer: BrowserManagerDelegate {
     var devToolsKeys: [UUID] = []
     func browserManagerDevToolsTakeKeys(_ tabID: UUID) { devToolsKeys.append(tabID) }
     func browserManagerTabSharingChanged() {}
+    var soundStarts = 0
+    func browserManagerSoundStarted() { soundStarts += 1 }
     func browserManagerDevToolsPageBoundsChanged() {}
     func browserManagerPageWindowsChanged(focus: Bool) { onPageWindowsChanged?() }
     var handledKeys: [NSEvent] = []

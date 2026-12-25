@@ -154,6 +154,10 @@ public enum MCPInputPlan {
         typesKeys(text) ? min(100, 45 + Double(textPieces(text).count) * 0.25) : 60
     }
 
+    /// What an upload may take: 2 GiB written out from a disk that reads 20 MB a second (`MCPUploadCopy`), and still
+    /// answered before the request itself times out (#2660).
+    public static let uploadBudget: Double = 110
+
     public static func validText(_ text: String) -> Bool {
         text.count <= textLimit && text.utf8.count <= 100_000
             && !text.unicodeScalars.contains { $0.value < 32 && $0.value != 10 || $0.value == 127 }

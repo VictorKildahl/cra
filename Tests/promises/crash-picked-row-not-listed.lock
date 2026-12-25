@@ -1,0 +1,2 @@
+crash-picked-row-not-listed Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::anActionOnAPickedRowAlwaysTakesThatRow  6c71b1c99e28
+crash-picked-row-not-listed Tests/Scenarios/picked-tab-folder-closed.scenario  82fa6ae892a0

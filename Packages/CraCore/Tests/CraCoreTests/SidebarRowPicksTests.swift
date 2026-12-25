@@ -100,6 +100,27 @@ struct SidebarRowPicksTests {
         #expect(SidebarRowPicks.acted([UUID(), p], order: order, folders: folders) == [p], "a pick no longer listed is left out")
     }
 
+    /// crash-picked-row-not-listed (1.0.4): two tabs picked in a folder, then the folder closed. The open tab stays drawn
+    /// under it, still picked, but isn't a row a click picks any more, and a right-click on it acted on nothing.
+    @Test(.bug(id: "crash-picked-row-not-listed"))
+    func anActionOnAPickedRowAlwaysTakesThatRow() {
+        let folder = UUID(), open = UUID(), other = UUID(), today = UUID(), plain = UUID()
+        let folders: (UUID) -> [UUID] = { $0 == open || $0 == other ? [folder] : [] }
+        func acted(on id: UUID, _ picks: Set<UUID>, _ order: [UUID]) -> [UUID] {
+            SidebarRowPicks.acted(on: id, picks: picks, order: order, folders: folders)
+        }
+        // The folder open: both, from either row. Closed: the row clicked, never none.
+        #expect(acted(on: open, [open, other], [folder, open, other, today]) == [open, other])
+        #expect(acted(on: open, [open, other], [folder, today]) == [open])
+        // Another pick still listed goes along with it.
+        #expect(acted(on: open, [open, other, today], [folder, today]) == [today, open])
+        // The folder picked too: the row goes with it, not twice.
+        #expect(acted(on: open, [open, folder], [folder, today]) == [folder])
+        // Not one of several picks: the row alone.
+        #expect(acted(on: plain, [open, other], [folder, open, other, plain]) == [plain])
+        #expect(acted(on: open, [open], [folder, open]) == [open])
+    }
+
     /// Picked rows other than the open tab draw Arc's pick fill and the open tab stays white, as in Arc 1.178.1; every
     /// pick drew the open tab's white. Victor decided 18 Dec to match Arc. ⌘ on the open tab still lets it go (Cra's
     /// rule, locked by sidebar-split-drop-ends-picks): it then draws as a row not picked.

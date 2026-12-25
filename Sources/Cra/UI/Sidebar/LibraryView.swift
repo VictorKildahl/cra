@@ -240,18 +240,10 @@ private final class LibraryRailView: NSView {
 
     override var isFlipped: Bool { true }
 
-    // On a 32 pt title bar the bottom 3 pt of the native buttons extend into the rail.
-    // Let AppKit handle that part of each button too, instead of starting a window drag.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        guard hit === self, let window, !window.styleMask.contains(.fullScreen),
-              convert(point, from: superview).y < CraMetrics.titleAreaHeight else { return hit }
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            guard let button = window.standardWindowButton(type), let bar = button.superview else { continue }
-            if let control = button.hitTest(bar.convert(point, from: superview)) { return control }
-        }
-        return hit
-    }
+    // The window's buttons hang a few points below AppKit's title bar, over the rail. A press there reaches them through
+    // CraWindow.pressOnLowLight (#2507), never through a hit test here: AppKit's title bar passes a cursor update on to
+    // what the content's hit test finds under the pointer, so a button of its own as the answer sent it round and round
+    // until the stack ran out (crash-window-button-cursor-loop, 1.0.4).
 
     /// The wash from `stretch` points before the rail to its hairline: the panel's gradient widens with it.
     private func placeWash() {

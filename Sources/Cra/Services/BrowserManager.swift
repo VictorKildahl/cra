@@ -216,6 +216,8 @@ final class TabRuntime {
 @MainActor
 protocol BrowserManagerDelegate: AnyObject {
     func browserManagerDidUpdate(_ tabID: UUID)
+    /// A page began to make sound.
+    func browserManagerSoundStarted()
     /// The status bubble's text (a hovered link's URL, "" when the pointer leaves it) and the tab whose page shows it.
     func browserManager(statusMessage: String, tabID: UUID?)
     func browserManager(findState state: AskOnPage.FindState)
@@ -1917,6 +1919,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// The window is out of sight: covered by another app, on another desktop or in the Dock.
     private(set) var windowCovered = false
 
+    /// Whether a page in the window makes sound or is in a call, its video in Picture in Picture or not.
+    var hasSoundInSight: Bool {
+        visibleTabIDs.contains { runtimes[$0].map { $0.isAudible || $0.browser.isCapturingMedia } ?? false }
+    }
+
     /// Whether any visible tab could enter automatic Picture in Picture if this window became covered.
     var hasAutoPiPCandidate: Bool {
         visibleTabIDs.contains { id in
@@ -2265,6 +2272,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if audible { refreshMediaControls(id) }
         }
         delegate?.browserManagerDidUpdate(id)
+        if audible { delegate?.browserManagerSoundStarted() }
     }
 
     /// Chrome's framework says a page's sound as it is (WebContentsObserver::OnAudioStateChanged; the 2 s a tab's

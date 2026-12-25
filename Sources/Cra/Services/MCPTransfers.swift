@@ -6,9 +6,11 @@ import Foundation
 /// can read them; completed downloads are explicit exports and remain after disconnect.
 @MainActor
 final class MCPTransfers {
-    private var uploads: [URL: Int] = [:]
-    private var uploadBytes = 0
-    private var stagingUploads = 0
+    private var uploads: [URL: Int64] = [:]
+    private var uploadBytes: Int64 = 0
+    private var staging: [UUID: Task<Staged, Error>] = [:]
+    /// Writes every upload copy out, as for a file on another disk (`cra://debug?mcpUploadsWrite=1`, for tests).
+    static var writesUploads = false
     private var closed = false
     private var downloads: [UUID: Download] = [:]
     private weak var browser: CraBrowser?
@@ -27,6 +29,7 @@ final class MCPTransfers {
 
     func close() {
         closed = true
+        for copying in staging.values { copying.cancel() }
         downloadBrowser?.cancelAgentDownload()
         for download in downloads.values { download.cancel(); download.timeout?.cancel(); download.timeout = nil }
         ownedDownloadBrowser?.close()
@@ -35,13 +38,22 @@ final class MCPTransfers {
         uploads.removeAll(); uploadBytes = 0
     }
 
-    func stage(_ paths: [String]) async throws -> [String] {
+    /// `canContinue` is asked while the copies are written: a cancelled request doesn't cancel the task it runs in.
+    func stage(_ paths: [String], canContinue: @escaping () -> Bool) async throws -> [String] {
         guard !closed, uploads.count < 16 else { throw failure("Upload staging limit reached or tab closed.", code: closed ? .pageUnavailable : .failed) }
-        stagingUploads += 1
-        defer { stagingUploads -= 1 }
-        let budget = 64 * 1024 * 1024 - uploadBytes
+        let held = uploadBytes, clones = !Self.writesUploads
         // File reads/copies can block on storage. Keep them off the browser's main thread.
-        let staged = try await Task.detached(priority: .utility) { try Self.copyFiles(paths, budget: budget) }.value
+        let copying = Task.detached(priority: .utility) { try Self.copyFiles(paths, held: held, clones: clones) }
+        let id = UUID()
+        staging[id] = copying
+        let watching = Task { @MainActor in
+            while !Task.isCancelled {
+                if !canContinue() { copying.cancel(); return }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        defer { watching.cancel(); staging.removeValue(forKey: id) }
+        let staged = try await copying.value
         guard !closed else {
             try? FileManager.default.removeItem(at: staged.directory)
             throw failure("Tab closed while staging upload files.", code: .pageUnavailable)
@@ -51,7 +63,7 @@ final class MCPTransfers {
     }
 
     var isEmpty: Bool { uploads.isEmpty && downloads.isEmpty }
-    var hasRunningUploads: Bool { stagingUploads > 0 }
+    var hasRunningUploads: Bool { !staging.isEmpty }
     var hasRunningDownloads: Bool { downloads.values.contains { $0.state == "in_progress" } }
     func discard(_ paths: [String]) {
         guard let first = paths.first else { return }
@@ -61,49 +73,43 @@ final class MCPTransfers {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private struct Staged: Sendable { let directory: URL; let paths: [String]; let bytes: Int }
-    nonisolated private static func copyFiles(_ paths: [String], budget: Int) throws -> Staged {
+    private struct Staged: Sendable { let directory: URL; let paths: [String]; let bytes: Int64 }
+    nonisolated private static func copyFiles(_ paths: [String], held: Int64, clones: Bool) throws -> Staged {
         let directory = try Self.directory(kind: "upload")
         do {
-            var staged: [String] = [], bytes = 0
+            var staged: [String] = [], bytes: Int64 = 0
             for (index, path) in paths.enumerated() {
                 guard path.hasPrefix("/"), !path.contains("\0") else { throw failure("Upload paths must be absolute local file paths.", code: .invalidArgument) }
                 let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
                 guard fd >= 0 else { throw failure("Cannot open upload file (symlinks are refused).", code: .failed) }
                 defer { Darwin.close(fd) }
                 var stat = stat()
-                guard fstat(fd, &stat) == 0, stat.st_mode & S_IFMT == S_IFREG, stat.st_size >= 0,
-                      stat.st_size <= 16 * 1024 * 1024, bytes + Int(stat.st_size) <= budget else {
-                    throw failure("Uploads require regular files, at most 16 MiB each and 64 MiB staged per tab.", code: .invalidArgument)
+                guard fstat(fd, &stat) == 0, stat.st_mode & S_IFMT == S_IFREG,
+                      MCPUploadLimits.allows(bytes: Int64(stat.st_size), staged: held + bytes) else {
+                    throw failure("Uploads require regular files, at most 2 GiB each and 8 GiB staged per tab.", code: .invalidArgument)
                 }
                 // Separate directories preserve duplicate filenames without overwriting.
                 let parent = directory.appendingPathComponent(String(index), isDirectory: true)
                 guard mkdir(parent.path, 0o700) == 0 else { throw failure("Cannot create upload staging directory.") }
                 let destination = parent.appendingPathComponent(URL(fileURLWithPath: path).lastPathComponent)
-                let output = open(destination.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-                guard output >= 0 else { throw failure("Cannot create private upload copy.") }
-                defer { Darwin.close(output) }
-                var remaining = Int(stat.st_size), buffer = [UInt8](repeating: 0, count: 65536)
-                while remaining > 0 {
-                    let count = read(fd, &buffer, min(remaining, buffer.count))
-                    guard count > 0 else { throw failure("Upload file changed or could not be read.") }
-                    var offset = 0
-                    while offset < count {
-                        let written = buffer.withUnsafeBytes { write(output, $0.baseAddress!.advanced(by: offset), count - offset) }
-                        guard written > 0 else { throw failure("Cannot write upload copy.") }
-                        offset += written
-                    }
-                    remaining -= count
-                }
-                var after = Darwin.stat()
-                guard fstat(fd, &after) == 0, after.st_size == stat.st_size,
-                      after.st_mtimespec.tv_sec == stat.st_mtimespec.tv_sec, after.st_mtimespec.tv_nsec == stat.st_mtimespec.tv_nsec else {
-                    throw failure("Upload file changed while copying. Inspect it before retrying.")
-                }
-                bytes += Int(stat.st_size); staged.append(destination.path)
+                do { _ = try MCPUploadCopy.make(from: fd, size: Int64(stat.st_size), to: destination.path, clones: clones, isCancelled: { Task.isCancelled }) }
+                catch let error as MCPUploadCopy.Failure { throw failure(Self.message(for: error)) }
+                guard !Task.isCancelled else { throw failure(Self.message(for: .cancelled)) }
+                bytes += Int64(stat.st_size); staged.append(destination.path)
             }
             return Staged(directory: directory, paths: staged, bytes: bytes)
         } catch { try? FileManager.default.removeItem(at: directory); throw error }
+    }
+
+    nonisolated private static func message(for failure: MCPUploadCopy.Failure) -> String {
+        switch failure {
+        case .create: "Cannot create private upload copy."
+        case .read: "Upload file could not be read."
+        case .write: "Cannot write upload copy."
+        case .changed: "Upload file changed while copying. Inspect it before retrying."
+        case .cancelled: "Upload stopped while copying: the request was cancelled, its tab closed, or it took over \(Int(MCPInputPlan.uploadBudget)) seconds."
+        case .diskFull: "Not enough free disk space for a private copy of the upload."
+        }
     }
 
     func run(_ name: String, arguments: [String: Any]) throws -> [String: Any] {

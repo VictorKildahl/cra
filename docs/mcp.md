@@ -662,7 +662,10 @@ choosers intercepted (`Page.setInterceptFileChooserDialog`) and gives the choose
 or refuses if none opens within two seconds. This chooser path is main-document only; for a ref in
 a same-site iframe, pass the file input of its uploader. Only a button is clicked: a link, text,
 a field, or a form's submit/reset button is refused without a click. The chooser path is confirmed by
-the trusted change event just like an input. The limits are 16 MiB a file and 64 MiB a tab. Copies stay until
+the trusted change event just like an input. The limits are 2 GiB a file and 8 GiB a tab (`MCPUploadLimits`). A copy
+is a clone, which takes no time and no room, when the file is on the same APFS disk as Cra's data. From another disk it
+is written out, unless that would leave less than 1 GiB free (`MCPUploadCopy`), and stops when the request is cancelled or after
+110 seconds. Copies stay until
 their tab closes, its page is replaced, or MCP stops, so the page can still read its File objects;
 after a crash they go the next time MCP starts.
 The selection is confirmed by the trusted change event and the files the input held at that moment,
@@ -907,7 +910,10 @@ so `cra` typed in Terminal (or iTerm, Ghostty) asks for that terminal app. Allow
 terminal app's shells: a person typing and a script they start can't be told apart. The pill and toasts name the nearest
 known agent above the command (Claude Code, Codex, Cursor Agent, Gemini CLI and others, by program name, argv[0], or
 the script an interpreter runs), and say Cra CLI when there is none. That name is display only: any program can call
-itself claude, so approvals stay with the program's signature.
+itself claude, so approvals stay with the program's signature. A `cra` or `Cra --mcp` process whose parent has exited
+(`nohup cra … &` from a shell that then exits), or one started directly by `launchd`, has its calls refused with no
+prompt and nothing saved, even with **Approve local agents without asking** on: allowing `/sbin/launchd` would cover
+every `launchd` job on the Mac.
 
 ## Access and limits
 

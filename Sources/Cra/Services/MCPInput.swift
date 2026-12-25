@@ -27,7 +27,7 @@ final class MCPInput {
     private let reference: (node: Int, document: String)?
     private let targetReference: (node: Int, document: String)?
     private let discardUploads: (([String]) -> Void)?
-    private let stageUploads: (([String]) async throws -> [String])?
+    private let stageUploads: (([String], @escaping () -> Bool) async throws -> [String])?
     private let group = "cra-input-" + UUID().uuidString
     private var object: String?
     private var node: String?
@@ -58,7 +58,7 @@ final class MCPInput {
     private let screenshotScale: Double
 
     init(browser: CraBrowser, position: CGPoint, reference: (node: Int, document: String)? = nil, targetReference: (node: Int, document: String)? = nil, screenshotScale: Double = 1,
-         stageUploads: (([String]) async throws -> [String])? = nil, discardUploads: (([String]) -> Void)? = nil, canContinue: @escaping () -> Bool) {
+         stageUploads: (([String], @escaping () -> Bool) async throws -> [String])? = nil, discardUploads: (([String]) -> Void)? = nil, canContinue: @escaping () -> Bool) {
         self.browser = browser
         self.reference = reference
         self.targetReference = targetReference
@@ -74,7 +74,7 @@ final class MCPInput {
 
     func run(name: String, arguments: [String: Any]) async -> [String: Any] {
         let deadline = Task { @MainActor in
-            do { try await Task.sleep(for: .seconds(MCPInputPlan.durationBudget(text: arguments["text"] as? String ?? ""))); expired = true } catch {}
+            do { try await Task.sleep(for: .seconds(name == "page_upload" ? MCPInputPlan.uploadBudget : MCPInputPlan.durationBudget(text: arguments["text"] as? String ?? ""))); expired = true } catch {}
         }
         defer { deadline.cancel() }
         humanize = arguments["humanize"] as? Bool == true
@@ -1243,7 +1243,7 @@ final class MCPInput {
         """, arguments: [paths.count])
         try check()
         guard let stageUploads else { throw Failure(message: "Upload staging is unavailable.") }
-        let files = try await stageUploads(paths)
+        let files = try await stageUploads(paths) { [weak self] in self.map { (try? $0.check()) != nil } ?? false }
         do {
             try check()
             _ = try await function("function(){if(!this.node.isConnected || this.node.ownerDocument!==document || this.node.disabled || this.node.type!=='file')throw Error('Upload target changed while staging');return true}")
@@ -1315,7 +1315,7 @@ final class MCPInput {
           this.addEventListener('change', this.craUploadListener, true);
         }
         """])
-        let files = try await stageUploads(paths)
+        let files = try await stageUploads(paths) { [weak self] in self.map { (try? $0.check()) != nil } ?? false }
         do { try check() } catch { discardUploads?(files); throw error }
         // From here a cancellation can hide a successful selection; keep the staged files, as upload() does.
         _ = try await rawCall("DOM.setFileInputFiles", ["backendNodeId": chooser.node, "files": files])

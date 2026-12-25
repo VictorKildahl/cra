@@ -28,7 +28,7 @@ extension AppDelegate {
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
         if dict["windowCoverage"] != nil {
             if let w = main.window {
-                let snapshot = MainWindowController.coverageSnapshot(of: w)
+                let snapshot = MainWindowController.coverageSnapshot(of: w, clear: main.clearWindowsOver)
                 CraLog.note("window coverage: \(snapshot.reading.summary)")
                 // And its detail: frame, what is left in sight, the frames over it (#1043).
                 CraLog.note("window coverage detail: \(snapshot.detail())")
@@ -646,6 +646,18 @@ extension AppDelegate {
                 v = c.superview
             }
             CraLog.note("hit at \(Int(g[0])),\(Int(g[1])): \(chain.isEmpty ? "nothing" : chain.joined(separator: " < "))")
+            return true
+        }
+        // cursorAt=x,y: AppKit's cursor update for the pointer there, sent to the view the window's hit test finds, as its
+        // tracking does. It goes up the responder chain; the line says it came back (crash-window-button-cursor-loop).
+        if let g = dict["cursorAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2, let w = main.window {
+            let p = NSPoint(x: g[0], y: w.frame.height - g[1])
+            if let root = w.contentView?.superview, let hit = root.hitTest(root.superview?.convert(p, from: nil) ?? p),
+               let event = NSEvent.enterExitEvent(with: .cursorUpdate, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
+                hit.cursorUpdate(with: event)
+                CraLog.note("cursor at \(Int(g[0])),\(Int(g[1])): \(type(of: hit)) done")
+            }
             return true
         }
         // clickToast=1: a click on the toast up now, through the event queue as the pointer's (#543).
