@@ -414,3 +414,58 @@ test('hls-skip turns picture and sound back on and resumes, also when no frame c
     await new Promise(r => setTimeout(r, 600));
     assert.deepEqual([video.style.opacity, video.muted, plays], ['', false, 1]);
 });
+
+// Review of the skipper: nothing left over from an earlier stream or jump may turn the picture on.
+function hlsPage() {
+    const listeners = {};
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    const context = page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, { document });
+    const answers = {};
+    context.fetch = url => new Promise(answer => { answers[url] = text => answer({ text: async () => text }); });
+    let at = 0;
+    const video = {
+        currentSrc: '', muted: false, paused: false, seeking: false, style: { opacity: '' }, frames: [],
+        requestVideoFrameCallback(f) { this.frames.push(f); }, play: () => Promise.resolve(),
+        get currentTime() { return at; }, set currentTime(to) { at = to; this.seeking = true; },
+    };
+    const settle = (ms = 5) => new Promise(r => setTimeout(r, ms));
+    const event = async type => { listeners[type]({ target: video }); await settle(); };
+    return { video, answers, event, settle, hidden: () => [video.style.opacity, video.muted] };
+}
+const hlsMedia = ['#EXTM3U', '#EXTINF:10,', 'show.mp4', '#EXTINF:10,', 'https://cdn.example/interstitial/1.ts',
+    '#EXTINF:10,', 'show.mp4', '#EXTINF:10,', 'https://cdn.example/interstitial/2.ts', '#EXTINF:10,', 'show.mp4', '#EXT-X-ENDLIST'].join('\n');
+
+test('hls-skip ignores a late answer about the stream the video has left', async () => {
+    const { video, answers, event, settle, hidden } = hlsPage();
+    video.currentSrc = 'https://cdn.example/1.m3u8';
+    await event('loadstart');
+    video.currentSrc = 'https://cdn.example/2.m3u8';
+    await event('loadstart');
+    answers['https://cdn.example/1.m3u8'](hlsMedia);
+    await settle(600);
+    video.frames.splice(0).forEach(f => f());
+    assert.deepEqual(hidden(), ['0', true]);
+});
+
+test('hls-skip keeps a jump hidden when the reveal of the one before is still pending', async () => {
+    const { video, answers, event, settle, hidden } = hlsPage();
+    video.currentSrc = 'https://cdn.example/1.m3u8';
+    await event('timeupdate');
+    answers[video.currentSrc](hlsMedia);
+    await settle(600);
+    video.currentTime = 10;
+    video.seeking = false;
+    await event('timeupdate');
+    video.seeking = false;
+    await event('seeked');
+    const stale = video.frames.splice(0);
+    stale.forEach(f => f());
+    assert.deepEqual(hidden(), ['', false]);
+    // The next break, within the first reveal's half second.
+    video.currentTime = 30;
+    video.seeking = false;
+    await event('timeupdate');
+    stale.forEach(f => f());
+    await settle(600);
+    assert.deepEqual(hidden(), ['0', true]);
+});
