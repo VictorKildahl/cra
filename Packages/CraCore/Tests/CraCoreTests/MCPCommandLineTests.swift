@@ -1210,7 +1210,9 @@ struct MCPCommandLineTests {
         #expect(try opened(["file://localhost/tmp/userdir/report.html"]) == ["file://localhost/tmp/userdir/report.html"])
         #expect(try opened(["cra://settings"]) == ["cra://settings"])
         #expect(try opened(["ext+container:name=Work&url=https%3A%2F%2Fexample.com"]) == ["ext+container:name=Work&url=https%3A%2F%2Fexample.com"])
+        #expect(try opened(["cra-boost:eJwExample"]) == ["cra-boost:eJwExample"])
         #expect(try opened(["cra-boost://example"]) == ["cra-boost://example"])
+        #expect(try opened(["cra-easel:eJwExample"]) == ["cra-easel:eJwExample"])
         #expect(try opened(["cra-easel://example"]) == ["cra-easel://example"])
         #expect(try opened(["/tmp/userdir/report.html", "https://example.com"]) == [
             "file:///tmp/userdir/report.html",
@@ -1242,6 +1244,10 @@ struct MCPCommandLineTests {
         #expect(openFailure(["file://remotehost/tmp/userdir/report.html"]) == "Invalid URL: file://remotehost/tmp/userdir/report.html")
         #expect(openFailure(["cra://"]) == "Invalid URL: cra://")
         #expect(openFailure(["ext+container:"]) == "Invalid URL: ext+container:")
+        #expect(openFailure(["cra-boost:"]) == "Invalid URL: cra-boost:")
+        #expect(openFailure(["cra-boost://"]) == "Invalid URL: cra-boost://")
+        #expect(openFailure(["cra-easel:"]) == "Invalid URL: cra-easel:")
+        #expect(openFailure(["cra-easel://"]) == "Invalid URL: cra-easel://")
         #expect(openFailure(["javascript:alert(1)"]) == "Cra can't open URLs with the javascript: scheme.")
         #expect(openFailure(["data:text/html,hi"]) == "Cra can't open URLs with the data: scheme.")
         #expect(openFailure(["ftp://example.com"]) == "Cra can't open URLs with the ftp: scheme.")

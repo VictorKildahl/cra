@@ -615,7 +615,11 @@ public enum MCPCommandLine {
     // MARK: Opening local files and URLs directly (`cra <file-or-url> [...]`, `cra open <file-or-url> [...]`)
 
     private static let hierarchicalOpenableSchemes: Set<String> = [
-        "http", "https", "file", "cra", "cra-boost", "cra-easel",
+        "http", "https", "file", "cra",
+    ]
+    /// Schemes Cra generates as `scheme:<payload>` (and also accepts with optional leading slashes).
+    private static let opaqueOpenableSchemes: Set<String> = [
+        "ext+container", "cra-boost", "cra-easel",
     ]
     private static let rejectedOpaqueSchemes: Set<String> = [
         "javascript", "data", "mailto", "about", "blob", "vbscript",
@@ -656,7 +660,7 @@ public enum MCPCommandLine {
     }
 
     private static func isOpenableScheme(_ scheme: String, hasAuthorityPrefix: Bool) -> Bool {
-        scheme == "ext+container" || (hasAuthorityPrefix && hierarchicalOpenableSchemes.contains(scheme))
+        opaqueOpenableSchemes.contains(scheme) || (hasAuthorityPrefix && hierarchicalOpenableSchemes.contains(scheme))
     }
 
     private static func isRejectedScheme(_ scheme: String, hasAuthorityPrefix: Bool) -> Bool {
@@ -737,9 +741,9 @@ public enum MCPCommandLine {
                     return .failure(Failure(message: "File not found: \(raw)"))
                 }
                 return .success(url)
-            case "ext+container":
-                let body = raw.dropFirst("ext+container:".count)
-                guard !body.isEmpty else {
+            case "ext+container", "cra-boost", "cra-easel":
+                let payload = raw.dropFirst(parsed.scheme.count + 1).drop(while: { $0 == "/" })
+                guard !payload.isEmpty else {
                     return .failure(Failure(message: "Invalid URL: \(raw)"))
                 }
                 return .success(url)
