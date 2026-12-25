@@ -175,7 +175,7 @@ enum MCPConnection {
             let output = MCPCommandLine.doctorOutput(for: report, json: json)
             finish(output.printed, report.exit, json: json, structuredContent: output.structuredContent)
         case .open(let urls):
-            let result = (openURLs ?? { Self.openInCra($0, environment: environment) })(urls)
+            let result = openURLs?(urls) ?? openInCra(urls, socketPath: readOnlyPath?() ?? path(), environment: environment)
             if let error = result.error {
                 finish([.text(error)], result.exit, json: json, command: invocation.command)
             }
@@ -200,30 +200,33 @@ enum MCPConnection {
         }
     }
 
-    /// Hands local files or URLs directly to this Cra app bundle via macOS (`NSWorkspace`), bypassing MCP so local
-    /// `file://` targets open without relaxing agent restrictions or requiring MCP to be enabled.
-    static func openInCra(_ urls: [URL], bundle: URL = Bundle.main.bundleURL,
+    /// Hands local files or URLs to the Cra this command belongs to, bypassing MCP so local `file://` targets open without
+    /// relaxing agent restrictions or requiring MCP to be enabled. Through /usr/bin/open, for openCraHidden's reasons:
+    /// NSWorkspace makes this command an app of the same bundle in Launch Services, beside the Cra it hands the page to.
+    static func openInCra(_ urls: [URL], socketPath: String,
                           environment: [String: String] = ProcessInfo.processInfo.environment)
         -> (error: String?, exit: MCPCommandLine.Exit) {
-        guard bundle.pathExtension == "app" else {
+        guard let context = appContext(socketPath: socketPath, environment: environment) else {
             return ("Cra couldn't locate its app bundle to open the requested target.", .unreachable)
         }
-        let config = NSWorkspace.OpenConfiguration()
-        config.environment = environment
-        config.activates = true
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var failure: Error?
-        NSWorkspace.shared.open(urls, withApplicationAt: bundle, configuration: config) { _, error in
-            failure = error
-            done.signal()
-        }
-        if done.wait(timeout: .now() + 30) == .timedOut {
-            return ("Timed out waiting for Cra to open the requested target.", .failed)
-        }
-        if let failure {
-            return ("Cra couldn't open the requested target: \(failure.localizedDescription)", .failed)
+        guard runOpen(MCPAgentLaunch.openArguments(bundle: context.bundle.path, dataFolder: context.folder,
+                                                   copies: context.copies, othersRun: context.othersRun, urls: urls)) else {
+            return ("Cra couldn't open the requested target.", .failed)
         }
         return (nil, .ok)
+    }
+
+    /// Runs /usr/bin/open with `arguments` and waits for it; whether it did what it was asked.
+    private static func runOpen(_ arguments: [String]) -> Bool {
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = arguments
+        open.standardOutput = FileHandle.nullDevice
+        open.standardError = FileHandle.nullDevice
+        let ended = ProcessExit(open)
+        do { try open.run() } catch { return false }
+        ended.wait()
+        return open.terminationStatus == 0
     }
 
     /// One command's connection: initialize, the call, its answer (images saved to private files).
@@ -308,6 +311,8 @@ enum MCPConnection {
         let bundle: URL
         let folder: String?
         let copies: MCPAgentLaunch.Copies
+        /// Whether a copy runs on another data folder too.
+        let othersRun: Bool
         let agentsOn: Bool
     }
 
@@ -326,7 +331,8 @@ enum MCPConnection {
         let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
         // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
         let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
-        return AppContext(bundle: bundle, folder: folder, copies: copies, agentsOn: agentsOn)
+        return AppContext(bundle: bundle, folder: folder, copies: copies,
+                          othersRun: MCPAgentLaunch.othersRun(running: running, wanted: folder, defaultFolder: defaultFolder), agentsOn: agentsOn)
     }
 
     /// What the bridge does when the socket at `path` doesn't answer with `error` (MCPAgentLaunch.afterConnectFailed),
@@ -525,20 +531,11 @@ enum MCPConnection {
         // Services, and when the bridge exits macOS brings the Cra it opened to the front, which then takes it for the
         // user's (MCPAutoQuit) and never quits. -g keeps it in the background, -j hidden. -n with a copy on another data
         // folder running: without it Launch Services hands the request to that copy, and nothing opens.
-        let open = Process()
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         var arguments = newCopy ? ["-n", "-g", "-j"] : ["-g", "-j"]
         for (key, value) in environment.sorted(by: { $0.key < $1.key }) {
             arguments += ["--env", key + "=" + value]
         }
-        arguments += ["-a", bundle.path]
-        open.arguments = arguments
-        open.standardOutput = FileHandle.nullDevice
-        open.standardError = FileHandle.nullDevice
-        let ended = ProcessExit(open)
-        do { try open.run() } catch { return false }
-        ended.wait()
-        return open.terminationStatus == 0
+        return runOpen(arguments + ["-a", bundle.path])
     }
 
     /// The socket of the Cra listening at `path`, or nil when none does and the bridge would open one: then the bridge

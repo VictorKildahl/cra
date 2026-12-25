@@ -99,7 +99,6 @@ public enum MCPCommandLine {
                cra [options] <tool> [name=value ...]
                cra <tool> '{"name": "value"}'
                cra <tool> -               the arguments as one JSON object on stdin
-               cra open <target>  open one or more local files or URLs directly in Cra
                cra tools          every tool the running Cra offers (add --schema for full JSON schemas and annotations)
                cra help <tool>    one tool's arguments
                cra schema <tool>  one tool's full JSON schema: each argument's description, choices and limits
