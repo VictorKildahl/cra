@@ -304,8 +304,13 @@ enum EaselFiles {
         }
         return listed.sorted { $0.edited > $1.edited }
     }
+    static func picturesFolder(_ id: UUID) -> URL {
+        AppPaths.supportDir
+            .appendingPathComponent(SettingsSync.easelsName, isDirectory: true)
+            .appendingPathComponent(id.uuidString, isDirectory: true)
+    }
     static func pictures(_ id: UUID) -> URL {
-        let u = folder.appendingPathComponent(id.uuidString, isDirectory: true)
+        let u = picturesFolder(id)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
     }
