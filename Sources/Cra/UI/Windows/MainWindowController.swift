@@ -641,7 +641,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     var coverageRecheckWork: DispatchWorkItem?
 
+    /// The windows over this one that it was used through (WindowCoverage.Snapshot.usedThrough), by number: they are clear.
+    var clearWindowsOver: Set<Int> = []
+    var usedThroughWork: DispatchWorkItem?
+
     var debugCover: NSWindow?
+    /// `cra://debug?coverWindow=clear`.
+    var debugClearCover: NSWindow?
 
     /// Scenarios (cra://debug?mainOtherSpace=1): this window counts as on a Space that isn't in front, as a full-screen
     /// window is from another desktop; a test copy can't switch Spaces (#1459).

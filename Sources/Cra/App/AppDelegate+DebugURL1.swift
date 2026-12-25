@@ -28,7 +28,7 @@ extension AppDelegate {
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
         if dict["windowCoverage"] != nil {
             if let w = main.window {
-                let snapshot = MainWindowController.coverageSnapshot(of: w)
+                let snapshot = MainWindowController.coverageSnapshot(of: w, clear: main.clearWindowsOver)
                 CraLog.note("window coverage: \(snapshot.reading.summary)")
                 // And its detail: frame, what is left in sight, the frames over it (#1043).
                 CraLog.note("window coverage detail: \(snapshot.detail())")

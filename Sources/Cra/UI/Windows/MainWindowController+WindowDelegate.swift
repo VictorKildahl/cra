@@ -123,6 +123,7 @@ extension MainWindowController {
             leaving = nil
             browsers.windowVisibilityChanged(covered: false)
         }
+        lookAtWindowsUsedThrough()
         reclaimPages()
         // Cra's first window: its home page's search opens once the window is in use.
         startHomeSearch()
@@ -393,7 +394,7 @@ extension MainWindowController {
     /// window server lists the move after AppKit says it.
     func comeHomeIfBackInSight(again: Bool = true) {
         guard !isTornDown, let window, browsers.windowCovered, let leaving, leaving != .covered, !window.isKeyWindow else { return }
-        let coverage = Self.coverage(of: window)
+        let coverage = Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading
         guard leaving.comesHomeWithoutKey(now: coverage, videoWindowHasKeys: PictureInPictureChrome.shared.hasKeys) else {
             if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.comeHomeIfBackInSight(again: false) } }
             return
@@ -401,6 +402,28 @@ extension MainWindowController {
         CraLog.note("window back in sight: \(coverage.summary)")
         self.leaving = nil
         browsers.windowVisibilityChanged(covered: false)
+    }
+
+    /// Notes the windows that lie over all of this one while it is in use (WindowCoverage.inUse): clear overlays, which cover
+    /// nothing once something else has the keys. Looked at half a second after this window took the keys or a page began to
+    /// make sound, once the app that was in front has gone behind; not at all while nothing here makes sound.
+    func lookAtWindowsUsedThrough() {
+        usedThroughWork?.cancel()
+        usedThroughWork = nil
+        guard !isTornDown, window?.isKeyWindow == true, browsers.hasSoundInSight else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isTornDown, let window = self.window,
+                  WindowCoverage.inUse(key: window.isKeyWindow, appActive: NSApp.isActive, visible: window.occlusionState.contains(.visible),
+                                       behindAppInUse: PictureInPictureChrome.shared.isInFrontForWindow) else { return }
+            let clear = Self.coverageSnapshot(of: window).usedThrough
+            let numbers = Set(clear.map(\.number))
+            if numbers != self.clearWindowsOver, !clear.isEmpty {
+                CraLog.note("window used through: \(clear.map { "\($0.owner)@\($0.layer)" }.joined(separator: " ")), covers nothing")
+            }
+            self.clearWindowsOver = numbers
+        }
+        usedThroughWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
     /// Looks at the windows in front again a few times after the window lost key or macOS reported its occlusion
@@ -435,7 +458,7 @@ extension MainWindowController {
             CraLog.note("window coverage look \(coverageRecheck.attempt): Cra hidden, not on screen")
             return
         }
-        let snapshot = Self.coverageSnapshot(of: window)
+        let snapshot = Self.coverageSnapshot(of: window, clear: clearWindowsOver)
         let coverage = snapshot.reading
         let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, appHidden: NSApp.isHidden,
                                                    covered: coverage.covered)
@@ -462,7 +485,7 @@ extension MainWindowController {
     private func leaveIfCovered(settled: Bool = false) {
         guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden,
               !browsers.windowCovered, browsers.hasAutoPiPCandidate else { return }
-        let coverage = Self.coverage(of: window)
+        let coverage = Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading
         guard coverage.covered else {
             // Said in the log: the case the reporter's macOS made (#533), and what the scenarios watch for.
             CraLog.note("window not visible to macOS, nothing in front covers it: \(coverage.summary)")
@@ -568,12 +591,13 @@ extension MainWindowController {
     /// One snapshot of the window server list and active displays for `window`, its own parts (its child
     /// windows, Chrome's page host windows) told apart. Shared by `coverage(of:)`, `coverageDetail(of:)`,
     /// `coverageRecheckTick()`, and `cra://debug?windowCoverage=1` so one check queries WindowServer once.
-    static func coverageSnapshot(of window: NSWindow) -> WindowCoverage.Snapshot {
+    /// `clear`: the windows it was used through (clearWindowsOver).
+    static func coverageSnapshot(of window: NSWindow, clear: Set<Int> = []) -> WindowCoverage.Snapshot {
         let number = CGWindowID(window.windowNumber)
         let own = number > 0 ? (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]])?.first : nil
         let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
         return WindowCoverage.Snapshot(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
-                                       displays: activeDisplayBounds()) { n in
+                                       displays: activeDisplayBounds(), clear: clear) { n in
             guard let w = NSApp.window(withWindowNumber: n) else { return false }
             return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
         }
@@ -605,7 +629,7 @@ extension MainWindowController {
     /// macOS called it not visible (#533).
     func windowCoverageReadout() -> String {
         guard let window else { return "window coverage: no window" }
-        return "window coverage: \(Self.coverage(of: window).summary)"
+        return "window coverage: \(Self.coverageSnapshot(of: window, clear: clearWindowsOver).reading.summary)"
     }
 
     /// Where `park` puts a window: the display's bottom-right corner with 1 pt of it showing, or its bottom-left when
@@ -627,7 +651,8 @@ extension MainWindowController {
     /// key aside and moves this window to the display's bottom-right corner with 1 pt of it showing, as AeroSpace does
     /// with the windows of a workspace it leaves. `unpark` puts a parked window back with the small window still key, as
     /// AeroSpace does when switching back to a workspace focuses another app's window. `minimise` puts it in the Dock.
-    /// `hide` hides Cra, as ⌘H does (#1126). `off` takes the cover away, puts a parked window back and brings this window
+    /// `hide` hides Cra, as ⌘H does (#1126). `clear` lays a clear window over all of it on the floating layer without taking
+    /// the keys, as an overlay app does, and leaves it there through the other modes. `off` takes the cover away, puts a parked window back and brings this window
     /// back as key.
     func debugCoverWindow(_ mode: String) {
         guard let window else { return }
@@ -642,6 +667,21 @@ extension MainWindowController {
             if let parked = debugParkedFrame { window.setFrame(parked, display: true) }
             debugParkedFrame = nil
             return CraLog.note("cover window: unpark, this window \(window.isKeyWindow ? "key" : "not key")")
+        }
+        if mode == "clear" {
+            let overlay = NSPanel(contentRect: window.frame.insetBy(dx: -10, dy: -10), styleMask: [.borderless, .nonactivatingPanel],
+                                  backing: .buffered, defer: false)
+            overlay.isReleasedWhenClosed = false
+            overlay.isOpaque = false
+            overlay.backgroundColor = .clear
+            overlay.hasShadow = false
+            overlay.ignoresMouseEvents = true
+            overlay.hidesOnDeactivate = false
+            overlay.level = .floating
+            debugClearCover?.orderOut(nil)
+            debugClearCover = overlay
+            overlay.orderFrontRegardless()
+            return CraLog.note("cover window: clear, this window \(window.isKeyWindow ? "key" : "not key")")
         }
         debugCover?.parent?.removeChildWindow(debugCover!)
         debugCover?.orderOut(nil)
@@ -688,6 +728,8 @@ extension MainWindowController {
             // AppKit hides the app after this returns: said once it has, for the scenario.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { CraLog.note("cover window: Cra \(NSApp.isHidden ? "hidden" : "not hidden")") }
         default:
+            debugClearCover?.orderOut(nil)
+            debugClearCover = nil
             if NSApp.isHidden { NSApp.unhide(nil) }
             if window.isMiniaturized { window.deminiaturize(nil) }
             if let parked = debugParkedFrame { window.setFrame(parked, display: true) }
@@ -1045,6 +1087,8 @@ extension MainWindowController {
         downloadLanding?.close()
         coverageRecheckWork?.cancel()
         coverageRecheckWork = nil
+        usedThroughWork?.cancel()
+        usedThroughWork = nil
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()

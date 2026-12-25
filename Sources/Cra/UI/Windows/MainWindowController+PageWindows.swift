@@ -1045,6 +1045,8 @@ extension MainWindowController {
     }
 
     /// Sharing spans windows: a call in one window can switch to a tab another window's sidebar lists.
+    func browserManagerSoundStarted() { lookAtWindowsUsedThrough() }
+
     func browserManagerTabSharingChanged() {
         for w in app.mainWindows { w.syncTabSharing() }
     }
