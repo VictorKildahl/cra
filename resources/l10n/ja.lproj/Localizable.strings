@@ -3213,10 +3213,10 @@
 "Privacy in Cra,\nyou're in control" = "プライバシーは自分で決める";
 "Cra works fully signed out. Your spaces, tabs and archive are plain files on your Mac." = "Craはサインインせずに使えます。スペース、タブ、アーカイブは、普通のファイルとしてこのMacに保存されます。";
 "%@ about what Cra shares and what it never does." = "Craが共有する情報と、決して共有しない情報についての%@";
-"Enable AdAway" = "AdAwayを有効にする";
-"Block ads and trackers with an offline list." = "内蔵のリストで広告とトラッカーをブロックします。";
-"Enable Anudeep’s Blacklist" = "Anudeep’s Blacklistを有効にする";
-"Block additional advertising and tracking servers." = "そのほかの広告サーバーと追跡サーバーもブロックします。";
+"Standard ad blocking" = "標準の広告ブロック";
+"Well-known ads and trackers. Rarely breaks a page." = "よく知られた広告とトラッカーをブロックします。ページに影響が出ることはほとんどありません。";
+"Strict ad blocking" = "強力な広告ブロック";
+"Catches more. A page may break now and then." = "より多くブロックできますが、ページが正しく動かないことがあります。";
 "Help improve Cra by sharing usage stats" = "使用状況を共有してCraの改善に協力";
 "And crash reports. Never the sites you visit." = "クラッシュレポートも共有します。アクセスしたサイトの情報は送信しません。";
 "Keep your favorites handy" = "お気に入りをいつも手元に";
