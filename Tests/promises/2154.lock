@@ -22,7 +22,7 @@
 #2154  Tests/CaptureOverlayTests.swift::checkEditOpensFromTheCapture  c13d7ef0ed70
 #2154  Tests/CaptureOverlayTests.swift::checkSaveToLibrary  5202c9909248
 #2154  Tests/EaselCanvasTests.swift::captureEditorGlides  9c7f618ff700
-#2154  Tests/EaselCanvasTests.swift::captureShapeHover  8e9601db4d1d
+#2154  Tests/EaselCanvasTests.swift::captureShapeHover  a8b88db5777a
 #2154  Tests/EaselCanvasTests.swift::captureShapeOutline  a41c993c3fb4
 #2154  Tests/EaselCanvasTests.swift::captureText  f3aab655c84c
 #2154  Tests/Scenarios/capture-editor-text.scenario  0f56e71d9f4b

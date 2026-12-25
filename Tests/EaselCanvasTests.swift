@@ -931,6 +931,18 @@ enum EaselCanvasTests {
         return editor
     }
 
+    /// The capture `editor` hands back when it is done.
+    @MainActor
+    private static func finished(_ editor: CaptureEditorView) -> CGImage {
+        var out: CGImage?
+        editor.onDone = { out = $0 }
+        editor.finish()
+        let end = Date().addingTimeInterval(3)
+        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        guard let out else { preconditionFailure("the editor closes") }
+        return out
+    }
+
     /// A shape on a capture is outlined along its lines while the pointer is over it, so it shows it can be picked, as in
     /// Arc (#2154); the outline never goes into the capture.
     // promise: #2154
@@ -965,13 +977,14 @@ enum EaselCanvasTests {
         precondition(sheet.hoveredShape == nil, "off it, no outline")
         move(160, 140)
         precondition(sheet.hoveredShape == box.id && edge(drawn()) > bare + 0.05, "over it, a blue edge outside its line: \(bare) \(edge(drawn()))")
-        var out: CGImage?
-        editor.onDone = { out = $0 }
-        editor.finish()
-        let end = Date().addingTimeInterval(3)
-        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        guard let out else { preconditionFailure("the editor closes") }
-        precondition(abs(edge(out) - bare) < 0.04, "the capture has the shape without the outline: \(bare) \(edge(out))")
+        // Against the same capture without a pointer, not against `bare`: a view's cached picture has the display's colours,
+        // and on macOS 27.3 those read 0.08 off the capture's (#2686).
+        let out = finished(editor)
+        let other = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        other.sheet.insert(box)
+        let plain = finished(other)
+        precondition(edge(plain) > 0.05, "the shape's own line is in the capture: \(edge(plain))")
+        precondition(abs(edge(out) - edge(plain)) < 0.01, "the capture has the shape without the outline: \(edge(plain)) \(edge(out))")
         print("Easel canvas: a shape on a capture is outlined under the pointer (#2154)")
     }
 
