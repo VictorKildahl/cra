@@ -278,6 +278,7 @@ enum StoreTests {
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { try repairImportedCookiesMarkerSkipsSubsequentScans() },
+            { try tableInserterMatchesSchemaAndFinalizesCleanly() },
             { try importedSignInBoxPasswordsKeepTheirKind() },
             { passwordFilesNameSignInBoxes() },
             { trimHistoryBatchesDownToTarget() },
@@ -12413,6 +12414,75 @@ enum StoreTests {
                "the realm Chromium looks a sign-in box's password up by: \(logins.map(\.signonRealm))")
         expect(logins.map(\.originURL) == ["https://router.example:8443/", "https://example.com/", "https://short.example/"], "the site stays the origin")
         expect(logins.map { SavedLoginScheme.forImport(source: $0.scheme, realm: $0.signonRealm) } == [1, 0, 0], "only the first is a sign-in box's")
+    }
+
+    private static func tableInserterMatchesSchemaAndFinalizesCleanly() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-table-inserter-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let dbURL = dir.appendingPathComponent("Test.sqlite")
+        var db: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, "create test db")
+        let schema = """
+            CREATE TABLE cookies (
+                host_key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                req_int INTEGER NOT NULL,
+                req_blob BLOB NOT NULL,
+                req_text TEXT NOT NULL,
+                def_int INTEGER NOT NULL DEFAULT 42,
+                UNIQUE(host_key, name)
+            );
+            """
+        expect(sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK, "create cookies table")
+
+        // Unknown columns dropped, missing NOT NULL columns filled with 0 / Data() / "",
+        // columns with DEFAULT keep their schema default, varying key sets reuse/cache cleanly.
+        let inserter = CredentialImport.TableInserter(db: db, table: "cookies", orIgnore: true)
+        expect(inserter.insert(["host_key": "a.test", "name": "c1", "unknown_future_col": "ignored"]), "insert row 1 with unknown col")
+        expect(inserter.insert(["host_key": "b.test", "name": "c2", "req_int": Int64(7), "req_blob": Data([1, 2]), "req_text": "hi", "def_int": Int64(9)]),
+               "insert row 2 with explicit values")
+        // Duplicate with orIgnore: true is skipped without aborting the batch.
+        expect(inserter.insert(["host_key": "a.test", "name": "c1", "req_int": Int64(99)]), "duplicate skipped with orIgnore")
+        expect(inserter.insert(["host_key": "c.test", "name": "c3"]), "row after duplicate still inserted")
+        inserter.finish()
+
+        let rows = SQLite.rows(db, "SELECT host_key, name, req_int, req_blob, req_text, def_int FROM cookies ORDER BY host_key")
+        expect(rows.count == 3, "three distinct rows inserted: \(rows.count)")
+        expect((rows[0]["host_key"] as? String) == "a.test"
+               && (rows[0]["req_int"] as? Int64) == 0
+               && (rows[0]["req_blob"] as? Data) == Data()
+               && (rows[0]["req_text"] as? String) == ""
+               && (rows[0]["def_int"] as? Int64) == 42, "missing NOT NULL cols defaulted and DEFAULT preserved")
+        expect((rows[1]["host_key"] as? String) == "b.test"
+               && (rows[1]["req_int"] as? Int64) == 7
+               && (rows[1]["req_blob"] as? Data) == Data([1, 2])
+               && (rows[1]["req_text"] as? String) == "hi"
+               && (rows[1]["def_int"] as? Int64) == 9, "explicit values preserved")
+        expect((rows[2]["host_key"] as? String) == "c.test", "batch continued after ignored duplicate")
+
+        // orIgnore: false fails on constraint violation and rolls back cleanly.
+        expect(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK, "begin strict tx")
+        do {
+            let strict = CredentialImport.TableInserter(db: db, table: "cookies", orIgnore: false)
+            let firstOK = strict.insert(["host_key": "d.test", "name": "c4"])
+            let dupOK = strict.insert(["host_key": "a.test", "name": "c1"])
+            strict.finish()
+            expect(firstOK && !dupOK, "orIgnore: false rejects duplicate")
+        }
+        expect(sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK, "rollback after constraint failure")
+        let afterRollback = SQLite.rows(db, "SELECT host_key FROM cookies WHERE host_key = 'd.test'")
+        expect(afterRollback.isEmpty, "rolled-back row is not persisted")
+
+        // deinit also finalizes statements even without explicit finish().
+        do {
+            let scoped = CredentialImport.TableInserter(db: db, table: "cookies", orIgnore: true)
+            expect(scoped.insert(["host_key": "e.test", "name": "c5"]), "scoped insert")
+        }
+
+        expect(sqlite3_close(db) == SQLITE_OK, "sqlite3_close returns SQLITE_OK (no leaked prepared statements)")
     }
 
     private static func repairImportedCookiesMarkerSkipsSubsequentScans() throws {
