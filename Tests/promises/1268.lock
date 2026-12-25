@@ -6,4 +6,4 @@
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::diasDarkNamesStayDiasOnEveryDarkSpaceDiaDraws  1b7a10619375
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows  1de18c18124c
 #1268  Tests/Scenarios/tab-group-name-contrast.scenario  2c78265be2ad
-#1268  Tests/Scenarios/tab-group-name-gradient.scenario  4ef2a0427f39
+#1268  Tests/Scenarios/tab-group-name-gradient.scenario  f6ead01c2598

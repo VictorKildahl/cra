@@ -8,19 +8,19 @@ seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true,
 seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002"]}
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#1A1A1A","#547C7B"],"intensity":1,"noise":0,"appearance":"dark","vibrant":false,"solid":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Key Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"groupColor":"purple"},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=solved","savedTitle":"UI Design Is Solved"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"groupColor":"red"},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}}]}
 wait 3
-cra://debug?windowSize=1280x800
+cra://debug?windowSize=1280x677
 cra://debug?folderCardsOn=1
 wait 1
 
-# On the left of a wide window the sidebar ends 0.72 of the way.
+# On the left of a wide window the sidebar ends partway to the teal. Both sizes fit a GitHub runner's screen (677 pt).
 cra://debug?groupNameContrast=wide
-expect-log group name contrast wide: Key Project name=#ACA9E1 ratio=3\.00, Reading name=
+expect-log group name contrast wide: Key Project name=#A8A4DC ratio=3\.00, Reading name=
 
-# A narrower, taller window: 0.9 of the way.
-cra://debug?windowSize=900x900
+# In a narrower window it reaches further.
+cra://debug?windowSize=900x677
 wait 1
 cra://debug?groupNameContrast=narrow
-expect-log group name contrast narrow: Key Project name=#C0BDF6 ratio=3\.00, Reading name=
+expect-log group name contrast narrow: Key Project name=#B9B6EF ratio=3\.00, Reading name=
 
 # On the right it reaches the teal itself, and back on the left it doesn't.
 cra://debug?sidebarSide=right
@@ -30,7 +30,7 @@ expect-log group name contrast right: Key Project name=#CCC9FF ratio=3\.00, Read
 cra://debug?sidebarSide=left
 wait 1
 cra://debug?groupNameContrast=left
-expect-log group name contrast left: Key Project name=#C0BDF6 ratio=3\.00, Reading name=
+expect-log group name contrast left: Key Project name=#B9B6EF ratio=3\.00, Reading name=
 
 # Hidden and slid out, the panel reaches it too.
 cra://action/toggleSidebar
