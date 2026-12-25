@@ -271,6 +271,7 @@ enum StoreTests {
             { openLinkInSplit() },
             { openLinkInSplitAddsAtTheEnd() },
             { fullSplitTakesNoMorePanes() },
+            { splitCopyIsTheOneJustMade() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
             { recentTabsTakeDuplicates() },
@@ -11622,6 +11623,29 @@ enum StoreTests {
         store.moveItem(fifth.id, to: split.id, index: nil)
         expect(store.children(of: split.id).map(\.id) == Array(panes.prefix(3)) + [fifth.id], "with room again the split takes it")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #922
+    /// The pane that stands for a favorite in a split is the Today copy just made of it, not a tab that was opened while
+    /// the favorite was open: both name the favorite as the tab before them, and the split chose the first of the two, so
+    /// the open tab kept the focus.
+    @MainActor
+    private static func splitCopyIsTheOneJustMade() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Split Copy", emoji: "🪟").id
+        let main = store.activeWindowID
+        let favorite = store.createTab(url: "https://example.com/favorite", in: sid, pinned: true, window: main)
+        store.selectTab(favorite.id, window: main)
+        let open = store.createTab(url: "https://example.com/open", in: sid, window: main)
+        guard let split = store.createSplit(with: [open.id, favorite.id], at: open.id) else { return expect(false, "the split is made") }
+        let first = store.paneID(for: favorite.id, in: split)
+        expect(first == split.children.last && first != open.id, "a new split: the favorite's copy, not the tab opened from it")
+        expect(store.paneID(for: open.id, in: split) == open.id, "a Today tab is its own pane")
+
+        store.addToSplit(split.id, tabID: favorite.id, at: 0)
+        guard let grown = store.item(split.id) else { return expect(false, "the split stays") }
+        expect(grown.children.count == 3 && store.paneID(for: favorite.id, in: grown) == grown.children.first,
+               "a second copy of it, put first: the newest one")
     }
 
     // promise: #273
