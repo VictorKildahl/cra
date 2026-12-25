@@ -147,6 +147,8 @@
 #                               framework's versioned folder has lost its ICU data, as when Cra.app is replaced under
 #                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
 #                               without a signal. The scenario runs its own copy of the app, as replace-app does
+#   second-launch <address>     starts Cra's binary again on the scenario's own data folder with <address>, as `open -n --args`
+#                               and a launcher do; fails unless that one ends by itself within 15 s, without an error
 #   app-framework-gone          starts a second Cra from the scenario's copy (a data folder of its own) while the
 #                               engine's versioned folder has lost its ICU data, as when Cra.app is replaced under a Cra
 #                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
@@ -1108,6 +1110,17 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           echo "  $helper launched bare: exit $hs"
           [ "$hs" -eq 0 ] || problem "$helper launched bare exited $hs$([ "$hs" -gt 128 ] && echo " (signal $((hs - 128)))")"
         fi
+      fi ;;
+    second-launch)
+      env -u CRA_COMMAND_FILE CRA_TEST_BACKGROUND=1 CRA_DATA_DIR="$DATA" "$EXE" -ApplePersistenceIgnoreState YES \
+        "${line#second-launch }" >"$OUT/second-launch.log" 2>&1 & hp=$!
+      for _ in $(seq 1 75); do kill -0 "$hp" 2>/dev/null || break; sleep 0.2; done
+      if kill -0 "$hp" 2>/dev/null; then
+        kill -9 "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; problem "the second launch still runs after 15 s (a dialog waits for a click)"
+      else
+        wait "$hp"; hs=$?
+        echo "  second launch: exit $hs"
+        [ "$hs" -eq 0 ] || problem "the second launch exited $hs"
       fi ;;
     helper-framework-gone)
       helper="Cra Helper (${line#helper-framework-gone })"

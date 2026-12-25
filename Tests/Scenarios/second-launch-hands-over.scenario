@@ -1,0 +1,7 @@
+# Cra started again on a data folder that is open in a running Cra (`cra <address>` beside another copy, a launcher, a
+# shell): the running one opens the address and the new one ends. It opened the address, but the new one then said "Cra could
+# not start Chromium" and waited for a click, because Chromium reports a launch it handed over as a plain success.
+fresh
+budget rss=700
+second-launch ${ORIGIN}/page.html
+expect-log little window page (drawing|not judged) \(came up\): .*ready=complete
