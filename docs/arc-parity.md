@@ -472,8 +472,7 @@ its first tab in Today, with the extension's name, or Group N while it has none,
 neutral, yellow amber, pink rose, and cyan, which has no swatch, blue). It holds the group's tabs in that space's Today,
 in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in a live folder stay where they are.
 chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
-ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Nothing goes back to the
-extension: a rename, a color or a tab moved in Cra stays in Cra, and a later change from the extension leaves it. Cra
+ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Cra
 keeps the engine's group ids in memory only, so after a relaunch the group is the person's. In place of its first tab's
 logo, or of Arc's folder with Site icons on folders off, the group shows the icon of the extension that made it, with the
 monochrome icon, the symbol or the image picked for its toolbar button; an icon the extension sets while it runs
@@ -484,6 +483,18 @@ it shows the extension's icon, and once the extension is removed the logo or the
 needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
 `EngineTabGroups`, `GroupIcon`, scenarios tab-group-from-extension, tab-group-extension-icon and
 tab-group-extension-icon-tinted).
+
+What the person changes in such a group's sidebar group goes to the extension, as a change in Chrome's tab strip does
+(#2622): its name, its color, a tab dragged in, which the extension can then use as any tab of its group, and a tab
+dragged out. The last tab out closes the group, and the empty sidebar group goes. A custom color, which Chrome has none
+of, goes as the nearest of Chrome's 9 in hue, and stays in Cra. The last change wins, the person's or the extension's. A
+sleeping tab stays in both; one whose page Cra closed leaves the extension's and joins it again with its next page. An
+Easel and a page on Safari's engine, which no extension sees, are in the sidebar group only, and their tab joins with its
+next page in Chromium, if the extension's group is still open. What sync brings from another Mac does not go, nor does a color from "Add color to new tab
+groups", which leaves these groups alone. With cards off nothing goes. On an
+engine without `editTabGroup` nothing goes either: a rename, a color or a tab moved in Cra stays in Cra, and a later
+change from the extension leaves it (`EngineTabGroup.look`, scenarios tab-group-edits, tab-group-edits-reach-extension and
+tab-group-edits-seen).
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

@@ -367,6 +367,33 @@ public enum GroupColor: Hashable, Sendable {
     /// Chromium's tab group colors, `tab_groups::TabGroupColorId` as the engine sends them, in its order.
     public enum Chromium: Int, CaseIterable, Sendable {
         case grey, blue, red, yellow, green, pink, purple, cyan, orange
+
+        /// The one an extension gets for a group's color in Cra (`EngineTabGroup.look`): the one `GroupColor(_:)` shows as
+        /// that color, and for a custom color the nearest in hue. A grey custom color, whose hue means nothing, is grey.
+        public init(nearest color: GroupColor) {
+            switch color {
+            case .neutral: self = .grey
+            case .green: self = .green
+            case .blue: self = .blue
+            case .purple: self = .purple
+            case .amber: self = .yellow
+            case .rose: self = .pink
+            case .red: self = .red
+            case .orange: self = .orange
+            case .custom(let hex):
+                let own = GroupColor.oklch(GroupColor.rgb(hex))
+                guard own.c >= GroupColor.nameChromaFloor else { self = .grey; return }
+                func apart(_ hue: Double) -> Double { min(abs(hue - own.h), 360 - abs(hue - own.h)) }
+                self = Self.hues.min { apart($0.hue) < apart($1.hue) }?.color ?? .grey
+            }
+        }
+
+        /// The OKLCH hues of the colors Chrome 159 draws on a light tab strip (`chrome_color_mixer.cc`'s classic palette):
+        /// #1A73E8, #D93025, #F9AB00, #188038, #D01884, #A142F4, #007B83 and #FA903E.
+        private static let hues: [(color: Chromium, hue: Double)] = [
+            (.blue, 257.9), (.red, 29.0), (.yellow, 76.0), (.green, 148.4), (.pink, 352.4), (.purple, 303.9), (.cyan, 202.8),
+            (.orange, 54.7),
+        ]
     }
 
     /// An extension's group color as Dia shows it: grey is neutral, yellow amber and pink rose, and cyan, which Dia

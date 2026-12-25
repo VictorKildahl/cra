@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Tab Group Seen Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: when the page ?n=gamma loads it puts it and ?n=beta in a tab group named Agent, once. A page that posts itself the message ask-<label> has it ask the fixture server for page.html?n=seen-<label>-<the tabs in the group>-beside-<every other tab it sees>.",
+  "permissions": ["tabs", "tabGroups"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"] }]
+}

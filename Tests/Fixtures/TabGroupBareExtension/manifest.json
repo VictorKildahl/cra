@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Tab Group Bare Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: an extension that may read tab groups and no page. When a group is renamed Bare it opens page.html?n=bare-<tabs in the group>-<those with an address>-<those with a title> on the port of tab-group-edits-seen.",
+  "permissions": ["tabGroups"],
+  "background": { "service_worker": "worker.js" }
+}
