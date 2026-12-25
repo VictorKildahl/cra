@@ -813,6 +813,9 @@
             };
             const cover = (video, state) => {
                 if (!video.style) return;
+                // A new jump: whatever was going to show the last one no longer does.
+                win.clearTimeout(state.showing);
+                state.turn = (state.turn || 0) + 1;
                 state.covered = state.covered || { opacity: video.style.opacity, muted: video.muted, playing: !video.paused };
                 // Not `visibility`: a video not drawn at all may never report a frame.
                 video.style.opacity = '0';
@@ -820,9 +823,15 @@
             };
             // Back on with the first frame of where it landed, not the last one of where it was.
             const reveal = video => {
-                if (video.requestVideoFrameCallback && !video.paused) video.requestVideoFrameCallback(() => uncover(video));
+                const state = seen.get(video);
+                if (!state) return;
+                // Only for this stream and this jump (a frame callback can't be taken back, so it asks).
+                const turn = state.turn, show = () => { if (seen.get(video) === state && state.turn === turn) uncover(video); };
+                const frames = video.requestVideoFrameCallback && !video.paused;
+                if (frames) video.requestVideoFrameCallback(show);
                 // And after half a second whatever happens: black and silent must not stay.
-                win.setTimeout(() => uncover(video), video.requestVideoFrameCallback && !video.paused ? 500 : 0);
+                win.clearTimeout(state.showing);
+                state.showing = win.setTimeout(show, frames ? 500 : 0);
             };
             const check = video => {
                 const src = video && video.currentSrc;
@@ -834,7 +843,13 @@
                     // Nothing shows until the places are known, or an opening ad gets its first frames out.
                     cover(video, state);
                     const asked = state;
-                    const known = () => { asked.known = true; check(video); if (!video.seeking) reveal(video); };
+                    // The video may have moved on to another stream by the time this one answers.
+                    const known = () => {
+                        if (seen.get(video) !== asked) return;
+                        asked.known = true;
+                        check(video);
+                        if (!video.seeking) reveal(video);
+                    };
                     ranges(src).then(r => { asked.ranges = r; known(); }, known);
                     // A playlist that never answers: the ads may show, but the video must not stay black and silent.
                     win.setTimeout(() => { if (!asked.known && seen.get(video) === asked) uncover(video); }, 3000);
