@@ -706,6 +706,8 @@ std::optional<SkColor> ColorFromHex(NSString* hex) {
   return SkColorSetRGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
 }
 
+void TrimIdleRenderer(content::WebContents* contents);
+
 // A page of Cra's tells its CraBrowser what happens to it: the page itself, its favicon and its find results.
 class PageObserver : public content::WebContentsObserver,
                      public favicon::FaviconDriverObserver,
@@ -879,9 +881,21 @@ class PageObserver : public content::WebContentsObserver,
   void TitleWasSet(content::NavigationEntry* entry) override { [owner_ pageTitleChanged]; }
   void OnAudioStateChanged(bool audible) override { [owner_ pageAudible:audible]; }
   void OnWebContentsFocused(content::RenderWidgetHost* widget) override { [owner_ pageFocused]; }
-  void WebContentsDestroyed() override { [owner_ pageDestroyed]; }
+  // One request per uninterrupted stay in the background. A quick switch back cancels it.
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    idle_trim_.Stop();
+    if (visibility == content::Visibility::HIDDEN) {
+      idle_trim_.Start(FROM_HERE, base::Minutes(2), base::BindOnce(&PageObserver::TrimIfIdle, base::Unretained(this)));
+    }
+  }
+  void WebContentsDestroyed() override {
+    idle_trim_.Stop();
+    [owner_ pageDestroyed];
+  }
 
  private:
+  void TrimIfIdle() { TrimIdleRenderer(web_contents()); }
+  base::OneShotTimer idle_trim_;
   CraBrowser* __weak owner_;
   raw_ptr<favicon::ContentFaviconDriver> favicons_ = nullptr;
   raw_ptr<find_in_page::FindTabHelper> find_ = nullptr;
@@ -2755,6 +2769,15 @@ class CraRendererTrimPolicy : public content::PredicateMemoryCoordinatorPolicy {
             base::BindRepeating(&CraRendererTrimPolicy::Matches, base::Unretained(this))),
         registration_(manager, *this) {}
 
+  // Ask only this renderer to release unused allocations. Leave its budget alone and
+  // clear the request before another consumer can register under this policy.
+  void ReleaseIdle(content::ChildProcessId id) {
+    idle_renderer_ = id;
+    SetLimit(base::MemoryLimit::Default(), /*release_memory=*/true);
+    SetLimit(base::MemoryLimit::Default(), /*release_memory=*/false);
+    idle_renderer_.reset();
+  }
+
   void Trim(std::set<content::ChildProcessId> excluded_renderers) {
     excluded_renderers_ = std::move(excluded_renderers);
     SetLimit(base::MemoryLimit::ModeratePressureThreshold(), /*release_memory=*/true);
@@ -2768,14 +2791,54 @@ class CraRendererTrimPolicy : public content::PredicateMemoryCoordinatorPolicy {
                base::MemoryConsumerTraits traits,
                content::ProcessType process_type,
                content::ChildProcessId child_process_id) const {
-    return process_type == content::PROCESS_TYPE_RENDERER && !excluded_renderers_.contains(child_process_id);
+    return process_type == content::PROCESS_TYPE_RENDERER &&
+           (idle_renderer_ ? child_process_id == *idle_renderer_ : !excluded_renderers_.contains(child_process_id));
   }
 
+  std::optional<content::ChildProcessId> idle_renderer_;
   std::set<content::ChildProcessId> excluded_renderers_;
   content::MemoryCoordinatorPolicyRegistration registration_;
 };
 
 CraRendererTrimPolicy* g_renderer_trim_policy = nullptr;
+
+// The normal pressure path also flushes history caches. An idle page only needs a renderer
+// release request. Skip shared processes altogether, including a visible tab's subframes.
+void TrimIdleRenderer(content::WebContents* contents) {
+  if (g_quitting || !g_renderer_trim_policy || !contents || contents->IsBeingDestroyed() ||
+      contents->GetVisibility() != content::Visibility::HIDDEN || contents->IsLoading() ||
+      contents->IsCurrentlyAudible() || contents->GetCurrentlyPlayingVideoCount() ||
+      contents->HasPictureInPictureVideo() || contents->HasPictureInPictureDocument() ||
+      contents->IsBeingCaptured()) {
+    return;
+  }
+  auto capture = MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator();
+  if (capture->IsCapturingUserMedia(contents) || capture->IsCapturingTab(contents) ||
+      capture->IsCapturingWindow(contents) || capture->IsCapturingDisplay(contents)) {
+    return;
+  }
+  auto* main_frame = contents->GetPrimaryMainFrame();
+  if (!main_frame || !main_frame->IsRenderFrameLive()) {
+    return;
+  }
+  auto* process = main_frame->GetProcess();
+  if (process->VisibleClientCount()) {
+    return;
+  }
+  bool shared = false;
+  process->ForEachRenderFrameHost([&](content::RenderFrameHost* frame) {
+    if (content::WebContents::FromRenderFrameHost(frame) != contents) {
+      shared = true;
+    }
+  });
+  if (!shared) {
+    g_renderer_trim_policy->ReleaseIdle(process->GetID());
+    if (cra::g_test_copy) {
+      NSLog(@"Cra: idle renderer release requested");
+    }
+  }
+}
+
 base::OneShotTimer* g_hidden_frame_eviction_timer = nullptr;
 id g_app_hide_observer = nil;
 id g_app_unhide_observer = nil;
@@ -5864,6 +5927,13 @@ class HeldTaskRunner : public base::TaskRunner {
       continue;
     }
     args.push_back(a);
+  }
+  // Bound V8's young generation after bursts of temporary objects (scripts/perf/bench.sh, MODES=heap).
+  // Leave any explicit V8 configuration alone, including an empty --js-flags= for baseline runs.
+  if (std::ranges::none_of(args, [](const std::string& arg) {
+        return arg == "--js-flags" || arg.starts_with("--js-flags=");
+      })) {
+    args.push_back("--js-flags=--max-semi-space-size=8 --min-semi-space-size=4");
   }
   // Cra's own switches.
   args.push_back("--user-data-dir=" + UTF8(g_cache_path));

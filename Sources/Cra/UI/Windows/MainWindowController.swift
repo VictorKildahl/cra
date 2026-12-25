@@ -1544,8 +1544,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         syncReaders()
         let bars = toolbarColors(panes: shell.paneIDs)
         if bars != shell.toolbarColors { shell.toolbarColors = bars }
-        if tabID == browsers.visibleTabID { window?.title = store.item(tabID)?.displayTitle ?? "Cra" }
-        if overlay.findVisible, tabID == browsers.visibleTabID { syncAskOnPage() }
+        browserManagerTitleChanged(tabID)
+    }
+
+    // Rows observe their item directly. A document title alone cannot change capture,
+    // audio, loading, sharing, readers or pane colors across the window's other tabs.
+    func browserManagerTitleChanged(_ tabID: UUID) {
+        guard tabID == browsers.visibleTabID else { return }
+        let title = store.item(tabID)?.displayTitle ?? "Cra"
+        if window?.title != title { window?.title = title }
+        if overlay.findVisible { syncAskOnPage() }
     }
 
     /// Each live page's and each pane's bar colour, by PaneToolbarView's rule (ToolbarColor):

@@ -1,0 +1,18 @@
+# A renderer may give memory back while the page, its JS heap and unsaved text stay live.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+cra://open?url=${PAGE}?n=idle-source
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.draft=document.body.appendChild(document.createElement('textarea'));draft.value='unsaved';'armed'","returnByValue":true}
+expect-log "value":"armed"
+cra://open?url=${PAGE}?n=idle-front
+wait 3
+reject-log Cra: idle renderer release requested
+wait 122
+expect-log Cra: idle renderer release requested
+cra://debug?selectTab=n=idle-source
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.draft?.value","returnByValue":true}
+expect-log "value":"unsaved"

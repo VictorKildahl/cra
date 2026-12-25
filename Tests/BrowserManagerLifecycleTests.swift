@@ -583,6 +583,7 @@ enum BrowserManagerLifecycleTests {
         await pageHistoryPrunePreservesLaunchAutoArchivedCase()
         await pageHistoryClosedCase()
         pageHistoryStoreDebouncesAndFlushesCase()
+        titleOnlyUpdateCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardReclaimsMemoryAndKeepsSparesCase()
         await discardedPageLoadCase()
@@ -3693,6 +3694,20 @@ enum BrowserManagerLifecycleTests {
                && FileManager.default.fileExists(atPath: openedFile.path), "a Back list saved while pruning runs stays")
         expect(PageHistoryStore.prune(folder, keeping: kept, savedBefore: Date()).contains(opened)
                && !FileManager.default.fileExists(atPath: openedFile.path), "and goes at a later launch once its tab is gone")
+    }
+
+    @MainActor
+    private static func titleOnlyUpdateCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: ManualScheduler())
+        let tab = store.createTab(url: "https://example.com").id
+        let rt = manager.ensureRuntime(for: tab)!
+        let observer = Observer()
+        manager.delegate = observer
+        manager.browser(rt.browser, didChangeTitle: "Inbox (1)")
+        manager.browser(rt.browser, didChangeTitle: "Inbox (2)")
+        expect(observer.retitledTabs == [tab, tab] && observer.updatedTabs.isEmpty,
+               "title changes reach the window without full page state updates")
     }
 
     @MainActor
@@ -7481,6 +7496,8 @@ private final class Observer: BrowserManagerDelegate {
     var activatedByPage: [Bool] = []
     var onPageWindowsChanged: (() -> Void)?
     var onDownload: ((CraDownloadInfo) -> Void)?
+    var retitledTabs: [UUID] = []
+    func browserManagerTitleChanged(_ tabID: UUID) { retitledTabs.append(tabID) }
     var updatedTabs: [UUID] = []
     func browserManagerDidUpdate(_ tabID: UUID) { updatedTabs.append(tabID) }
     var statuses: [(message: String, tab: UUID?)] = []
