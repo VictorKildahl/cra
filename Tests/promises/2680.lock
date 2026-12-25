@@ -1,0 +1,13 @@
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::aNewDisplayOrAnotherVideoSizeKeepsItWithinReach  ba1f736001ba
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::aPressOnTheStripNeverResizes  3aff814c2dd7
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::aThirdPastTheLeftOrRightEdgeTucksItAwayButForAStrip  2c9a5dcd655a
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::anEdgeWithADisplayBeyondItIsNone  2a31ed8a1822
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::fromAnotherDisplayItComesBackBesideItsStrip  3312942b7501
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::itIsOffByDefaultAndReportedLikeEverySwitch  5f02639e3b5d
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::lessThanThatStaysWithTheCorners  0d67664d5a45
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::pulledInItComesBackAndAlongTheEdgeItStays  c15d4f5891fb
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::pushedAgainstTheEdgeItTucksAwayWhereverItIsHeld  7e0a85b0a34c
+#2680  Packages/CraCore/Tests/CraCoreTests/PictureInPictureTuckTests.swift::theStripStaysClearOfTheMenuBarAndTheDock  acd5a6f7ed50
+#2680  Tests/PictureInPictureOverlayTests.swift::draggedPastTheEdgeItTucksAwayAndAPressBringsItBack  bdee0407834a
+#2680  Tests/PictureInPictureOverlayTests.swift::withTheSettingOffItGoesToACorner  e0cf29030175
+#2680  Tests/Scenarios/pip-tuck-edge.scenario  8b70866d5125

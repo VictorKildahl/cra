@@ -353,6 +353,10 @@ built release app with a test profile. Note anything that fails in the release's
 - **Subtitles in Picture in Picture (Discussion #2485):** on YouTube and on Prime Video with Safari's Engine off, turn
   subtitles on and start Picture in Picture: the line shows at the bottom of the window and keeps up with another tab in
   front. `pip-subtitles` covers a text track and a player laying out its text as YouTube does; the real players change.
+- **#2680:** turn on Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture away at the screen's edge" and drag a
+  playing video's window past the right edge with the mouse, held by its middle and by its right end: a strip with a chevron
+  stays, and the sound goes on. Click the strip, then tuck it away again and drag the strip in: both times it is back where
+  it was. Then the left edge, with the Dock on that side too.
 - **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
   over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
   window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow

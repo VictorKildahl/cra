@@ -231,6 +231,12 @@ site's player shows, above the scrubber while the controls are up. The site's ow
 come from a standard text track, or from the player's own text on YouTube and Prime Video (`PictureInPictureCaptions`,
 scenario pip-subtitles). Safari's Engine uses the system's window, unchanged.
 
+Cra's own, not in Arc (Victor's yes, 25 Dec 2026, #2680): Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture
+away at the screen's edge", off by default. A drag well past the left or right edge leaves a strip of the window in sight and
+the video playing; a click on the strip, or a drag of it into the screen, brings the window back where it was. With the
+switch off, a flick and at the other edges the window goes into a corner, as Arc's does (`PictureInPictureTuck`, scenario
+pip-tuck-edge).
+
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
 shows a shorter title of two words or more that the Mac's Apple Intelligence model writes for about that width. A drag

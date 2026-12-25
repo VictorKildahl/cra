@@ -39,6 +39,8 @@ enum PictureInPictureOverlayTests {
         backToTabGivesTheKeysBackFirst()
         aSwipeLetGoStaysAndAFlickGoesToACorner()
         aPointerMoveEndsASwipeWhoseLiftWasLost()
+        draggedPastTheEdgeItTucksAwayAndAPressBringsItBack()
+        withTheSettingOffItGoesToACorner()
         theCursorGoesByWhereThePointerIs()
         chromiumsWindowIsOutOfTheWindowCycle()
         anAttachThatThrowsIsTriedAgain()
@@ -531,6 +533,85 @@ enum PictureInPictureOverlayTests {
         let crossingX = (source.visibleFrame.midX - aimX) / travel
         let crossingY = (aimY - source.visibleFrame.midY) / travel
         checkSwipe(crossingX.rounded(), crossingY.rounded(), crossingTo: other)
+    }
+
+    /// The setting on: let go well past the right edge, the window flies until only its strip is in sight, without its hover
+    /// controls; swipes and pinches leave it there, the next video doesn't open there, and a click on the strip or
+    /// VoiceOver's press sends it back where it was at its size.
+    // promise: #2680
+    @MainActor
+    private static func draggedPastTheEdgeItTucksAwayAndAPressBringsItBack() {
+        PictureInPictureChrome.shared.tucksAway = { true }
+        defer { PictureInPictureChrome.shared.tucksAway = { false } }
+        for voiceOver in [false, true] {
+            let (target, overlay) = pip()
+            defer { close(target, overlay) }
+            guard let view = overlay.contentView as? PictureInPictureOverlayView,
+                  let screen = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX }) else { return expect(false, "tuck fixture") }
+            target.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - 224, y: screen.visibleFrame.midY - 126))
+            let start = target.frame
+            target.setFrameOrigin(NSPoint(x: screen.frame.maxX - 200, y: start.minY))
+            view.dropped(from: start)
+            let away = NSPoint(x: screen.visibleFrame.maxX - 24, y: start.minY)
+            expect(view.flightTarget == away, "it flies to its strip, not \(String(describing: view.flightTarget))")
+            expect(overlay.controls.isHidden && overlay.captions.isHidden && !overlay.strip.isHidden, "only the strip shows")
+            expect(overlay.strip.frame == NSRect(x: 0, y: 0, width: 24, height: start.height), "the strip lies on the part in sight")
+
+            // A press catches it: it lands, and what opens next opens where it comes back to.
+            target.setFrameOrigin(away)
+            forget()
+            send(magnify(.began), to: overlay)
+            send(magnify(.changed, 0.3), to: overlay)
+            send(magnify(.ended), to: overlay)
+            send(scroll(.began), to: overlay)
+            send(scroll(.changed), to: overlay)
+            send(scroll(.ended), to: overlay)
+            expect(view.flightTarget == away && target.frame.size == start.size, "a pinch or a swipe leaves it there")
+            if voiceOver {
+                expect(overlay.strip.accessibilityPerformPress(), "VoiceOver can press the strip")
+            } else {
+                click(view, in: overlay) {
+                    // The press landed it. The displays "changed", as macOS can say on every refresh.
+                    view.dropped()
+                    expect(view.flightTarget == nil && view.tuck != nil, "a window at its edge isn't sent there again")
+                }
+                expect(remembered() == start, "the next video opens where this one was, not \(String(describing: remembered()))")
+            }
+            expect(view.flightTarget == start.origin && target.frame.size == start.size, "it goes back where it was")
+            expect(!overlay.controls.isHidden && !overlay.captions.isHidden && overlay.strip.isHidden, "with its controls")
+            // The second click of a double click on the strip is not one on the video, which goes back to the tab.
+            var backToTab = 0
+            PictureInPictureChrome.shared.actions = PictureInPictureActions(backToTab: { backToTab += 1 }, togglePlayback: {}, close: {})
+            click(view, in: overlay, count: 2)
+            expect(backToTab == 0 && view.flightTarget == start.origin, "a double click on the strip only brings it back")
+        }
+        forget()
+    }
+
+    /// Arc's way, the default (#332).
+    // promise: #2680
+    @MainActor
+    private static func withTheSettingOffItGoesToACorner() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        guard let view = overlay.contentView as? PictureInPictureOverlayView,
+              let screen = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX }) else { return expect(false, "corner fixture") }
+        let start = target.frame
+        target.setFrameOrigin(NSPoint(x: screen.frame.maxX - 200, y: screen.visibleFrame.midY))
+        view.dropped(from: start)
+        expect(view.tuck == nil && view.flightTarget?.x == screen.visibleFrame.maxX - 10 - target.frame.width, "10 pt in from the edge")
+        expect(!overlay.controls.isHidden && overlay.strip.isHidden, "with its controls")
+    }
+
+    @MainActor
+    private static func click(_ view: PictureInPictureOverlayView, in overlay: NSWindow, count: Int = 1, held: () -> Void = {}) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 12, y: 60), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: overlay.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) else {
+                return expect(false, "AppKit makes a click")
+            }
+            if type == .leftMouseDown { view.mouseDown(with: e); held() } else { view.mouseUp(with: e) }
+        }
     }
 
     /// Reproduce the interruption: a real overlay starts following the scroll, but the

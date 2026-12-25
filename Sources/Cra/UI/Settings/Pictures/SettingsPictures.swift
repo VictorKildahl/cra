@@ -787,6 +787,27 @@ extension SettingsArt {
     }
 }
 
+extension SettingsArt {
+    /// Behavior ▸ "Tuck Picture in Picture away at the screen’s edge": the browser window whole, the video past the
+    /// screen's right edge but for a strip with the chevron that brings it back (PictureInPictureStripView).
+    static var pictureInPictureTucksAway: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, width: 60, height: 40, rows: 4) {
+                ArtLines(count: 5, width: 28).padding(.leading, 4).padding(.top, 4)
+            }
+            .at(8, 9)
+            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.black)
+                .frame(width: 40, height: 24)
+                .overlay(alignment: .leading) {
+                    ArtSymbol(name: "chevron.compact.left", size: 9, color: .white, weight: .semibold).frame(width: 11)
+                }
+                .artLift()
+                .at(77, 17)
+        }
+    }
+}
+
 // MARK: - Extensions
 
 extension SettingsArt {
