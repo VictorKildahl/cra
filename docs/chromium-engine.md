@@ -794,3 +794,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     `boost-tint-emoji`.
   - `extensions-action-updates.patch`: an extension's icon is encoded once, and setting the same icon again sends nothing.
     Scenario `extension-action-same-icon`.
+  - `+[CraEngineRuntime setArguments:]`: Cra hands Chromium its command line without the `--remote-debugging-port` and
+    `--remote-debugging-pipe` someone started the everyday profile with (`ChromiumArguments`, #2658). What follows a
+    `--` now goes after Cra's own switches, which Chromium otherwise took as addresses. Scenario
+    `remote-debugging-everyday-profile`.
