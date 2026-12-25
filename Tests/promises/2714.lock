@@ -2,4 +2,4 @@
 #2714  Packages/CraCore/Tests/CraCoreTests/TabActivationRaiseTests.swift::aBackgroundAgentTabNeverBringsItsWindowOrCraForward  869dcc37833c
 #2714  Packages/CraCore/Tests/CraCoreTests/TabActivationRaiseTests.swift::aNewTabInFrontBringsCraForwardUnlessAnAgentOpenedIt  b0aa7bfcb081
 #2714  Tests/Scenarios/agent-tabs-behind.scenario  ea8554093650
-#2714  Tests/Scenarios/new-tab-brings-cra-forward.scenario  622af83b5d72
+#2714  Tests/Scenarios/new-tab-brings-cra-forward.scenario  a8c35216bed4

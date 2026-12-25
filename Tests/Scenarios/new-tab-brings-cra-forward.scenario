@@ -3,7 +3,7 @@
 # page's notification that calls window.open, an extension's shortcut that works everywhere), once: Cra asks for it itself, as
 # Chromium's window, which nobody sees, no longer does. That one also asked for an agent's click in a hidden tab, which came to
 # the front over the user's app (agent-tabs-behind). Here a page's own pop-up and an extension's tabs.create each ask once, and
-# a tab opened behind never. The run sits behind other windows, so Cra is never the active app; `background` counts the
+# a tab opened behind never. The run sits behind other windows, and gives the front away when macOS handed it over (another app quit); `background` counts the
 # requests to bring it forward that would have gone through.
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -11,8 +11,7 @@ extension ${FIXTURES}/TabsCreateExtension
 cra://open?url=${PAGE}?n=start
 expect-log GET /page\.html\?n=start
 wait 1
-cra://debug?activations=start
-expect-log activations start: active=0 background=0
+until-log cra://debug?deactivate=start cra://debug?activations=start activations start: active=0 background=0
 
 cra://debug?cdp=Runtime.evaluate&params={"expression":"window.open(location.origin+'/page.html?n=popup')?'opened':'blocked'","userGesture":true}
 expect-log GET /page\.html\?n=popup
