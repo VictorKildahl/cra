@@ -346,6 +346,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// Where the bar swipe in hand touched down, in the bar.
     var barSwipeStartedAt: CGPoint = .zero
     var barSwipeOpensRow = false
+    /// What the pinch on the page does (`MobilePagePinch`), decided as it starts; none once the fingers go apart.
+    var pagePinchAction: MobilePagePinch.Action?
+    /// The fingers have come together enough for the page to follow them.
+    var pagePinchUnderWay = false
     var barSwipePullsSearch = false
     /// How far up the search sheet is being pulled out of the pill, while it is (#623).
     var searchPull: CGFloat?
@@ -622,6 +626,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             self.incognitoSearch = self.store.tabs.first { $0.id == page.tabID }?.isIncognito ?? false
             self.open(MobileBrowseForMe.tabAddress(query: query))
         }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        // Room under the bar on a screen with a Home button (#2706). The window's own, so what is added here isn't counted again.
+        guard let own = view.window?.safeAreaInsets.bottom else { return }
+        // `-CraHomeButton YES`: a screen with a Home button, for a test on a simulator without one.
+        let faked = LaunchOptions.homeButton
+        let added = MobileBottomBar.addedSafeBottom(own: faked ? 0 : own) - (faked ? own : 0)
+        if additionalSafeAreaInsets.bottom != added { additionalSafeAreaInsets.bottom = added }
     }
 
     override func viewDidLayoutSubviews() {
