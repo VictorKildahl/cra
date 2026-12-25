@@ -1,0 +1,55 @@
+# promise: #2637
+# After three crashes of the GPU process close together Chromium draws on the CPU until the app restarts, and a video
+# dropped about half its frames with nothing to say why. Cra now offers to relaunch: after the third crash, not the
+# second, and once per run, so not again after Not Now. Relaunch starts Cra again, on the GPU and able to ask again.
+requires real-mac GitHub's virtual Mac has no GPU Chromium uses, so it never falls back from one
+budget rss=900 stalls50=60
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=gpu
+expect-log loaded 127\.0\.0\.1
+wait 3
+cra://debug?cdp=Cra.debugCrashGpu
+expect-log Cra cdp Cra\.debugCrashGpu → .*"ended"
+wait 5
+cra://debug?cdp=Cra.debugCrashGpu
+wait 5
+cra://debug?dialogField=second
+expect-log dialog field second: no dialog
+reject-log graphics: Chromium draws on the CPU
+
+cra://debug?cdp=Cra.debugCrashGpu
+expect-log graphics: Chromium draws on the CPU until Cra restarts
+until-log cra://debug?dialogField=third dialog field third: Graphics are running slowly\. input=-
+cra://debug?answerDialog=Not Now
+expect-log dialog Graphics are running slowly\. answered Not Now
+wait 5
+cra://debug?cdp=Cra.debugCrashGpu
+# Nothing may come up after Not Now, so the time passing is the test.
+wait 7
+cra://debug?dialogField=declined
+expect-log dialog field declined: no dialog
+
+relaunch
+wait 3
+cra://debug?cdp=Cra.debugCrashGpu
+wait 5
+cra://debug?cdp=Cra.debugCrashGpu
+wait 5
+cra://debug?dialogField=again
+expect-log dialog field again: no dialog
+# Another question is up as the graphics go: that one stays, and this one comes after it.
+cra://debug?dialogLook=busy&hold=1
+expect-log dialog look busy: Quit Cra\?
+cra://debug?cdp=Cra.debugCrashGpu
+expect-log graphics: Chromium draws on the CPU until Cra restarts
+wait 1
+cra://debug?dialogField=busy
+expect-log dialog field busy: Quit Cra\?
+cra://debug?answerDialog=Cancel
+until-log cra://debug?dialogField=relaunching dialog field relaunching: Graphics are running slowly\. input=-
+relaunch cra://debug?answerDialog=Relaunch
+wait 2
+cra://debug?dialogField=fresh
+expect-log dialog field fresh: no dialog
+reject-log fault:
