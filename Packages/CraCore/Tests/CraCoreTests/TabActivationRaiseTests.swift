@@ -35,6 +35,14 @@ struct TabActivationRaiseTests {
         #expect(TabActivationRaise.outcome(byPage: true, appActive: true, windowIsKey: false, anotherBrowserWindowIsKey: otherKey) == .windowAndApp)
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2714"))
+    func aNewTabInFrontBringsCraForwardUnlessAnAgentOpenedIt() {
+        #expect(TabActivationRaise.newTabBringsCraForward(behind: false, appActive: false, openedByAgent: false))
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: false, appActive: false, openedByAgent: true))
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: true, appActive: false, openedByAgent: false), "a ⌘-click, active: false")
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: false, appActive: true, openedByAgent: false), "it is in front already")
+    }
+
     /// A background agent tab kept behind the user's work never raises its window or Cra, even
     /// when its page calls window.focus() with user activation from an agent click.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2714"), arguments: [false, true])

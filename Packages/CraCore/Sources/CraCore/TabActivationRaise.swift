@@ -29,4 +29,11 @@ public enum TabActivationRaise {
         // another monitor under someone else's app, came up on every tab switch.
         return appActive && !windowIsKey && !anotherBrowserWindowIsKey ? .window : .none
     }
+
+    /// Whether a tab a page or an extension just opened brings Cra forward from behind another app, as Chrome's would: a
+    /// click on a page's notification that calls `window.open`, an extension's shortcut that works everywhere. Chromium's
+    /// own window, which nobody sees, never does it (#2714). Not for a tab opened behind, nor for one an agent's click opened.
+    public static func newTabBringsCraForward(behind: Bool, appActive: Bool, openedByAgent: Bool) -> Bool {
+        !behind && !appActive && !openedByAgent
+    }
 }

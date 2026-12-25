@@ -3459,6 +3459,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // blocked pop-ups button no longer offers it (#357).
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
         if reopened, let source { delegate?.browserManagerDidUpdate(source) }
+        // Chromium's hidden window doesn't bring Cra forward for the page it opened (#2714): a user's page still does.
+        if TabActivationRaise.newTabBringsCraForward(behind: background, appActive: NSApp.isActive,
+                                                     openedByAgent: source.map { MCPServer.shared.works(in: $0) } ?? false) {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
         // pop-up, so it keeps its opener (#1371). Not the tab a ⇧⌘-click asked for (#1771).
         if !background, let source, !clickAsksForTab(in: browser),
