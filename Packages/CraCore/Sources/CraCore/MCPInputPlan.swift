@@ -237,4 +237,33 @@ public enum MCPInputPlan {
         let normalized = (button == "right" || button == "middle") ? button : "left"
         return ["type": "mouseReleased", "x": -1, "y": -1, "button": normalized, "buttons": 0, "clickCount": 1]
     }
+
+    /// Milliseconds to keep refusing the native context menu after a right-click completes.
+    public static let contextMenuSuppressMs: Int = 600
+
+    /// Guards per-browser context-menu suppression resets with a global monotonic token so
+    /// overlapping right-clicks cannot have an earlier reset timer clear a newer suppression,
+    /// while removing cleared entries to avoid retaining closed browser identifiers.
+    public struct ContextMenuSuppressionTracker<ID: Hashable & Sendable>: Sendable {
+        private var nextToken: UInt64 = 0
+        private var active: [ID: UInt64] = [:]
+
+        public init() {}
+
+        /// Active browser entries currently awaiting reset.
+        public var activeCount: Int { active.count }
+
+        public mutating func arm(for id: ID) -> UInt64 {
+            nextToken &+= 1
+            active[id] = nextToken
+            return nextToken
+        }
+
+        /// Returns `true` and removes the entry only when `token` is still the latest for `id`.
+        public mutating func shouldClear(token: UInt64, for id: ID) -> Bool {
+            guard active[id] == token else { return false }
+            active.removeValue(forKey: id)
+            return true
+        }
+    }
 }
