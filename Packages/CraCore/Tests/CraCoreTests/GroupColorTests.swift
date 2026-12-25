@@ -187,6 +187,26 @@ struct GroupColorTests {
         }
     }
 
+    /// Translucent sidebar with Sidebar follows the page: the page's color is opaque at the sidebar's top and fades into
+    /// the glass below it, so a name reads on both, not on the darker glass alone.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1268"))
+    func aNameReadsOnBothEndsOfAPagesColorFadingIntoTheGlass() {
+        let page = rgb(0x547C7B)
+        let stops = [SpaceGradient.RGBA(r: page.r, g: page.g, b: page.b), SpaceGradient.RGBA(r: page.r, g: page.g, b: page.b)]
+        func least(_ name: RGB, on grounds: [RGB]) -> Double {
+            grounds.map { ratio(name, card(.purple, dark: true, over: $0)) }.min() ?? 0
+        }
+        let opaque = SpaceGradient.grounds(stops, overlay: nil, over: 0.1, along: 0...1)
+        let grounds = SpaceGradient.grounds(stops, overlay: nil, over: 0.1, along: 0...1, fadingTo: 0.444)
+        guard let name = GroupColor.purple.title(dark: true, over: grounds) else {
+            Issue.record("no name")
+            return
+        }
+        #expect(least(name, on: opaque) >= 3, "\(least(name, on: opaque)) at the opaque top")
+        #expect(least(name, on: grounds) >= 3, "\(least(name, on: grounds)) down the fade")
+        #expect(grounds.count == 4 && grounds.prefix(2) == opaque.prefix(2))
+    }
+
     /// Each of Dia's 7 dark names stays exactly Dia's on every dark space Dia draws: the near-black one its names were
     /// measured on, and those of its 8 profile colors.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1268"))

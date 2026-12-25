@@ -70,9 +70,9 @@ struct SpacePalette: Equatable {
         }
         let last = Double(max(1, gradientColors.count - 1))
         let stops = gradientColors.enumerated().map { i, color in
-            rgba(color, glassFade ?? gradientAlpha + (gradientAlphaBottom - gradientAlpha) * Double(i) / last)
+            rgba(color, gradientAlpha + (gradientAlphaBottom - gradientAlpha) * Double(i) / last)
         }
-        return SpaceGradient.grounds(stops, overlay: overlay.map { rgba($0, 1) }, over: groundGrey, along: stretch)
+        return SpaceGradient.grounds(stops, overlay: overlay.map { rgba($0, 1) }, over: groundGrey, along: stretch, fadingTo: glassFade)
     }
     /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
     /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.

@@ -133,9 +133,16 @@ public enum SpaceGradient {
 
     /// What shows at both ends of `stretch`, opaque, in Display P3 numbers: `stops` at their opacity over `grey`, the
     /// material under a see-through space, with a third color's `overlay` over them, clear at the top and at its most
-    /// at the bottom.
-    public static func grounds(_ stops: [RGBA], overlay: RGBA?, over grey: Double, along stretch: ClosedRange<Double>) -> [RGB] {
-        [(stretch.lowerBound, 0.0), (stretch.upperBound, 1.0)].map { t, down in
+    /// at the bottom. With `fade`, a page's color that is opaque at the sidebar's top and fades to that opacity below it
+    /// (PageTint.glassFade): both ends opaque, then both faded.
+    public static func grounds(_ stops: [RGBA], overlay: RGBA?, over grey: Double, along stretch: ClosedRange<Double>,
+                               fadingTo fade: Double? = nil) -> [RGB] {
+        if let fade {
+            return [1, fade].flatMap { alpha in
+                grounds(stops.map { RGBA(r: $0.r, g: $0.g, b: $0.b, a: alpha) }, overlay: overlay, over: grey, along: stretch)
+            }
+        }
+        return [(stretch.lowerBound, 0.0), (stretch.upperBound, 1.0)].map { t, down in
             let base = color(stops, at: t)
             var shown = RGB(base.r, base.g, base.b)
             if let overlay { shown = shown.mixed(with: RGB(overlay.r, overlay.g, overlay.b), overlayOpacity(at: down)) }
