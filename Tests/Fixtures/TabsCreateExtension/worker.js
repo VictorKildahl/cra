@@ -59,6 +59,25 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   } else if (message === 'badge') {
     // GitHub #106: what an extension sets on its toolbar action reaches Cra's button.
     action = Promise.all([chrome.action.setBadgeText({ text: '7' }), chrome.action.setTitle({ title: 'Seven' })]);
+  } else if (message === 'same-icon-twice') {
+    const origin = new URL(sender.tab.url).origin;
+    const makeIcon = () => {
+      const bytes = new Uint8ClampedArray(16 * 16 * 4);
+      for (let i = 0; i < bytes.length; i += 4) {
+        bytes[i] = 20;
+        bytes[i + 1] = 120;
+        bytes[i + 2] = 220;
+        bytes[i + 3] = 255;
+      }
+      return { 16: new ImageData(bytes, 16, 16) };
+    };
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    action = chrome.action.setIcon({ imageData: makeIcon() })
+      .then(() => pause(400))
+      .then(() => chrome.action.setIcon({ imageData: makeIcon() }))
+      .then(() => pause(400))
+      .then(() => chrome.action.setIcon({ imageData: makeIcon() }))
+      .then(() => fetch(`${origin}/page.html?n=same-icon-done`, { mode: 'no-cors' }));
   } else if (message === 'settings-popup-worker' || message === 'settings-popup-runtime' || message === 'settings-popup-close') {
     // GitHub #626, #631: the toolbar button shows a popup whose Settings opens the options page. Each step
     // asks the fixture server for page.html?n=settings-<step>-<how>, which a scenario waits for.

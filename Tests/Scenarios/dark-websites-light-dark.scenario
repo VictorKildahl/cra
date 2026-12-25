@@ -1,0 +1,40 @@
+# Dark websites on, a page whose body is coloured with light-dark() or a system colour, as LinkedIn's is (X DM, 24 Dec
+# 2026: LinkedIn and Reddit flash rapidly). Force dark turned the body dark, that was taken for a dark look of the
+# page's own, force dark went off, the body turned light, force dark came back on, and so on without end. The page now
+# stays dark: once loaded, its body's colour never changes, and its light chip is drawn dark.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-light-dark.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# Counted once it has loaded: Chromium applies force dark a frame or two in, on every page, so the first colour is light.
+cra://debug?pageJS=window.flips=0
+wait 3
+cra://debug?pageEval=light-dark&js='flips '+window.flips
+expect-log page eval light-dark: flips 0$
+cra://debug?pagePixel=light-dark-chip&x=20&y=20
+expect-log Cra page pixel light-dark-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+# Canvas: the page's plain background, dark under force dark as well.
+cra://open?url=${ORIGIN}/dark-websites-light-dark.html?body=Canvas
+wait 2
+cra://debug?pageJS=window.flips=0
+wait 3
+cra://debug?pageEval=canvas&js='flips '+window.flips
+expect-log page eval canvas: flips 0$
+cra://debug?pagePixel=canvas-chip&x=20&y=20
+expect-log Cra page pixel canvas-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+# A dark look that is the page's own is still left alone (#2109): the chip stays light.
+cra://debug?pageJS=document.documentElement.style.setProperty('--ground','rgb(15,15,15)')
+wait 2
+cra://debug?pagePixel=own-chip&x=20&y=20
+expect-log Cra page pixel own-chip: 24[0-2]/24[0-2]/24[0-2]$
+# Panels coloured that way over a body that is dark of its own: they turned dark and light four times a second. Force
+# dark stays on once the page has settled.
+cra://open?url=${ORIGIN}/dark-websites-light-dark.html?panel=1%26body=rgb(15,15,15)
+wait 3
+cra://debug?pageJS=window.flips=0
+wait 3
+cra://debug?pageEval=panel&js='flips '+window.flips
+expect-log page eval panel: flips 0$
