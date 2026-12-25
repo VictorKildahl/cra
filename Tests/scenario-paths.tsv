@@ -43,3 +43,5 @@
 ^Packages/CraCore/Sources/CraCore/(FavoritesLayout|PinnedExtensionGrid|SidebarDensity)\.swift	narrow-sidebar,favorites-per-row,stretch-last-favorites-row
 ^(Sources/Cra/Services/EngineTabGroup(s|StandIn)|Packages/CraCore/Sources/CraCore/EngineTabGroup)\.swift	tab-group-from-extension,tab-group-edits,tab-group-edits-reach-extension,tab-group-edits-seen
 ^Packages/CraCore/Sources/CraCore/DataFolderOwner\.swift	second-launch-hands-over
+^Packages/CraCore/Sources/CraCore/HeadlessLaunch\.swift	headless-launch,no-first-run-skips-onboarding
+^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks

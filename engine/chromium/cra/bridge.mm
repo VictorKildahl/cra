@@ -389,6 +389,8 @@ NSString* EvaluateResultJSON(bool has_value, const base::Value& value) {
 NSString* g_cache_path = nil;
 NSString* g_log_path = nil;
 NSString* g_locale = nil;
+// The command line Chromium gets, when Cra leaves some of its own out (ChromiumArguments, +setArguments:).
+NSArray<NSString*>* g_arguments = nil;
 // Features Cra turns on for the Mac it runs on (ChromiumStartFeatures, +setEnabledFeatures:).
 NSArray<NSString*>* g_start_features = nil;
 BOOL g_mock_keychain = NO;
@@ -5842,8 +5844,12 @@ class HeldTaskRunner : public base::TaskRunner {
   g_start_features = [features copy];
 }
 
++ (void)setArguments:(NSArray<NSString*>*)arguments {
+  g_arguments = [arguments copy];
+}
+
 + (void)runMessageLoop {
-  NSArray<NSString*>* given = NSProcessInfo.processInfo.arguments;
+  NSArray<NSString*>* given = g_arguments ?: NSProcessInfo.processInfo.arguments;
   std::vector<std::string> args;
   // Feature lists given on the command line (scripts/perf/bench.sh's BENCH_ARGS) join Cra's: Chromium reads
   // one --enable-features and one --disable-features, and a feature in both stays enabled.
@@ -5858,8 +5864,15 @@ class HeldTaskRunner : public base::TaskRunner {
     }
     return true;
   };
+  // From "--" on, Chromium takes nothing as a switch: that part goes last, after Cra's own switches, or it would open
+  // another folder than Cra's (--user-data-dir below) with none of them in effect.
+  std::vector<std::string> afterSwitches;
   for (NSString* arg in given) {
     std::string a = UTF8(arg);
+    if (!afterSwitches.empty() || base::TrimWhitespaceASCII(a, base::TRIM_ALL) == "--") {
+      afterSwitches.push_back(a);
+      continue;
+    }
     if (takeList(a, "--enable-features=", &givenEnabled) || takeList(a, "--disable-features=", &givenDisabled)) {
       continue;
     }
@@ -5944,6 +5957,7 @@ class HeldTaskRunner : public base::TaskRunner {
     }
   }
   args.push_back("--disable-features=" + disabled);
+  args.insert(args.end(), afterSwitches.begin(), afterSwitches.end());
   std::vector<const char*> argv;
   for (const std::string& arg : args) {
     argv.push_back(arg.c_str());
