@@ -15,6 +15,11 @@ public enum BrowserHeaders {
     /// DNR rule ID base kept strictly separate from `DesktopNetworkRules` (1...30_000).
     public static let dnrRuleIDStart = 100_000
 
+    /// Seconds to wait for Chromium's filter worker to confirm `updateSessionRules` before reporting a timeout.
+    /// Above 5 s to absorb cold MV3 worker startup and queued snapshot updates, while leaving headroom for
+    /// sequential tab probes and IPC inside `MCPProtocol`'s 20 s default tool timeout.
+    public static let dnrApplyTimeout: TimeInterval = 10.0
+
     public static let allowedActions = ["set", "list", "clear"]
 
     public static let defaultResourceTypes: [String] = [
