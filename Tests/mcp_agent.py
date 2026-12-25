@@ -254,9 +254,11 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(
                 b'<!doctype html><meta charset="utf-8"><title>Popup launcher</title>'
-                b'<button id="btn-open" onclick="window.open(\'/popup-target?from=open\',\'_blank\')">Open</button>'
+                b'<button id="btn-open" onclick="window._openedPopup=window.open(\'/popup-target?from=open\',\'_blank\')">Open</button>'
                 b'<button id="btn-popup" onclick="window.open(\'/popup-target?from=popup\',\'_blank\',\'width=600,height=400\')">Popup</button>'
                 b'<a id="link-blank" href="/popup-target?from=blank" target="_blank">Blank</a>'
+                b'<button id="btn-focus" onclick="window.focus()">Focus self</button>'
+                b'<button id="btn-focus-popup" onclick="window._openedPopup && window._openedPopup.focus()">Focus popup</button>'
             )
             return
         if path == "/popup-target":
@@ -2187,15 +2189,15 @@ try:
         eventually(lambda: (folder / "browser.log").read_text(errors="replace").count(marker) > before_count)
 
     popup_triggers = [
-        ("#btn-open", "window.open"),
-        ("#btn-popup", "window.open with features"),
-        ("#link-blank", "target=_blank"),
+        ("#btn-open", "window.open", "from=open"),
+        ("#btn-popup", "window.open with features", "from=popup"),
+        ("#link-blank", "target=_blank", "from=blank"),
     ]
     for clean_mode, mode_label in ((False, "windowless"), (True, "clean windowless")):
         wl_popup = value(client.tool("tab_open", url=url + "/popup-launcher", windowless=True, clean=clean_mode))["tabId"]
         value(client.tool("page_wait", tabId=wl_popup, selector="#btn-open"))
         tabs_before = {t["id"] for t in value(client.tool("tabs_list"))}
-        for selector, trigger_label in popup_triggers:
+        for selector, trigger_label, _ in popup_triggers:
             before = activations()
             value(client.tool("page_click", tabId=wl_popup, selector=selector))
             time.sleep(.3)
@@ -2208,15 +2210,42 @@ try:
     set_shows_work("behind")
     bg_popup = value(client.tool("tab_open", url=url + "/popup-launcher", select=False))["tabId"]
     value(client.tool("page_wait", tabId=bg_popup, selector="#btn-open"))
-    tabs_before_bg = {t["id"] for t in value(client.tool("tabs_list"))}
-    for selector, trigger_label in popup_triggers:
+    seen_bg_tabs = {t["id"] for t in value(client.tool("tabs_list"))}
+    bg_spawned = []
+    for selector, trigger_label, expected_query in popup_triggers:
         before = activations()
         value(client.tool("page_click", tabId=bg_popup, selector=selector))
-        time.sleep(.3)
+        spawned_id = eventually(lambda q=expected_query: next(
+            (t["id"] for t in value(client.tool("tabs_list"))
+             if t["id"] not in seen_bg_tabs and q in t.get("url", "")),
+            None,
+        ))
+        seen_bg_tabs.add(spawned_id)
+        bg_spawned.append(spawned_id)
         activation_check(f"background agent tab {trigger_label} never asks to bring Cra forward", lambda b, a: a == b, before)
-    bg_spawned = [t["id"] for t in value(client.tool("tabs_list")) if t["id"] not in tabs_before_bg]
+    check("background agent tab opened all 3 popups", len(bg_spawned) == 3, bg_spawned)
     check("background agent tab popups keep the user's tab selected",
           next(t for t in value(client.tool("tabs_list")) if t["id"] == user_tab).get("selected"))
+
+    # End-to-end window.focus() and popup.focus() checks under both showsWork=behind and default showsWork=off:
+    # neither the hidden agent tab nor a pop-up it spawned (outside workingState) may steal selection or activate Cra.
+    for focus_mode in ("behind", "off"):
+        set_shows_work(focus_mode)
+        for selector, focus_label in (("#btn-focus", "window.focus()"), ("#btn-focus-popup", "popup.focus()")):
+            before = activations()
+            kept_marker = "kept behind for agent"
+            before_kept = (folder / "browser.log").read_text(errors="replace").count(kept_marker)
+            value(client.tool("page_click", tabId=bg_popup, selector=selector))
+            if selector == "#btn-focus-popup":
+                check(f"{focus_mode} {focus_label} is suppressed by keepsActivationBehind",
+                      eventually(lambda n=before_kept: (folder / "browser.log").read_text(errors="replace").count(kept_marker) > n, 5))
+            else:
+                time.sleep(.3)
+            activation_check(f"{focus_mode} background agent tab {focus_label} never asks to bring Cra forward",
+                             lambda b, a: a == b, before)
+            check(f"{focus_mode} {focus_label} keeps the user's tab selected",
+                  next(t for t in value(client.tool("tabs_list")) if t["id"] == user_tab).get("selected"))
+
     for spawned_id in bg_spawned:
         value(client.tool("tab_close", tabId=spawned_id))
     value(client.tool("tab_close", tabId=bg_popup))

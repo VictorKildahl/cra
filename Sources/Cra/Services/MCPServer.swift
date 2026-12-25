@@ -266,6 +266,14 @@ extension MCPServer {
                                           agentWorksInPage: workingState.contains(tab: id), pageOnScreen: onScreen)
     }
 
+    /// Whether an activation request for `id` (or a pop-up spawned by an off-screen agent tab) stays behind instead of
+    /// selecting the tab or bringing Cra forward (MCPOpenInView.keepsActivationBehind).
+    func keepsActivationBehind(_ id: UUID, onScreen: (UUID) -> Bool, opener: (UUID) -> UUID?) -> Bool {
+        MCPOpenInView.keepsActivationBehind(for: id, showsWork: showsWork, behind: showsWorkBehind,
+                                            agentWorksInPage: { workingState.contains(tab: $0) },
+                                            pageOnScreen: onScreen, opener: opener)
+    }
+
     /// The pill only over the pages an agent works in, one per page (Settings ▸ AI ▸ Agents, Discussion #1123, off by
     /// default): off, one pill per window with its face over the other tabs (#579). A switch takes every pill down,
     /// so the next step shows the chosen one.

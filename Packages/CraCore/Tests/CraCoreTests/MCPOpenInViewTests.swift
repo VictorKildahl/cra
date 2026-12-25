@@ -70,4 +70,36 @@ struct MCPOpenInViewTests {
         #expect(try JSONDecoder().decode(MCPSettings.self, from: JSONEncoder().encode(on)).showsWorkBehind)
         #expect(try !JSONDecoder().decode(MCPSettings.self, from: Data(#"{"showsWorkBehind": "yes"}"#.utf8)).showsWorkBehind)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2714"))
+    func activationStaysBehindForOffScreenAgentTabsAndTheirPopupsUnlessShownInFront() {
+        let openers = ["popup": "agent", "grandchild": "popup", "cycleA": "cycleB", "cycleB": "cycleA"]
+        func kept(_ tab: String, shows: Bool = false, behind: Bool = false,
+                  agents: Set<String> = ["agent"], visible: Set<String> = []) -> Bool {
+            MCPOpenInView.keepsActivationBehind(
+                for: tab,
+                showsWork: shows,
+                behind: behind,
+                agentWorksInPage: { agents.contains($0) },
+                pageOnScreen: { visible.contains($0) },
+                opener: { openers[$0] }
+            )
+        }
+        // Default (showsWork=off) and showsWork=behind keep both the agent tab and its spawned pop-ups behind.
+        for (shows, behind) in [(false, false), (false, true), (true, true)] {
+            #expect(kept("agent", shows: shows, behind: behind))
+            #expect(kept("popup", shows: shows, behind: behind))
+            #expect(kept("grandchild", shows: shows, behind: behind))
+        }
+        // Show what agents do: In front lets activation proceed.
+        #expect(!kept("agent", shows: true, behind: false))
+        #expect(!kept("popup", shows: true, behind: false))
+        // Visible tabs (or pop-ups whose agent opener is visible on screen) are not suppressed.
+        #expect(!kept("agent", visible: ["agent"]))
+        #expect(!kept("popup", visible: ["popup"]))
+        #expect(!kept("popup", visible: ["agent"]))
+        // Unrelated tabs and cyclic opener chains return false safely.
+        #expect(!kept("user"))
+        #expect(!kept("cycleA"))
+    }
 }

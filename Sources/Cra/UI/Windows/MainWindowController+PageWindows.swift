@@ -1327,7 +1327,11 @@ extension MainWindowController {
     /// What comes forward is TabActivationRaise's: never this window from behind another
     /// browser window in use (#239).
     func browserManagerActivationRequested(_ tabID: UUID, byPage: Bool) {
-        let agentKeepsBehind = MCPServer.shared.keepsPagesTabBehind(tabID, onScreen: browsers.visibleTabIDs.contains(tabID))
+        let agentKeepsBehind = MCPServer.shared.keepsActivationBehind(
+            tabID,
+            onScreen: { browsers.visibleTabIDs.contains($0) },
+            opener: { browsers.runtime(for: $0)?.liveOpener(in: store, runtime: browsers.runtime(for:)) }
+        )
         var key = NSApp.keyWindow
         while let parent = key?.parent { key = parent }
         let windowIsKey = key != nil && key === window
