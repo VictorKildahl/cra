@@ -671,9 +671,10 @@ try:
           detail=(vis_full_w, vis_full_h, vis_scroll_after, vis_full_rgb))
     vis_full_nat = client.tool("page_screenshot", {"tabId": vis_tab, "fullPage": True, "nativeResolution": True})["result"]
     vis_nat_w, vis_nat_h, _ = decode_png(base64.b64decode(vis_full_nat["content"][0]["data"]))
+    # The page's own width, not a number: CI's window shows it 686 px wide at 1x.
     check("on-screen nativeResolution fullPage returns valid tall PNG",
-          not vis_full_nat["isError"] and vis_nat_h >= 2800 and vis_nat_w >= 800,
-          detail=(vis_nat_w, vis_nat_h))
+          not vis_full_nat["isError"] and vis_nat_h >= 2800 and vis_nat_w >= vis_btn["vw"] and vis_nat_w > vis_full_w,
+          detail=(vis_nat_w, vis_nat_h, vis_btn["vw"], vis_full_w))
     vis_sel = client.tool("page_screenshot", {"tabId": vis_tab, "selector": "#tall", "format": "png"})["result"]
     vis_sel_w, vis_sel_h, vis_sel_px = decode_png(base64.b64decode(vis_sel["content"][0]["data"]))
     vis_sel_rgb = vis_sel_px(vis_sel_w // 2, vis_sel_h // 2)
