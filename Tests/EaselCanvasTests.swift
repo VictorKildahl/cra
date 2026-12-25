@@ -119,6 +119,7 @@ enum EaselCanvasTests {
         captureEditorGlides()
         reopenCaptureEditor()
         makeSpace()
+        imageEncoding()
         window.close()
         print("Easel canvas: selection, movement, editing and deletion passed")
     }
@@ -1436,6 +1437,88 @@ enum EaselCanvasTests {
         EaselHooks.live = nil
         EaselHooks.fetchLink = nil
         print("Easel canvas: undo, copy and paste, layering, colours, links, guides and live captures passed")
+    }
+
+    @MainActor
+    static func imageEncoding() {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cra-easel-img-\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 1. Direct CGImage -> PNG encoding preserves dimensions, pixel values, and Retina 2x point size.
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 80, pixelsHigh: 40, bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: 40, height: 20)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(srgbRed: 0.2, green: 0.6, blue: 0.9, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 40, height: 20).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        let retinaImage = NSImage(size: NSSize(width: 40, height: 20))
+        retinaImage.addRepresentation(rep)
+
+        let cg = retinaImage.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let png = EaselImageEncoding.pngData(from: cg, pointSize: retinaImage.size)!
+        precondition(png.starts(with: [0x89, 0x50, 0x4E, 0x47]), "encoded bytes are a valid PNG")
+        let pngURL = dir.appendingPathComponent("retina.png")
+        precondition(EaselImageEncoding.writePNGData(png, to: pngURL), "writePNGData writes valid PNG atomically")
+        let reloaded = NSImage(contentsOf: pngURL)!
+        precondition(abs(reloaded.size.width - 40) < 0.5 && abs(reloaded.size.height - 20) < 0.5,
+                     "Retina 2x point size is preserved through PNG DPI metadata: \(reloaded.size)")
+        let reloadedRep = NSBitmapImageRep(data: png)!
+        precondition(reloadedRep.pixelsWide == 80 && reloadedRep.pixelsHigh == 40,
+                     "PNG pixel dimensions match original: \(reloadedRep.pixelsWide)x\(reloadedRep.pixelsHigh)")
+        let pixel = reloadedRep.colorAt(x: 40, y: 20)!
+        precondition(abs(pixel.redComponent - 0.2) < 0.05 && abs(pixel.greenComponent - 0.6) < 0.05 && abs(pixel.blueComponent - 0.9) < 0.05,
+                     "PNG pixel colour matches original: \(pixel)")
+
+        // 2. Deleted-easel guard prevents creating directory or writing file.
+        let deletedDir = dir.appendingPathComponent("deleted-easel", isDirectory: true)
+        let deletedFile = deletedDir.appendingPathComponent("shot.png")
+        precondition(!EaselImageEncoding.writePNGData(png, to: deletedFile, canWrite: { false }),
+                     "writePNGData refuses to write when canWrite is false")
+        precondition(!FileManager.default.fileExists(atPath: deletedDir.path),
+                     "deleted-easel guard does not recreate the easel folder")
+
+        // 3. loadImage copies valid PNG files directly without re-encoding.
+        let loadedPNG = EaselImageEncoding.loadImage(from: pngURL)!
+        precondition(loadedPNG.copySourceURL == pngURL && loadedPNG.pngData == nil,
+                     "valid PNG takes the direct copy path without re-encoding")
+        let copiedURL = dir.appendingPathComponent("copied.png")
+        precondition(EaselImageEncoding.persist(loadedPNG, to: copiedURL), "persist copies PNG atomically")
+        precondition((try? Data(contentsOf: copiedURL)) == png, "copied PNG bytes match source verbatim")
+
+        // 4. loadImage encodes non-PNG (JPEG) to PNG data.
+        let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])!
+        let jpegURL = dir.appendingPathComponent("photo.jpg")
+        try! jpeg.write(to: jpegURL)
+        let loadedJPEG = EaselImageEncoding.loadImage(from: jpegURL)!
+        precondition(loadedJPEG.copySourceURL == nil && loadedJPEG.pngData != nil,
+                     "non-PNG image encodes to PNG data instead of raw copy")
+        let convertedURL = dir.appendingPathComponent("photo.png")
+        precondition(EaselImageEncoding.persist(loadedJPEG, to: convertedURL), "persist writes converted PNG atomically")
+        let convertedData = try! Data(contentsOf: convertedURL)
+        precondition(convertedData.starts(with: [0x89, 0x50, 0x4E, 0x47]), "converted file is a valid PNG")
+
+        // 5. Corrupt and missing files return nil cleanly.
+        let corruptURL = dir.appendingPathComponent("corrupt.png")
+        try! Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02]).write(to: corruptURL)
+        precondition(EaselImageEncoding.loadImage(from: corruptURL) == nil, "corrupt image fails gracefully")
+        precondition(EaselImageEncoding.loadImage(from: dir.appendingPathComponent("missing.png")) == nil,
+                     "missing image fails gracefully")
+
+        // 6. Fallback pngData(from: NSImage) handles a drawing-handler NSImage with no direct CGImage.
+        let drawn = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { rect in
+            NSColor.red.setFill()
+            rect.fill()
+            return true
+        }
+        let fallbackPNG = EaselImageEncoding.pngData(from: drawn)
+        precondition(fallbackPNG?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
+                     "fallback encoding handles drawing-handler NSImage")
+
+        print("Easel canvas: direct ImageIO PNG encoding, Retina 2x DPI, copy path, deleted guard and corrupt inputs passed")
     }
 }
 
