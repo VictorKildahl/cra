@@ -597,8 +597,8 @@ public enum MCPProtocol {
     public static let inFlightLimit = 32
     /// JSON-RPC error code of the answer that turns a connection away past clientLimit.
     public static let fullCode = -32001
-    /// JSON-RPC error code for a single request that timed out (must not reuse fullCode, which makes the bridge exit).
-    public static let requestTimeoutCode = -32002
+    /// A timed-out request that isn't a tool call. Outside -32768...-32000, where MCP wants new codes (-32002 is its "Resource not found").
+    public static let requestTimeoutCode = -31002
     /// JSON-RPC error code for a request rejected because this connection already has inFlightLimit active requests.
     public static let overloadCode = -32003
     public static let fullMessage = "Cra already has \(clientLimit) agent connections open. Close an agent session you aren't using, then reconnect."
@@ -636,10 +636,14 @@ public enum MCPProtocol {
         return text
     }
 
-    public static func timeoutReply(id: Any, seconds: Double) -> Data {
+    /// A timed-out tool call fails as every other tool timeout does (`timed_out`); other methods get a JSON-RPC error.
+    public static func timeoutReply(parsed: Any?, id: Any, seconds: Double) -> Data {
         let safeID = isValidRequestID(id) ? id : NSNull()
         let message = "Request timed out after \(formattedSeconds(seconds)) s. The operation may still be finishing in Cra, so inspect state before retrying."
-        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: requestTimeoutCode, message: message), options: [.sortedKeys])) ?? Data()
+        let isToolCall = (parsed as? [String: Any])?["method"] as? String == "tools/call"
+        let reply = isToolCall ? result(id: safeID, value: MCPError.content(message, code: .timedOut))
+            : error(id: safeID, code: requestTimeoutCode, message: message)
+        return (try? JSONSerialization.data(withJSONObject: reply, options: [.sortedKeys])) ?? Data()
     }
 
     public static func overloadReply(id: Any) -> Data {
@@ -651,7 +655,9 @@ public enum MCPProtocol {
     public enum InFlightAdmission {
         case dispatch(parsed: Any?)
         case cancel(String)
+        /// A notification at the limit, or a response at any time: neither may be answered.
         case dropNotification
+        /// At the limit: the overload error, or what MCPSession says to a line that isn't a request.
         case rejectOverload(Data)
     }
 
@@ -660,18 +666,23 @@ public enum MCPProtocol {
         if let key = cancelledRequestKey(in: parsed) {
             return .cancel(key)
         }
+        let request = parsed as? [String: Any]
+        if let request, request["method"] == nil, request["result"] != nil || request["error"] != nil {
+            return .dropNotification
+        }
         if inFlight < limit {
             return .dispatch(parsed: parsed)
         }
-        if let request = parsed as? [String: Any], request["jsonrpc"] as? String == "2.0" {
-            if request["id"] == nil, request["method"] is String {
-                return .dropNotification
-            }
-            if let id = request["id"], isValidRequestID(id) {
-                return .rejectOverload(overloadReply(id: id))
-            }
+        func reject(_ code: Int, _ message: String) -> InFlightAdmission {
+            .rejectOverload((try? JSONSerialization.data(withJSONObject: error(id: NSNull(), code: code, message: message), options: [.sortedKeys])) ?? Data())
         }
-        return .rejectOverload(overloadReply(id: NSNull()))
+        guard parsed != nil else { return reject(-32700, "Parse error") }
+        guard let request, request["jsonrpc"] as? String == "2.0", request["method"] is String else {
+            return reject(-32600, "Invalid request")
+        }
+        guard let id = request["id"] else { return .dropNotification }
+        guard isValidRequestID(id) else { return reject(-32600, "Invalid request ID") }
+        return .rejectOverload(overloadReply(id: id))
     }
 
     /// What a connection past clientLimit gets for its first message: an error that says why,

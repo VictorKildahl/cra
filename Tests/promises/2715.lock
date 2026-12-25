@@ -1,0 +1,11 @@
+#2715  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::aCancelledRequestIsNoLongerUnanswered  bf9e51b66c8b
+#2715  Packages/CraCore/Tests/CraCoreTests/MCPProtocolTests.swift::admitInFlightHandlesAllBranches  3e624cd6ac53
+#2715  Packages/CraCore/Tests/CraCoreTests/MCPProtocolTests.swift::timedOutToolCallIsAToolError  33cc35dd989f
+#2715  Packages/CraCore/Tests/CraCoreTests/MCPWriteBacklogTests.swift::clearingForgetsWhatWasQueued  fcfaa2bf651e
+#2715  Packages/CraCore/Tests/CraCoreTests/MCPWriteBacklogTests.swift::readingStopsAboveOneMarkAndResumesAtALowerOne  16a80a77cca9
+#2715  Tests/MCPTransportTests.swift::bridgeKeepsMovingWhilePausedTests  9eb4f1f8b45e
+#2715  Tests/MCPTransportTests.swift::channelCancelledThenTimedOutTests  baf013166823
+#2715  Tests/MCPTransportTests.swift::channelFloodWithoutReadingTests  5b734deb2bce
+#2715  Tests/MCPTransportTests.swift::channelFullCloseWhilePausedTests  4853121f2bcf
+#2715  Tests/MCPTransportTests.swift::channelLargeRepliesToSlowReaderTests  cac9d89f63cc
+#2715  Tests/MCPTransportTests.swift::channelParsedRequestsWaitWhilePausedTests  7a53d2cadc61
