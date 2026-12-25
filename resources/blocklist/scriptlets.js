@@ -772,10 +772,14 @@
         },
         // Cra's own. A player that reads its HLS playlist itself (Safari's engine) gives a page script nothing to edit,
         // so the ads stitched into it are jumped over: the segments whose address matches `segment`, at their place in time.
-        'hls-skip': segment => {
+        'hls-skip': (segment, except) => {
             const doc = win.document;
             if (!segment || !doc || typeof win.fetch !== 'function') return;
             const ad = pattern(segment);
+            // Streams to leave alone, by their address (Amazon's shop videos sit beside Prime's).
+            const spared = except ? pattern(except) : null;
+            const sound = win.HTMLMediaElement && getOwnDescriptor(win.HTMLMediaElement.prototype, 'muted');
+            let touched = 0;
             const seen = new win.WeakMap(); // video -> {src, ranges, timer, covered}
             const read = url => win.fetch(url).then(r => r.text()).then(t => t.split('\n').map(l => l.trim()).filter(Boolean));
             // [[from, to]] in seconds; none for a live playlist, or one that is all ad (a trailer filed with them).
@@ -806,6 +810,7 @@
                 const state = video && seen.get(video);
                 if (!state || !state.covered) return;
                 video.style.opacity = state.covered.opacity;
+                if (sound) delete video.muted;
                 video.muted = state.covered.muted;
                 // A player that stopped over the jump goes on.
                 if (state.covered.playing && video.paused) video.play().catch(() => {});
@@ -816,10 +821,14 @@
                 // A new jump: whatever was going to show the last one no longer does.
                 win.clearTimeout(state.showing);
                 state.turn = (state.turn || 0) + 1;
-                state.covered = state.covered || { opacity: video.style.opacity, muted: video.muted, playing: !video.paused };
+                if (!state.covered) {
+                    const covered = state.covered = { opacity: video.style.opacity, muted: video.muted, playing: !video.paused };
+                    // The page goes on reading and switching the sound it knows; what it set holds when the picture is back.
+                    if (sound) defineProperty(video, 'muted', { configurable: true, enumerable: true, get: () => covered.muted, set: on => { covered.muted = !!on; } });
+                }
                 // Not `visibility`: a video not drawn at all may never report a frame.
                 video.style.opacity = '0';
-                video.muted = true;
+                if (sound) apply(sound.set, video, [true]); else video.muted = true;
             };
             // Back on with the first frame of where it landed, not the last one of where it was.
             const reveal = video => {
@@ -835,7 +844,7 @@
             };
             const check = video => {
                 const src = video && video.currentSrc;
-                if (!src || !/\.m3u8(\?|$)/.test(src)) return;
+                if (!src || !/\.m3u8(\?|$)/.test(src) || spared && spared.test(src)) return;
                 let state = seen.get(video);
                 if (!state || state.src !== src) {
                     uncover(video);
@@ -871,6 +880,12 @@
                 if (next && !video.paused) state.timer = win.setTimeout(() => check(video), (next[0] - lead - t) * 1000 / (video.playbackRate || 1));
             };
             for (const type of ['loadstart', 'timeupdate', 'playing']) doc.addEventListener(type, e => check(e.target), true);
+            // A pause right after a key or a click is the person's: the end of the jump doesn't play on. Any other is the player's.
+            for (const type of ['keydown', 'pointerdown', 'pointerup']) doc.addEventListener(type, e => { if (e.isTrusted) touched = Date.now(); }, true);
+            doc.addEventListener('pause', e => {
+                const state = e.target && seen.get(e.target);
+                if (state && state.covered && Date.now() - touched < 1000) state.covered.playing = false;
+            }, true);
             // A scrub into a break: hidden as it starts, jumped once it has landed ('seeked').
             doc.addEventListener('seeking', e => {
                 const video = e.target, state = video && seen.get(video);

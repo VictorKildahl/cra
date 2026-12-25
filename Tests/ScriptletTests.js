@@ -492,3 +492,55 @@ test('hls-skip keeps a jump hidden when the reveal of the one before is still pe
     await settle(600);
     assert.deepEqual(hidden(), ['0', true]);
 });
+
+// A person's own pause or mute during a jump is theirs: the end of the jump must not undo it.
+function hlsJump(rule = ['hls-skip', '/interstitial/'], currentSrc = 'https://cdn.example/1.m3u8') {
+    const listeners = {}, asked = [];
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    let context;
+    class HTMLMediaElement {
+        constructor() { Object.assign(this, { native: false, paused: false, seeking: false, at: 10, plays: 0, style: { opacity: '' }, currentSrc }); }
+        get muted() { return this.native; } set muted(on) { this.native = !!on; }
+        get currentTime() { return this.at; } set currentTime(to) { this.at = to; this.seeking = true; }
+        play() { this.plays++; this.paused = false; return Promise.resolve(); }
+    }
+    page('www.amazon.com', { 'amazon.com': [rule] }, {
+        document, before: c => { context = c; c.HTMLMediaElement = HTMLMediaElement; c.fetch = async url => { asked.push(url); return { text: async () => hlsMedia }; }; },
+    });
+    const video = new HTMLMediaElement();
+    const event = async (type, more = {}) => { if (listeners[type]) listeners[type]({ target: video, ...more }); await new Promise(r => setTimeout(r, 5)); };
+    const land = async () => { video.seeking = false; await event('seeked'); await new Promise(r => setTimeout(r, 20)); };
+    return { video, event, land, asked };
+}
+
+test('hls-skip leaves the player its own mute state during a jump, and keeps a mute made then', async () => {
+    const { video, event, land } = hlsJump();
+    await event('timeupdate');
+    assert.deepEqual([video.at, video.style.opacity, video.native, video.muted], [20.1, '0', true, false], 'silent, and the page reads it as not muted');
+    video.muted = true;
+    await land();
+    assert.deepEqual([video.style.opacity, video.native, video.muted], ['', true, true]);
+    video.muted = false;
+    assert.equal(video.native, false, 'the page\'s own switch works again');
+});
+
+test('hls-skip keeps a pause made during a jump, and resumes a player that stopped by itself', async () => {
+    for (const person of [true, false]) {
+        const { video, event, land } = hlsJump();
+        await event('timeupdate');
+        assert.equal(video.style.opacity, '0');
+        if (person) await event('keydown', { isTrusted: true });
+        video.paused = true;
+        await event('pause');
+        await land();
+        assert.deepEqual([video.style.opacity, video.native, video.plays], ['', false, person ? 0 : 1]);
+    }
+});
+
+test('hls-skip never touches a stream the rule leaves out (the shop\'s own videos)', async () => {
+    const shop = 'https://m.media-amazon.com/images/S/clip/default.jobtemplate.hls.m3u8';
+    const { video, event, asked } = hlsJump(['hls-skip', '/interstitial/', 'm.media-amazon.com/images/'], shop);
+    await event('loadstart');
+    await event('timeupdate');
+    assert.deepEqual([video.at, video.style.opacity, video.native, asked.length], [10, '', false, 0]);
+});
