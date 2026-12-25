@@ -46,7 +46,8 @@ public struct PopupFilters: Sendable {
     public init() {}
 
     /// Every line of the lists that are on, in any order: lines without `$popup` are skipped here.
-    public init(lines: [String]) {
+    public init(lines all: [String]) {
+        let lines = all.filter(Self.mentionsPopup)
         let disabled = Set(lines.compactMap { line -> Filter? in
             guard let off = DesktopNetworkRules.disabledRule(line) else { return nil }
             return Self.parse(off)?.filter
@@ -77,6 +78,19 @@ public struct PopupFilters: Sendable {
         guard !matching.isEmpty else { return false }
         if matching.contains(where: \.filter.important) { return true }
         return !exceptions.contains { $0.matches(url: url, host: host, opener: openerHost) }
+    }
+
+    /// Whether `line` says "popup" at all, in any case. Nearly every line of a list doesn't, and reading its options is slow.
+    static func mentionsPopup(_ line: String) -> Bool {
+        var line = line
+        return line.withUTF8 { bytes in
+            guard bytes.count > 5 else { return false }
+            for i in 0..<(bytes.count - 4) where bytes[i] | 0x20 == UInt8(ascii: "p") {
+                if bytes[i + 1] | 0x20 == UInt8(ascii: "o"), bytes[i + 2] | 0x20 == UInt8(ascii: "p"),
+                   bytes[i + 3] | 0x20 == UInt8(ascii: "u"), bytes[i + 4] | 0x20 == UInt8(ascii: "p") { return true }
+            }
+            return false
+        }
     }
 
     /// A line as a pop-up rule and whether it's an exception; nil for one without `$popup` or with an option Cra
