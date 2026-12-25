@@ -21,6 +21,12 @@ final class CraBrowserApplication: CraApplication {
     }
 }
 
+// Bare `Cra --help` / `Cra -h` prints usage and exits before reserving descriptors, launching AppKit, or replacing a running copy.
+if let usage = AppLaunchHelp.response(for: CommandLine.arguments) {
+    _ = MCPConnection.write(Data(usage.utf8), to: STDOUT_FILENO)
+    exit(0)
+}
+
 // A web app's launcher that started this Cra names the data folder its app belongs to (#2072): a copy of Cra on a folder
 // of its own comes back on that folder, not on the default one, before anything reads the data folder.
 if let folder = WebAppLaunch.dataFolder(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
