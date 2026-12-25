@@ -1,4 +1,4 @@
-import CraCore
+@testable import CraCore
 import Foundation
 import Testing
 
@@ -443,5 +443,150 @@ struct DesktopFilterListsTests {
 
         settings.adBlockingChoice = .standard
         #expect(settings.adAwayEnabled && settings.anudeepEnabled && settings.customBlocklists.isEmpty)
+    }
+
+    @Test func byteSelectorValidatorMatchesRegexOracleAcrossEdgeCases() throws {
+        let selectorRegex = try NSRegularExpression(pattern:
+            #"^(?:[a-zA-Z][a-zA-Z0-9-]*)?(?:(?:[.#][a-zA-Z_][a-zA-Z0-9_-]*)|(?:\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%-]*"|'[a-zA-Z0-9_ .:/?=&%-]*'|[a-zA-Z0-9_-]+))?\]))+$"#)
+        let scopedTokenRegex = try NSRegularExpression(pattern:
+            #"(?::(?:has|not|is|where)\(|\)|[ >+~,]|[.#]?[a-zA-Z_][a-zA-Z0-9_-]*|\*|\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%-]*"|'[a-zA-Z0-9_ .:/?=&%-]*'|[a-zA-Z0-9_-]+))?\])"#)
+        let simpleExclusionRegex = try NSRegularExpression(pattern:
+            #":not\((?:\.[a-zA-Z_][a-zA-Z0-9_-]*|\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%;-]*"|'[a-zA-Z0-9_ .:/?=&%;-]*'|[a-zA-Z0-9_-]+))?\])\)"#)
+
+        func oracleSupports(_ value: String, scoped: Bool) -> Bool {
+            var range = NSRange(value.startIndex..., in: value)
+            if selectorRegex.firstMatch(in: value, range: range) != nil { return true }
+            if value.hasSuffix(":empty") {
+                let base = String(value.dropLast(6))
+                return selectorRegex.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) != nil
+            }
+            if let exclusion = value.range(of: ":not("),
+               selectorRegex.firstMatch(in: value, range: NSRange(value.startIndex..<exclusion.lowerBound, in: value)) != nil {
+                var rest = NSRange(exclusion.lowerBound..<value.endIndex, in: value)
+                while let token = simpleExclusionRegex.firstMatch(in: value, options: .anchored, range: rest) {
+                    rest.location += token.range.length
+                    rest.length -= token.range.length
+                    if rest.length == 0 { return true }
+                }
+            }
+            guard scoped, value.contains(":has(") else { return false }
+            let source = value as NSString
+            var depth = 0
+            while range.length > 0 {
+                guard let token = scopedTokenRegex.firstMatch(in: value, options: .anchored, range: range) else { return false }
+                switch source.character(at: token.range.location) {
+                case 58: depth += 1
+                case 41: depth -= 1
+                default: break
+                }
+                guard depth >= 0, depth <= 16 else { return false }
+                range.location += token.range.length
+                range.length -= token.range.length
+            }
+            return depth == 0
+        }
+
+        let depth16 = String(repeating: ":has(", count: 16) + ".ad" + String(repeating: ")", count: 16)
+        let depth17 = String(repeating: ":has(", count: 17) + ".ad" + String(repeating: ")", count: 17)
+        let cases = [
+            "", "div", ".ad", "#ad", "._ad", "#_ad", ".1ad", "#1ad", "1div.ad", "div-1.ad_2#id-3", "div_a.ad",
+            "[data-ad]", "[a1-_]", "[_bad]", "[a=val_1-2]", "[a=\"x y .:/?=&%-\"]", "[a='single']", "[a=\"\"]",
+            "[a~=x]", "[a|=x]", "[a^=x]", "[a$=x]", "[a*=x]", "[a!=x]", "[a=]", "[a=\"unclosed", "[a=\"x;y\"]",
+            "[a=\"x\"y]", "[a", "[a=1", "div[a=1].b",
+            ".ad:empty", "[data-ad][data-unit]:empty", "div:empty", ":empty", "div:has(.ad):empty",
+            ".ad:not(.keep)", ".ad:not([style=\"a: 1; b: 2\"])", ".ad:not([style='a;b']):not(.c)",
+            ".ad:not(#id)", ".ad:not(.a,.b)", "div:not(.keep)", ".ad:not([a=\"unclosed])", ".ad:not()", ".ad:not(.a)extra",
+            "div:has(.ad)", "div:not(.a):has(.b)",
+            #"section > div + span ~ p, a * :has(:not(.x):is(#y):where([data-z="1"]))"#,
+            "_custom:has(.a)", "div:has(.ad))", "div:has(.ad", "div:has(.ad):hover", "div:has(.1bad)",
+            "div:has([_bad])", "div:has(.ad){color:red}", "div:has(.äd)", depth16, depth17,
+            NSString(string: "div.bridged[data-id=\"1\"]") as String,
+        ]
+        for selector in cases {
+            for scoped in [false, true] {
+                #expect(DesktopHidingRules.supports(selector, scoped: scoped) == oracleSupports(selector, scoped: scoped),
+                        "mismatch for \(selector.debugDescription) scoped=\(scoped)")
+            }
+        }
+        // Strict end-of-string match rejects trailing control characters.
+        #expect(!DesktopHidingRules.supports(".ad\n", scoped: false))
+        #expect(!DesktopHidingRules.supports(".ad\r", scoped: false))
+
+        // accepts(line:parts:) matches DesktopHidingRules(lines: [line]).hasRules across edge cases.
+        let acceptCases = [
+            "##.ad",
+            "##div:has(.ad)",
+            "example.com##div:has(.ad)",
+            "~example.com##div:has(.ad)",
+            "~example.com##.ad",
+            "example.com#@#.ad",
+            ",,,##.ad",
+            "example.*##.ad",
+            "example.com#?#.ad",
+            "example.com##" + String(repeating: "a", count: 2100),
+        ]
+        for line in acceptCases {
+            let expected = DesktopHidingRules(lines: [line]).hasRules
+            let actual = FilterList.cosmeticSlice(line).map { DesktopHidingRules.accepts(line: line, parts: $0) } ?? false
+            #expect(actual == expected, "accepts mismatch for \(line)")
+        }
+    }
+
+    @Test func cosmeticSliceAndDomainValidationMatchReferenceAcrossUnicodeAndEdgeCases() {
+        func referenceCosmetic(_ line: String) -> (domains: String, marker: String, selector: String)? {
+            let markers = ["#@?#", "#@$#", "#@%#", "#?#", "#$#", "#%#", "#@#", "##"]
+            var index = line.startIndex
+            while let hash = line[index...].firstIndex(of: "#") {
+                let rest = line[hash...]
+                if let marker = markers.first(where: { rest.hasPrefix($0) }) {
+                    let selector = String(rest.dropFirst(marker.count))
+                    let domains = line[..<hash]
+                    if domains.contains(where: { $0 == " " || $0 == "/" }) { return nil }
+                    guard let first = selector.first, first != " ", first != "\t" else { return nil }
+                    if first == "#" {
+                        guard let second = selector.dropFirst().first, second.isLetter || second == "_" || second == "-" else { return nil }
+                    }
+                    return (String(domains), marker, selector)
+                }
+                index = line.index(after: hash)
+            }
+            return nil
+        }
+
+        let cosmeticCases = [
+            "", "#", "##", "###", "####", "a##", "a#@#", "## .ad", "a##\t.ad", "a##.ad", "a#@#.ad",
+            "a#?#.ad", "a#@?#.ad", "a#$#x", "a#@$#x", "a#%#x", "a#@%#x", "a#@x", "a#@?x", "a#?x",
+            "a###id", "a###_id", "a###-id", "a###1bad", "a b##.ad", "a/b##.ad", "a#foo##.ad",
+            "example.com##span:has-text(Spónsored)",
+            "exämple.com##.ad",
+            "a##ü",
+            "a###ümlaut",
+            "a###a\u{0301}",
+            "a##\u{0301}.ad",
+            "a## \u{0301}x",
+            "a#\u{0301}#b",
+            NSString(string: "bridged.example##.ad") as String,
+        ]
+        for line in cosmeticCases {
+            let ref = referenceCosmetic(line)
+            let got = FilterList.cosmetic(line)
+            #expect(got?.domains == ref.map { Substring($0.domains) }, "domains mismatch for \(line.debugDescription)")
+            #expect(got?.marker == ref?.marker, "marker mismatch for \(line.debugDescription)")
+            #expect(got?.selector == ref?.selector, "selector mismatch for \(line.debugDescription)")
+        }
+
+        let domainCases: [String] = [
+            "", ",", ",,", "example.com", "Example.COM.", "a.example, b.example , ~c.example",
+            "~only.excluded.example", "\t a_b.example \t", "\u{00A0}example.com",
+            "127.0.0.1", "localhost.localdomain", "LOCALHOST.LOCALDOMAIN",
+            "a..b.example", ".leading.example", "-leading.example", "a.*.example",
+            String(repeating: "a.", count: 130) + "com", "bad/host.example",
+            "a.example,~sub.a.example,",
+        ]
+        for text in domainCases {
+            let expected = FilterList.domains(text[...], separator: ",").map { !$0.only.isEmpty }
+            let actual = FilterList.validateDomains(text[...], separator: 0x2C)
+            #expect(actual == expected, "validateDomains mismatch for \(text.debugDescription)")
+        }
     }
 }

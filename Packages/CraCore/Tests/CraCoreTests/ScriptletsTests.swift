@@ -263,4 +263,52 @@ import Testing
         #expect(ScriptletTable.hostGateExpression(for: targeted.json(paused: []), gate: "  ") == nil)
         #expect(ScriptletTable.hostGateExpression(for: "{}", gate: gate) == nil)
     }
+
+    @Test func proceduralParserHandlesFastPathGlobalMarkersUnicodeAndDeduplication() throws {
+        // Every global marker shape is rejected without emitting a procedural rule.
+        for global in [
+            "##div:has-text(Ad)", "#@#div:has-text(Ad)", "#?#div:has-text(Ad)", "#@?#div:has-text(Ad)",
+            "#%#//scriptlet('set', 'a', 'b')", "#@%#//scriptlet('set', 'a', 'b')",
+            "#$#set a b", "#@$#set a b", "#@",
+        ] {
+            #expect(ProceduralHiding.parse(global, trusted: true) == nil, "expected nil for \(global)")
+        }
+
+        // Scriptlet, HTML filter, unsupported markers, and #?# without a procedural operator stay out.
+        for ignored in [
+            "x.com##+js(set, a, b)",
+            "x.com##^script:has-text(ad)",
+            "x.com#%#//scriptlet('set', 'a', 'b')",
+            "x.com#?#.plain-class",
+            "x.com#@?#.plain-class",
+            "x.com##span:has-text(Spónsored){color:red}",
+            "x.com##span:matches-prop(äd)",
+            "x.com##span:has-text(Spónsored):style(opacity:0)",
+            "x.com##span:has-text(\"unclosed)",
+            "x.com##span:has-text(\"Spónsored\" (unbalanced)",
+            "x.com##span:has-text(a))",
+        ] {
+            #expect(ProceduralHiding.parse(ignored, trusted: false) == nil, "expected nil for \(ignored)")
+        }
+
+        // Whitespace trimming (trailing whitespace after selector; leading space/tab is rejected by FilterList.cosmetic),
+        // escapes, quotes, and non-ASCII text in procedural rules.
+        #expect(ProceduralHiding.parse("x.com##\tdiv:has-text(Ad)", trusted: false) == nil)
+        let trimmed = try #require(ProceduralHiding.parse("x.com##div:has-text(\"Spónsored \\\"ad\\\"\") \t", trusted: false))
+        #expect(trimmed.selector == #"div:has-text("Spónsored \"ad\"")"#)
+        let unicodeStyled = try #require(ProceduralHiding.parse("x.com##span:has-text(Spónsored):style(opacity:0)", trusted: true))
+        #expect(unicodeStyled.selector == "span:has-text(Spónsored):style(opacity:0)")
+        let escapedParen = try #require(ProceduralHiding.parse(#"x.com##span:has-text('a)b'):upward(2)"#, trusted: false))
+        #expect(escapedParen.selector == #"span:has-text('a)b'):upward(2)"#)
+        let exc = try #require(ProceduralHiding.parse("x.com#@?#span:has-text(Ad)", trusted: false))
+        #expect(exc.exception && exc.hosts == ["x.com"])
+
+        // Deduplication holds both within a single add() call and across multiple add() calls.
+        var table = ProceduralTable()
+        let rule = "x.com##div:has-text(Promoted)"
+        table.add(lines: [rule, rule, "x.com##.plain-ignored"], trusted: false)
+        table.add(lines: [rule, "x.com##div:has-text(Sponsored)"], trusted: false)
+        #expect(table.count == 2)
+        #expect(table.selectors(for: "x.com") == ["div:has-text(Promoted)", "div:has-text(Sponsored)"])
+    }
 }
