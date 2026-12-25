@@ -350,6 +350,8 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
+- **Prime Video ads on Safari's engine:** with Block ads on Strict, play a free, ad-supported episode: each break is
+  jumped over and playback goes on. `filter-hls-skip` covers a stand-in stream; Amazon's stream changes.
 - **Subtitles in Picture in Picture (Discussion #2485):** on YouTube and on Prime Video with Safari's Engine off, turn
   subtitles on and start Picture in Picture: the line shows at the bottom of the window and keeps up with another tab in
   front. `pip-subtitles` covers a text track and a player laying out its text as YouTube does; the real players change.

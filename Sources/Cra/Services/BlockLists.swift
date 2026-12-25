@@ -552,6 +552,7 @@ extension BlockLists {
                 scriptlets.add(lines: StandardYouTubeRules.rules(list), trusted: trusted)
                 procedural.add(lines: StandardYouTubeRules.rules(list), trusted: trusted)
             }
+            scriptlets.add(lines: PrimeVideoRules.lines(subscribed: lists.map(\.url)), trusted: false)
             let builtInPageCounts = (scriptlets.count, procedural.count)
             for list in lists {
                 let trusted = Scriptlets.isTrusted(source: list.url)
