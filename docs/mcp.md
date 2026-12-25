@@ -910,7 +910,10 @@ so `cra` typed in Terminal (or iTerm, Ghostty) asks for that terminal app. Allow
 terminal app's shells: a person typing and a script they start can't be told apart. The pill and toasts name the nearest
 known agent above the command (Claude Code, Codex, Cursor Agent, Gemini CLI and others, by program name, argv[0], or
 the script an interpreter runs), and say Cra CLI when there is none. That name is display only: any program can call
-itself claude, so approvals stay with the program's signature.
+itself claude, so approvals stay with the program's signature. A `cra` or `Cra --mcp` process whose parent has exited
+(`nohup cra … &` from a shell that then exits), or one started directly by `launchd`, has its calls refused with no
+prompt and nothing saved, even with **Approve local agents without asking** on: allowing `/sbin/launchd` would cover
+every `launchd` job on the Mac.
 
 ## Access and limits
 
