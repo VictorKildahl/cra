@@ -448,7 +448,8 @@ extension BlockLists {
             let domains = lines.isEmpty
                 ? CustomBlocklist.merged([base] + sources.map(\.domains))
                 : CustomBlocklist.merged([base] + sources.map(\.plainDomains))
-            let rules = DesktopNetworkRules.compile(domains: domains, lines: lines)
+            let own = StandardNetworkRules.lines(builtInSources: selected)
+            let rules = DesktopNetworkRules.compile(domains: domains, lines: lines + own)
             DispatchQueue.main.async { completion(rules) }
         }
     }
@@ -499,6 +500,8 @@ extension BlockLists {
             let user = DesktopHidingRules.read(personalText, address: "", fetched: .distantPast)
             let sources = lists + [user]
             let lines = sources.flatMap(\.networkRules)
+            // Cra's own rules go with the built-in lists, wherever network rules are compiled below.
+            let own = StandardNetworkRules.lines(builtInSources: selected)
             // Cra checks these itself when a page opens a tab, so Chromium's rule limit doesn't apply to them. Standard
             // adds EasyList's (StandardPopupRules) while the built-in lists are on.
             let standardPopupLines = selected.isEmpty ? [] : popupLists.flatMap(StandardPopupRules.rules)
@@ -512,7 +515,7 @@ extension BlockLists {
             }
             let candidate = AcceptedFilters(domains: mergedDomains,
                                             hiding: adRegions + builtInPageRules + sources.flatMap(\.hidingRules),
-                                            rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
+                                            rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines + own) : [])
             // WebKit pages get the same network rules as content-blocker lists (WebKitContentBlocking). Chromium's
             // limit of 30,000 isn't WebKit's, so they get the whole selection.
             let hasWebKitBlocks = useNetwork
@@ -520,7 +523,7 @@ extension BlockLists {
                 : (!mergedDomains.isEmpty || !lines.isEmpty)
             let webKitRules: [DesktopNetworkRules.Rule]? = webKitActivated
                 ? (useNetwork ? candidate.rules : DesktopNetworkRules.compile(
-                    domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines))
+                    domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines + own))
                 : nil
             // uBlock Origin blocks in Chromium pages: they get no domains or network rules of Cra's.
             var active = inChromium ? candidate : AcceptedFilters(domains: [], hiding: candidate.hiding, rules: [])
@@ -534,7 +537,7 @@ extension BlockLists {
             }
             let limitNotice = notice
             let personalRules = BlockListCount(user, networkRules: useNetwork).applied
-            let total = BlockListCount.total(builtIn: selected.map { localBundled[$0] ?? [] }, builtInHiding: adRegions + builtInPageRules,
+            let total = BlockListCount.total(builtIn: selected.map { localBundled[$0] ?? [] }, builtInHiding: adRegions + builtInPageRules + own,
                                              lists: sources, networkRules: useNetwork)
             let listsInUse = selected.filter { !(localBundled[$0] ?? []).isEmpty }.count
                 + lists.filter { BlockListCount($0, networkRules: useNetwork).applied > 0 }.count + (personalRules > 0 ? 1 : 0)

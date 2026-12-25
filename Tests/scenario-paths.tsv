@@ -12,7 +12,7 @@
 ^Sources/Cra/UI/Windows/DrawnWindowShadow\.swift	window-drawn-shadow,window-drawn-shadow-appearance,window-drawn-shadow-top,window-drawn-shadow-screen,window-drawn-shadow-menu-bar,window-shadow-dock
 ^Sources/Cra/UI/Windows/WindowRimLayer\.swift	window-rim,window-rim-macos27
 ^resources/blocklist/(procedural|page-recovery)\.js	cookie-banners,filter-dialog-reuse,filter-helper-hidden,filter-page-scripts,filter-path-rules
-^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardPopupRules|StandardYouTubeRules))\.swift	popup-filter-rules,popup-filter-standard,youtube-ads-standard
+^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardNetworkRules|StandardPopupRules|StandardYouTubeRules))\.swift	ad-script-takes-click,popup-filter-rules,popup-filter-standard,youtube-ads-standard
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
 ^Sources/Cra/Services/PageScript\.swift	video-watch-on-play,player-island,widevine-in-a-frame
 ^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boost-preview-off,boosts,zap-boost-size-outline,zap-tall-element

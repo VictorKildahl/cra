@@ -1,0 +1,23 @@
+# promise: #2724
+# A ⌘-click on a headline opens a tab behind the page also where a full-page ad's script takes every click on a link
+# (Evolution ADV's, on adnkronos.com). Standard blocked that ad but not its script, which then loaded the article in the
+# same tab. Now Standard blocks the script (StandardNetworkRules) and leaves the company's other scripts alone.
+# assets.evolutionadv.it is the fixture server here, so the run needs no network.
+budget rss=900 stalls50=40
+port 47239
+arg --host-resolver-rules=MAP assets.evolutionadv.it:80 127.0.0.1:47239
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "adAwayEnabled": true, "anudeepEnabled": true}
+
+expect-log network filter revision active:
+cra://open?url=http%3A%2F%2F127.0.0.1%3A47239%2Fad-script-click.html
+expect-log GET /ad-script-click\.html
+expect-log GET /evo-player\.js
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":200,"y":200,"button":"left","buttons":1,"clickCount":1,"modifiers":4}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":200,"y":200,"button":"left","buttons":0,"clickCount":1,"modifiers":4}
+expect-log GET /page\.html\?n=article
+until-log cra://debug?todayOrder=clicked today order clicked: .*(ad-script-click\.html.*n=article|n=article.*ad-script-click\.html)
+cra://debug?selectedTab=clicked
+expect-log selected tab clicked: \S+ad-script-click\.html$
+reject-log GET /evo-vignetta-min\.js
