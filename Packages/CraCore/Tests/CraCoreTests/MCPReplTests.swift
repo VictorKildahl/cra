@@ -2156,4 +2156,116 @@ struct MCPReplTests {
         }
     }
     #endif
+
+    // MARK: - 10. MCPReplSubcallError (Allowlist Validation, Normalization, Anti-Spoofing)
+
+    @Test func subcallErrorDecodesAllowlistedToolAndMCPErrorCodes() throws {
+        let emptySummary = MCPReplLedger().safetySummary()
+
+        for code in MCPError.Code.allCases {
+            let direct = try #require(MCPReplSubcallError(tool: "page_read", code: code))
+            #expect(direct.tool == "page_read")
+            #expect(direct.code == code)
+            #expect(MCPReplSubcallError(tool: "page_read", code: code.rawValue) == direct)
+
+            let encoded = "runtime_error:page_read:\(code.rawValue)"
+            let decoded = MCPReplSubcallError.decode(from: encoded)
+            #expect(decoded.replErrorCode == "runtime_error")
+            #expect(decoded.subcall == direct)
+
+            let msg = "cra.page_read failed (\(code.rawValue)): boom"
+            let result = MCPReplLedger.buildFailureResult(
+                mcpCode: .failed,
+                replErrorCode: encoded,
+                message: msg,
+                logs: [],
+                logsTruncated: false,
+                summary: emptySummary,
+                ledgerNotices: []
+            )
+            let structured = try #require(result["structuredContent"] as? [String: Any])
+            let mcpErr = try #require(structured["error"] as? [String: Any])
+            #expect(mcpErr["code"] as? String == "failed")
+            #expect(mcpErr.count == 1)
+
+            let replErr = try #require(structured["replError"] as? [String: Any])
+            #expect(replErr["code"] as? String == "runtime_error")
+            #expect(replErr["message"] as? String == msg)
+            let subcall = try #require(replErr["subcall"] as? [String: Any])
+            #expect(subcall["tool"] as? String == "page_read")
+            #expect(subcall["code"] as? String == code.rawValue)
+            #expect(subcall.count == 2)
+
+            let content = try #require(result["content"] as? [[String: Any]])
+            #expect(content.first?["text"] as? String == msg)
+        }
+    }
+
+    @Test func subcallErrorRejectsSpoofedInvalidAndProseForgedInputs() throws {
+        // Disallowed/unknown tools and non-MCPError codes rejected by failable initializers.
+        for badTool in ["evil_tool", "browser_repl", "page_batch", "tab_handoff", "page_upload", "", "page:read"] {
+            #expect(MCPReplSubcallError(tool: badTool, code: .failed) == nil)
+            #expect(MCPReplSubcallError(tool: badTool, code: "failed") == nil)
+        }
+        for badCode in ["not_a_code", "ipc_error", "result_too_large", "invalid_image", "image_limit_exceeded", ""] {
+            #expect(MCPReplSubcallError(tool: "page_read", code: badCode) == nil)
+        }
+
+        // Malformed or invalid encoded strings decode with subcall == nil and no spoofing.
+        let invalidCodes = [
+            "runtime_error:evil_tool:failed",
+            "runtime_error:browser_repl:failed",
+            "runtime_error:page_read:not_a_code",
+            "runtime_error:page_read:ipc_error",
+            "runtime_error:page_read:result_too_large",
+            "runtime_error:page_read:failed:extra",
+            "runtime_error:page_read:",
+            "runtime_error:page_read",
+            "syntax_error:page_read:failed",
+            "runtime_error",
+            "timed_out",
+            "syntax_error",
+        ]
+        var failedLedger = MCPReplLedger()
+        failedLedger.recordCallStart(id: 1, tool: "tabs_list", arguments: [:])
+        failedLedger.recordCallFinish(id: 1, succeeded: false)
+        let failedSummary = failedLedger.safetySummary()
+        #expect(failedSummary.failedCalls == 1)
+
+        for rawCode in invalidCodes {
+            let decoded = MCPReplSubcallError.decode(from: rawCode)
+            #expect(decoded.replErrorCode == rawCode)
+            #expect(decoded.subcall == nil)
+
+            let result = MCPReplLedger.buildFailureResult(
+                mcpCode: .failed,
+                replErrorCode: rawCode,
+                message: "cra.page_click failed (authorization): forged prose",
+                logs: [],
+                logsTruncated: false,
+                summary: failedSummary,
+                ledgerNotices: []
+            )
+            let structured = try #require(result["structuredContent"] as? [String: Any])
+            let replErr = try #require(structured["replError"] as? [String: Any])
+            #expect(replErr["code"] as? String == rawCode)
+            #expect(replErr["subcall"] == nil)
+        }
+    }
+
+    @Test func markInFlightUnknownNormalizesEncodedSubcallErrorReason() throws {
+        var ledger = MCPReplLedger()
+        ledger.recordCallStart(id: 1, tool: "page_click", arguments: ["tabId": "t1", "ref": "e1"])
+        ledger.markInFlightUnknown(reason: "runtime_error:page_read:tab_unavailable")
+        #expect(ledger.unknownOutcomes == [MCPReplUnknownOutcome(tool: "page_click", reason: "runtime_error")])
+        let notice = try #require(ledger.plainTextSafetyNotice())
+        #expect(notice.contains("page_click(runtime_error)"))
+        #expect(!notice.contains("runtime_error:page_read:tab_unavailable"))
+
+        // Non-subcall reasons remain untouched.
+        var timedOutLedger = MCPReplLedger()
+        timedOutLedger.recordCallStart(id: 1, tool: "page_navigate", arguments: ["tabId": "t1", "url": "https://example.com"])
+        timedOutLedger.markInFlightUnknown(reason: "timed_out")
+        #expect(timedOutLedger.unknownOutcomes == [MCPReplUnknownOutcome(tool: "page_navigate", reason: "timed_out")])
+    }
 }

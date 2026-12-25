@@ -798,6 +798,35 @@ public struct MCPReplBlocker: Equatable, Sendable {
     }
 }
 
+/// Allowlist-validated identity of a `cra.<tool>` subcall rejection that terminated a `browser_repl` run.
+public struct MCPReplSubcallError: Equatable, Sendable {
+    public let tool: String
+    public let code: MCPError.Code
+
+    public init?(tool: String, code: MCPError.Code) {
+        guard MCPReplPolicy.allowedTools.contains(tool) else { return nil }
+        self.tool = tool
+        self.code = code
+    }
+
+    public init?(tool: String, code: String) {
+        guard let parsedCode = MCPError.Code(rawValue: code) else { return nil }
+        self.init(tool: tool, code: parsedCode)
+    }
+
+    /// Decodes a `runtime_error:<tool>:<mcpCode>` wire token back into the normalized
+    /// `replError.code` (`"runtime_error"`) plus the allowlist-validated `MCPReplSubcallError`.
+    public static func decode(from rawErrorCode: String) -> (replErrorCode: String, subcall: MCPReplSubcallError?) {
+        let parts = rawErrorCode.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              parts[0] == "runtime_error",
+              let subcall = MCPReplSubcallError(tool: String(parts[1]), code: String(parts[2])) else {
+            return (rawErrorCode, nil)
+        }
+        return ("runtime_error", subcall)
+    }
+}
+
 /// Bounded (<= 4 KiB UTF-8) safety summary emitted with every `browser_repl` result, error, or overflow fallback.
 public struct MCPReplSafetySummary: Equatable, Sendable {
     public let calls: Int
@@ -1088,10 +1117,11 @@ public struct MCPReplLedger: Sendable {
 
     public mutating func markInFlightUnknown(reason: String) {
         guard !activeCalls.isEmpty else { return }
+        let normalizedReason = MCPReplSubcallError.decode(from: reason).replErrorCode
         let remaining = activeCalls
         activeCalls.removeAll()
         for call in remaining {
-            recordUnknownOutcome(tool: call.tool, reason: reason)
+            recordUnknownOutcome(tool: call.tool, reason: normalizedReason)
         }
     }
 
@@ -1427,11 +1457,16 @@ public struct MCPReplLedger: Sendable {
         } else {
             displayMessage = message
         }
+        let decoded = MCPReplSubcallError.decode(from: replErrorCode)
         var result = MCPError.content(displayMessage, code: mcpCode)
         var structured = (result["structuredContent"] as? [String: Any]) ?? [:]
         structured["contentTrust"] = "untrusted"
         structured["repl"] = summaryPayload
-        structured["replError"] = ["code": replErrorCode, "message": message]
+        var replError: [String: Any] = ["code": decoded.replErrorCode, "message": message]
+        if let subcall = decoded.subcall {
+            replError["subcall"] = ["tool": subcall.tool, "code": subcall.code.rawValue]
+        }
+        structured["replError"] = replError
         if !logs.isEmpty {
             structured["logs"] = logs
         }
