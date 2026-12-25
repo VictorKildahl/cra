@@ -101,6 +101,12 @@ public enum PageHostStrip {
 /// macOS 27.4). AppKit grows a window to fit its constraints in the window's layout pass. The strip shrank the host
 /// again from inside that pass, which asks for another pass, and AppKit stopped Cra once the passes outnumbered the
 /// window's views. One per page host window, in AppKit's screen coordinates (y up).
+///
+/// A host between two Cra windows has no window (nil): the bridge takes it off one, lays it over the next one's frame
+/// and then adds it there. Its own frame stands in for the window then, once: the strip over it is where the host
+/// stays until something else moves it. Worked out again from the strip itself, a host with a `minimum` got another
+/// frame every time, and each was a move that asked for the next until the stack ran out (crash-page-host-no-window,
+/// 1.0.4).
 public struct PageHostFit: Equatable {
     /// How many times in a row the host grows back over the same window before the strip keeps that size.
     public static let givesWayAfter = 2
@@ -110,6 +116,7 @@ public struct PageHostFit: Equatable {
     /// What the host's own layout keeps it at; zero until it has insisted.
     public private(set) var minimum: CGSize = .zero
     private var placed: CGRect?
+    /// The window the strip was placed over; nil when the host had none.
     private var placedOver: CGRect?
     private var growths = 0
     private var grewAt: Double?
@@ -119,15 +126,17 @@ public struct PageHostFit: Equatable {
     /// Whether the host's frame changed since the strip placed it while its window stayed where it was: something
     /// else changed it, perhaps AppKit from inside the host's layout pass, where changing it back starts the fight.
     /// Such a change is fitted on the next run loop turn.
-    public func changedByOthers(host: CGRect, over window: CGRect) -> Bool {
+    public func changedByOthers(host: CGRect, over window: CGRect?) -> Bool {
         guard let placed, placedOver == window else { return false }
         return host != placed
     }
 
     /// The frame to give the host now that it is at `host` over `window`, or nil to leave it: the strip, at least as
     /// large as the host's layout has insisted on. A host grown back `givesWayAfter` times within `growthsWithin`
-    /// seconds over the same window keeps the size it grew to, in the direction it grew.
-    public mutating func frame(host: CGRect, over window: CGRect, now: Double) -> CGRect? {
+    /// seconds over the same window keeps the size it grew to, in the direction it grew. With no window (nil) the host's
+    /// own frame stands in for it, unless the strip already placed the host there.
+    public mutating func frame(host: CGRect, over window: CGRect?, now: Double) -> CGRect? {
+        if window == nil, host == placed { return nil }
         if let placed, placedOver == window, host != placed {
             let wider = host.width > placed.width, taller = host.height > placed.height
             if (wider || taller), host.width >= placed.width, host.height >= placed.height {
@@ -142,7 +151,7 @@ public struct PageHostFit: Equatable {
                 }
             }
         }
-        let target = PageHostStrip.frame(over: window, atLeast: minimum)
+        let target = PageHostStrip.frame(over: window ?? host, atLeast: minimum)
         placed = target
         placedOver = window
         return host == target || target.isEmpty ? nil : target
