@@ -1200,6 +1200,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if missionControl { CraLog.note("coming forward from Mission Control: the window picked stays in front") }
         guard LittleWindowRaise.staysBehindForLink(activationFlags: flags, missionControl: missionControl),
               let before = beforeComingForward else { return }
+        let sizes = Dictionary(NSApp.windows.filter(\.isVisible).map { ($0.windowNumber, $0.frame.size) }, uniquingKeysWith: { first, _ in first })
+        if let pointer = CGEvent(source: nil)?.location,
+           LittleWindowRaise.pickedInStageManager(pointer: pointer, stack: before.stack, realSizes: sizes, pid: getpid()) {
+            CraLog.note("coming forward from Stage Manager: the window picked stays in front")
+            return
+        }
         let behind = BrowserWindowsBehind(comingForward: NSApp.windows, stack: before.stack,
                                           displays: MainWindowController.activeDisplayBounds())
         behind.keepBehind()

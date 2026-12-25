@@ -716,7 +716,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2596, Mission Control with Stage Manager (macOS 27, and once with two displays):** Stage Manager on, another
   app's window in front and Cra's in the strip. Open Mission Control and pick Cra's window, ten times, and a Little
   Window the same way: it comes in front every time, not only Cra's name in the menu bar. `link-that-never-comes`
-  pins the rule with Mission Control open; only a real pick shows macOS's own order. Else see "coming forward" in cra.log.
+  pins the rule with Mission Control open; only a real pick shows macOS's own order. Then click Cra in the strip, ten
+  times: it comes out once, and doesn't fly back in first. Else see "coming forward" in cra.log.
 - **#2673, the shadow and the Dock (macOS 27.3 or later):** a Cra window with a see-through theme, minimized with ⌘M and
   brought back with a click in the Dock, five times. The shadow grows out of the Dock with the window and never stands
   there first, and nothing flickers a second later: the light line at the window's edge stays as bright as it was
