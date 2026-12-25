@@ -168,6 +168,17 @@ final class PageGestureTests: BrowserTestCase {
     }
 
     // promise: #2652
+    /// A phone that can't summarize shows no switch for it: a pinch opens the tab row from the start.
+    func testAPinchOpensTheTabRowOnAPhoneWithoutAppleIntelligence() {
+        launch(["-CraOpenURL", Self.page("Start") + Self.pinchField, "-CraSearch", "NO", "-CraAIState", "unsupported"])
+        waitForPage("Start")
+        pinchField.pinch(withScale: 0.4, velocity: -2)
+        XCTAssertTrue(app.descendants(matching: .any)["tab-switcher"].waitForExistence(timeout: 5), "the pinch opened the tab row")
+        XCTAssertTrue(app.buttons["tab-card-0"].exists)
+        keep("pinched without Apple Intelligence")
+    }
+
+    // promise: #2652
     /// Pinch to Summarize on, as it is from the start: quick pinches summarize every time.
     func testAPinchSummarizesEveryTime() {
         continueAfterFailure = true

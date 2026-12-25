@@ -40,7 +40,7 @@ extension BrowserViewController {
     var offeredPagePinch: MobilePagePinch.Action? {
         guard let page = shownPage, summaryHost == nil, readerView == nil, menuHost == nil, !isSearching, switcher == nil else { return nil }
         return MobilePagePinch.action(pinchToSummarize: settings.value.options(for: page.webView.url?.host).pinchToSummarize,
-                                      canSummarize: BrowseForMe.isAvailable)
+                                      ai: BrowseForMe.state)
     }
 
     func summarize() {
