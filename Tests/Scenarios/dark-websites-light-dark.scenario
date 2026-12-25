@@ -9,14 +9,14 @@ expect-log dark websites setting: on pref=true$
 cra://open?url=${ORIGIN}/dark-websites-light-dark.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 3
-cra://debug?pageEval=light-dark&js='flips '%2Bwindow.flips
+cra://debug?pageEval=light-dark&js='flips '+window.flips
 expect-log page eval light-dark: flips 0$
 cra://debug?pagePixel=light-dark-chip&x=20&y=20
 expect-log Cra page pixel light-dark-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
 # Canvas: the page's plain background, dark under force dark as well.
 cra://open?url=${ORIGIN}/dark-websites-light-dark.html?body=Canvas
 wait 4
-cra://debug?pageEval=canvas&js='flips '%2Bwindow.flips
+cra://debug?pageEval=canvas&js='flips '+window.flips
 expect-log page eval canvas: flips 0$
 cra://debug?pagePixel=canvas-chip&x=20&y=20
 expect-log Cra page pixel canvas-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
@@ -31,5 +31,5 @@ cra://open?url=${ORIGIN}/dark-websites-light-dark.html?panel=1%26body=rgb(15,15,
 wait 3
 cra://debug?pageJS=window.flips=0
 wait 3
-cra://debug?pageEval=panel&js='flips '%2Bwindow.flips
+cra://debug?pageEval=panel&js='flips '+window.flips
 expect-log page eval panel: flips 0$
