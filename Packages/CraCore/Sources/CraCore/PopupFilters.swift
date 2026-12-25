@@ -14,6 +14,7 @@ public struct PopupFilters: Sendable {
         var notOn: [String] = []
         var thirdParty: Bool?
         var important = false
+        var allow = false
     }
 
     private struct Compiled: Sendable {
@@ -47,13 +48,10 @@ public struct PopupFilters: Sendable {
 
     /// Every line of the lists that are on, in any order: lines without `$popup` are skipped here.
     public init(lines: [String]) {
-        let disabled = Set(lines.compactMap { line -> Filter? in
-            guard let off = DesktopNetworkRules.disabledRule(line) else { return nil }
-            return Self.parse(off)?.filter
-        })
+        let disabled = Set(lines.compactMap(DesktopNetworkRules.disabledRule).compactMap(Self.parse))
         var seen = Set<Filter>()
         for line in lines {
-            guard let (filter, allow) = Self.parse(line), !disabled.contains(filter), seen.insert(filter).inserted else { continue }
+            guard let filter = Self.parse(line), !disabled.contains(filter), seen.insert(filter).inserted else { continue }
             var regex: NSRegularExpression?
             if filter.host == nil {
                 guard let pattern = filter.pattern, let source = WebKitContentRules.regex(pattern),
@@ -62,7 +60,7 @@ public struct PopupFilters: Sendable {
                 regex = compiled
             }
             let entry = Compiled(filter: filter, regex: regex)
-            if allow { exceptions.append(entry) } else { blocks.append(entry) }
+            if filter.allow { exceptions.append(entry) } else { blocks.append(entry) }
         }
     }
 
@@ -79,9 +77,8 @@ public struct PopupFilters: Sendable {
         return !exceptions.contains { $0.matches(url: url, host: host, opener: openerHost) }
     }
 
-    /// A line as a pop-up rule and whether it's an exception; nil for one without `$popup` or with an option Cra
-    /// doesn't know.
-    static func parse(_ line: String) -> (filter: Filter, allow: Bool)? {
+    /// A line as a pop-up rule; nil for one without `$popup` or with an option Cra doesn't know.
+    static func parse(_ line: String) -> Filter? {
         let allow = line.hasPrefix("@@")
         let body = allow ? line.dropFirst(2) : line[...]
         guard let dollar = body.lastIndex(of: "$") else { return nil }
@@ -89,7 +86,7 @@ public struct PopupFilters: Sendable {
         // A regular-expression rule (`/…/`) isn't one Cra reads.
         guard !pattern.isEmpty, !(pattern.count > 1 && pattern.first == "/" && pattern.last == "/"),
               !pattern.contains(where: { !$0.isASCII || $0.isWhitespace }) else { return nil }
-        var filter = Filter()
+        var filter = Filter(allow: allow)
         var popup = false
         for raw in body[body.index(after: dollar)...].split(separator: ",") {
             let option = raw.lowercased()
@@ -118,6 +115,6 @@ public struct PopupFilters: Sendable {
         } else {
             filter.pattern = String(pattern)
         }
-        return (filter, allow)
+        return filter
     }
 }
