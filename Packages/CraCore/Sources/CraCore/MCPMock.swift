@@ -363,7 +363,7 @@ public enum MCPMock {
 
     private static func methodProblem(_ raw: Any) -> String? {
         guard let method = raw as? String else { return "method must be a string." }
-        guard allowedMethods.contains(method) else {
+        guard allowedMethods.contains(method.uppercased()) else {
             return "method must be one of " + allowedMethods.sorted().joined(separator: ", ") + "."
         }
         return nil
@@ -529,9 +529,7 @@ public struct MCPMockStore: Sendable {
         guard let tabOrigin = LoopbackOrigin(urlString: tabURL) else {
             return .failure(MCPMock.Failure(message: "page_mock only works on loopback http/https pages (localhost, 127.0.0.1, or ::1)."))
         }
-        if let existingOrigin = origin, existingOrigin != tabOrigin {
-            rules.removeAll()
-        }
+        let switchingOrigin = origin != nil && origin != tabOrigin
         guard let rawURL = arguments["url"] as? String,
               let pattern = MCPMock.parseRuleURL(rawURL, tabOrigin: tabOrigin) else {
             return .failure(MCPMock.Failure(message: "url must stay on the tab's origin (\(tabOrigin.originString)) or start with /."))
@@ -562,16 +560,21 @@ public struct MCPMockStore: Sendable {
         }
 
         let rule = MCPMock.Rule(pattern: pattern, method: method, response: response, ownerID: ownerID)
-        let existingIndex = rules.firstIndex { $0.pattern == pattern && $0.method == method }
-        if existingIndex == nil && rules.count >= MCPMock.maxRulesPerTab {
+        let existingIndex = switchingOrigin ? nil : rules.firstIndex { $0.pattern == pattern && $0.method == method }
+        let baseRuleCount = switchingOrigin ? 0 : rules.count
+        if existingIndex == nil && baseRuleCount >= MCPMock.maxRulesPerTab {
             return .failure(MCPMock.Failure(message: "At most \(MCPMock.maxRulesPerTab) mock rules are allowed per tab."))
         }
+        let baseTotalBytes = switchingOrigin ? 0 : totalBodyBytes
         let deducted = existingIndex.map { rules[$0].bodyBytes } ?? 0
-        let nextTotalBytes = totalBodyBytes - deducted + rule.bodyBytes
+        let nextTotalBytes = baseTotalBytes - deducted + rule.bodyBytes
         if nextTotalBytes > MCPMock.maxTotalBodyBytesPerTab {
             return .failure(MCPMock.Failure(message: "Mock response bodies for this tab would exceed \(MCPMock.maxTotalBodyBytesPerTab) bytes."))
         }
 
+        if switchingOrigin {
+            rules.removeAll()
+        }
         origin = tabOrigin
         if let idx = existingIndex {
             rules.remove(at: idx)
