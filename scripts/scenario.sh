@@ -152,7 +152,11 @@
 #                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
 #                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
 #                               The scenario runs its own copy of the app, as replace-app does
-#   debug-tool <label> [hold|worker]  a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
+#   headless-external-launch    starts Cra without CRA_DATA_DIR, only --headless=new --no-first-run
+#                               --remote-debugging-port=0 --user-data-dir=<dir>, as Playwright/Puppeteer do (#2658);
+#                               checks <dir>/DevToolsActivePort and <dir>/Default sit directly in <dir>, Cra isolates
+#                               its own files in <dir>/.cra, CDP target creation/activation works, and Browser.close exits 0
+#   debug-tool <label> [hold|worker|targets|targets-close]  a developer's tool connects to Chromium's remote debugging server, as Playwright does, and
 #                               logs "debug tool <label>: connected Chrome/…", "refused 403" or "no server"; with hold it
 #                               stays until Cra ends the connection (scripts/scenario-debug-tool.py) (#2427); with worker
 #                               it attaches to the page's shared worker, and again once that worker has ended
@@ -1159,6 +1163,47 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           fi
         fi
         for f in "$second"/cra*.log; do [ -f "$f" ] && cp "$f" "$OUT/second-$(basename "$f")"; done
+      fi ;;
+    headless-external-launch)
+      ext="$DATA/external-pw"; mkdir -p "$ext"
+      env -u CRA_DATA_DIR -u CRA_COMMAND_FILE -u CRA_HITCH_LOG -u CRA_TEST_BACKGROUND \
+        "$EXE" -ApplePersistenceIgnoreState YES --headless=new --no-first-run \
+        --remote-debugging-port=0 --user-data-dir="$ext" >"$OUT/external-pw.log" 2>&1 & hp=$!
+      PIDS+=("$hp")
+      for _ in $(seq 1 150); do
+        [ -s "$ext/DevToolsActivePort" ] && [ -d "$ext/Default" ] && break
+        kill -0 "$hp" 2>/dev/null || break
+        sleep 0.2
+      done
+      if ! kill -0 "$hp" 2>/dev/null; then
+        problem "headless external launch exited before writing DevToolsActivePort (external-pw.log)"
+      else
+        [ -s "$ext/DevToolsActivePort" ] || problem "headless external launch: missing $ext/DevToolsActivePort"
+        [ -d "$ext/Default" ] || problem "headless external launch: missing $ext/Default"
+        [ ! -e "$ext/Chromium" ] || problem "headless external launch: unexpected nested $ext/Chromium"
+        python3 -I -u "$ROOT/scripts/scenario-debug-tool.py" "$ext" external targets-close >>"$OUT/tool.log" 2>&1
+        grep -q "debug tool external: connected Chrome/" "$OUT/tool.log" 2>/dev/null || \
+          problem "headless external launch: CDP did not connect (tool.log)"
+        grep -q "debug tool external: targets ok" "$OUT/tool.log" 2>/dev/null || \
+          problem "headless external launch: CDP target lifecycle failed (tool.log)"
+        for _ in $(seq 1 400); do kill -0 "$hp" 2>/dev/null || break; sleep 0.05; done
+        if kill -0 "$hp" 2>/dev/null; then
+          kill -9 "$hp" 2>/dev/null; wait "$hp" 2>/dev/null
+          problem "headless external launch did not quit within 20 s after Browser.close"
+        else
+          wait "$hp"; hs=$?
+          echo "  headless external launch: exit $hs"
+          [ "$hs" -eq 0 ] || problem "headless external launch exited $hs$([ "$hs" -gt 128 ] && echo " (signal $((hs - 128)))")"
+        fi
+        [ -f "$ext/.cra/cra.log" ] || problem "headless external launch: Cra data not isolated in $ext/.cra"
+        grep -q "launch: headless mode, skipping browser windows" "$ext/.cra/cra.log" 2>/dev/null || \
+          problem "headless external launch: missing headless launch log in $ext/.cra/cra.log"
+        grep -q "Cra quits" "$ext/.cra/cra.log" 2>/dev/null || \
+          problem "headless external launch: missing clean quit log in $ext/.cra/cra.log"
+        if grep -q ' fault: ' "$ext/.cra"/cra*.log 2>/dev/null; then
+          problem "headless external launch logged a fault (external-cra.log)"
+        fi
+        for f in "$ext/.cra"/cra*.log; do [ -f "$f" ] && cp "$f" "$OUT/external-$(basename "$f")"; done
       fi ;;
     replace-app)
       next="$OUT/app-next/Cra.app"

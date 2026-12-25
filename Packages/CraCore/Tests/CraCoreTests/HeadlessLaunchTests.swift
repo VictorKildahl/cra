@@ -81,24 +81,39 @@ struct HeadlessLaunchTests {
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))
+    func chromiumUserDataDirUsesExplicitPathDirectly() {
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra", "--headless=new", "--user-data-dir=/tmp/pw-profile"])
+                == "/tmp/pw-profile")
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra", "--user-data-dir=/tmp/pw-profile/"])
+                == "/tmp/pw-profile")
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra", "--user-data-dir=/tmp/first", "--user-data-dir=/tmp/second"])
+                == "/tmp/second")
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra", "--user-data-dir=/tmp/copy/Chromium"])
+                == "/tmp/copy/Chromium")
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra", "--user-data-dir="]) == nil)
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra", "--", "--user-data-dir=/tmp/ignored"]) == nil)
+        #expect(HeadlessLaunch.chromiumUserDataDir(arguments: ["Cra"]) == nil)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2658"))
     func externalUserDataDirIsolatesDataFolder() throws {
         let defaultFolder = "/var/tmp/cra-default-support"
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--headless=new", "--user-data-dir=/tmp/pw-profile"],
-                                          environment: [:], defaultFolder: defaultFolder) == "/tmp/pw-profile")
+                                          environment: [:], defaultFolder: defaultFolder) == "/tmp/pw-profile/.cra")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/headed-profile"],
-                                          environment: [:], defaultFolder: defaultFolder) == "/tmp/headed-profile")
+                                          environment: [:], defaultFolder: defaultFolder) == "/tmp/headed-profile/.cra")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/first", "--user-data-dir=/tmp/second"],
-                                          environment: [:], defaultFolder: defaultFolder) == "/tmp/second")
+                                          environment: [:], defaultFolder: defaultFolder) == "/tmp/second/.cra")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/copy/Chromium"],
                                           environment: [:], defaultFolder: defaultFolder) == "/tmp/copy")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/Chromium"],
-                                          environment: [:], defaultFolder: defaultFolder) == "/Chromium")
+                                          environment: [:], defaultFolder: defaultFolder) == "/Chromium/.cra")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/pw-profile"],
-                                          environment: ["CRA_DATA_DIR": ""], defaultFolder: defaultFolder) == "/tmp/pw-profile")
+                                          environment: ["CRA_DATA_DIR": ""], defaultFolder: defaultFolder) == "/tmp/pw-profile/.cra")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=/tmp/pw-profile"],
                                           environment: ["CRA_DATA_DIR": "/tmp/explicit"], defaultFolder: defaultFolder) == nil)
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=" + defaultFolder],
-                                          environment: [:], defaultFolder: defaultFolder) == nil)
+                                          environment: [:], defaultFolder: defaultFolder) == defaultFolder + "/.cra")
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir=" + defaultFolder + "/Chromium"],
                                           environment: [:], defaultFolder: defaultFolder) == nil)
         #expect(HeadlessLaunch.dataFolder(arguments: ["Cra", "--user-data-dir="],
@@ -108,10 +123,10 @@ struct HeadlessLaunchTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("headless-launch-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let real = root.appendingPathComponent("Moved/Cra")
-        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: real.appendingPathComponent("Chromium"), withIntermediateDirectories: true)
         let link = root.appendingPathComponent("Cra")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
-        let args = ["Cra", "--user-data-dir=" + real.resolvingSymlinksInPath().path]
+        let args = ["Cra", "--user-data-dir=" + real.appendingPathComponent("Chromium").resolvingSymlinksInPath().path]
         #expect(HeadlessLaunch.dataFolder(arguments: args, environment: [:], defaultFolder: link.path) == nil)
     }
 

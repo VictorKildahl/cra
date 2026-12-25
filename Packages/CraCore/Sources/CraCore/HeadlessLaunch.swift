@@ -8,7 +8,6 @@ import Foundation
 public enum HeadlessLaunch {
     public static let headlessSwitch = "--headless"
     public static let noFirstRunSwitch = "--no-first-run"
-    static let userDataDirSwitch = "--user-data-dir="
 
     /// The process activation policy set before AppKit finishes launching.
     public enum ActivationPolicy: Equatable, Sendable {
@@ -91,20 +90,29 @@ public enum HeadlessLaunch {
         headless || hasCustomDataDir
     }
 
-    /// Isolates an external `--user-data-dir=<dir>` into `CRA_DATA_DIR` when `CRA_DATA_DIR` is not already set.
-    /// Complements `WebAppLaunch.dataFolder`, which only accepts `<folder>/Chromium` paths from Chrome's app shim.
-    /// Returns nil when the resolved target matches `defaultFolder` (including `<defaultFolder>/Chromium`).
+    /// The Chromium user-data-dir from an explicit `--user-data-dir=<dir>` switch (before `--`, last switch wins),
+    /// standardized to an absolute path so Playwright/Puppeteer seed `<dir>/Default` and read `<dir>/DevToolsActivePort`
+    /// directly in `<dir>` rather than `<dir>/Chromium`. Returns `nil` when no non-empty switch was passed.
+    public static func chromiumUserDataDir(arguments: [String]) -> String? {
+        DataFolderPath.chromiumUserDataDir(arguments: arguments)
+    }
+
+    /// Isolates Cra's own data folder (`CRA_DATA_DIR`) when an external `--user-data-dir=<dir>` is passed without
+    /// `CRA_DATA_DIR`:
+    /// - For `<folder>/Chromium` (a Cra data folder's Chromium directory, e.g. from Chrome's app shim), returns
+    ///   `<folder>`, or `nil` when `<folder>` resolves to `defaultFolder`.
+    /// - For any other `<dir>`, returns `<dir>/.cra` so Cra's own files (`sidebar.json`, `settings.json`, logs,
+    ///   caches) stay isolated from both the user's daily profile and Chromium's own files in `<dir>`.
     public static func dataFolder(arguments: [String], environment: [String: String], defaultFolder: String) -> String? {
         if let own = environment["CRA_DATA_DIR"], !own.isEmpty { return nil }
-        guard let raw = switchArguments(from: arguments)
-            .last(where: { $0.hasPrefix(userDataDirSwitch) })
-            .map({ String($0.dropFirst(userDataDirSwitch.count)) }),
-              !raw.isEmpty else { return nil }
+        guard let raw = chromiumUserDataDir(arguments: arguments) else { return nil }
         let url = URL(fileURLWithPath: raw, isDirectory: true).standardizedFileURL
         let parent = url.deletingLastPathComponent()
-        let candidate = url.lastPathComponent == "Chromium" && parent.path != "/" ? parent : url
-        let resolved = { (u: URL) in u.resolvingSymlinksInPath().path }
-        let defaultURL = URL(fileURLWithPath: defaultFolder, isDirectory: true).standardizedFileURL
-        return resolved(candidate) == resolved(defaultURL) ? nil : candidate.path
+        if url.lastPathComponent == "Chromium", parent.path != "/" {
+            let resolved = { (u: URL) in u.resolvingSymlinksInPath().path }
+            let defaultURL = URL(fileURLWithPath: defaultFolder, isDirectory: true).standardizedFileURL
+            return resolved(parent) == resolved(defaultURL) ? nil : parent.path
+        }
+        return url.appendingPathComponent(".cra", isDirectory: true).path
     }
 }

@@ -600,7 +600,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 for u in urls { self.openExternalURL(u) }
             }
         }
-        watchGraphicsFallback()
+        if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) { watchGraphicsFallback() }
         let urls = pendingURLs
         pendingURLs = []
         if !isHeadless {
