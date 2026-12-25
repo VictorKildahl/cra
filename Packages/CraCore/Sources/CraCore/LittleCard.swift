@@ -66,6 +66,13 @@ public enum LittleCard {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
+    /// Fit the visible rows and the rim. Grow down from the field, moving it up only if
+    /// a card dragged near the bottom of the screen would run out of room.
+    public static func fitting(_ card: CGRect, barHeight: CGFloat, inset: CGFloat, in visible: CGRect) -> CGRect {
+        let height = min(size.height, visible.height, barHeight + 2 * inset)
+        return CGRect(x: card.minX, y: max(visible.minY, card.maxY - height), width: card.width, height: height)
+    }
+
     /// The full Little Window grown out of `card`: `size` (kept 20 pt inside the visible area, as a
     /// Little Window is), its top-right corner on the card's, moved only as far as the screen needs.
     public static func expanded(from card: CGRect, to size: CGSize, in visible: CGRect) -> CGRect {

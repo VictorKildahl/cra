@@ -1,0 +1,10 @@
+# With two recent tabs the card fits both rows before the first keystroke.
+budget rss=800 stalls50=30
+env CRA_FLAGS=littleCard=fit
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+cra://open?url=${PAGE}?n=first
+cra://open?url=${PAGE}?n=second
+cra://open?url=${PAGE}?n=current
+expect-log GET /page\.html\?n=current
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=recent little shown recent: windows=1 .* card=1 size=490x180 corner=20,20 .*windowShadow=1 panelShadow=0

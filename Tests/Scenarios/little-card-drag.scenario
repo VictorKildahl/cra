@@ -1,0 +1,27 @@
+# The adaptive card has no exposed background to grab. A real drag on the magnifier or
+# padding moves the whole card. The field still owns a drag through its text.
+requires screen
+budget rss=800 stalls50=30
+env CRA_FLAGS=littleCard=fit
+env CRA_TEST_INPUT_WINDOW=front
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"websiteAppearance":"light","searchSuggestions":false}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?key=n,45,1572864&page=1&app=1&source=keyboard
+until-log cra://debug?littleShown=start little shown start: windows=1 .*card=1 size=490x66 corner=20,20
+
+drag little-card 33,33 -20
+until-log cra://debug?littleShown=icon little shown icon: .*card=1 size=490x66 corner=40,20
+cra://debug?key=%09,48,0&target=key
+until-log cra://debug?littleShown=actions little shown actions: .*card=1 size=490x329 corner=40,20
+drag little-card 245,8 -40
+until-log cra://debug?littleShown=padding little shown padding: .*card=1 size=490x329 corner=80,20
+cra://debug?key=%1B,53,0&target=key
+until-log cra://debug?littleShown=back little shown back: .*card=1 size=490x66 corner=80,20
+
+# Drag across all four letters. A single Backspace should then empty the field.
+repeat 4 cra://debug?key=z,6,0&target=key
+until-log cra://debug?littleShown=typed little shown typed: .*card=1 size=490x130 corner=80,20
+drag little-card 150,33 -96
+cra://debug?key=%7F,51,0&target=key
+until-log cra://debug?littleShown=field little shown field: .*card=1 size=490x66 corner=80,20

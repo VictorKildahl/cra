@@ -1,0 +1,25 @@
+# Opt in only. Keep the field in place as Actions and results appear and disappear.
+budget rss=800 stalls50=30
+env CRA_FLAGS=littleCard=fit
+env CRA_TEST_INPUT_WINDOW=front
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"websiteAppearance":"light","searchSuggestions":false}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?key=n,45,1572864&page=1&app=1&source=keyboard
+until-log cra://debug?littleShown=empty little shown empty: windows=1 .* card=1 size=490x66 corner=20,20 strip=0 lights=0 opened=490x66.* windowShadow=1 panelShadow=0
+cra://debug?key=%09,48,0&target=key
+until-log cra://debug?littleShown=actions little shown actions: windows=1 .* card=1 size=490x329 corner=20,20.* windowShadow=1 panelShadow=0 bounce=bar[[:space:]]
+cra://debug?key=%1B,53,0&target=key
+until-log cra://debug?littleShown=back little shown back: windows=1 .* card=1 size=490x66 corner=20,20
+cra://debug?key=z,6,0&target=key
+cra://debug?key=z,6,0&target=key
+cra://debug?key=z,6,0&target=key
+cra://debug?key=z,6,0&target=key
+until-log cra://debug?littleShown=one little shown one: windows=1 .* card=1 size=490x130 corner=20,20
+cra://debug?littleCard=go:${PAGE}
+expect-log GET /page\.html HTTP
+until-log cra://debug?littleShown=page little shown page: windows=1 .* card=0 size=1[0-9]{3}x[0-9]{3} corner=20,20 strip=1 lights=1
+
+# The same panel needs its own shadow again over a page.
+cra://debug?key=l,37,1048576&page=1&target=little
+until-log cra://debug?littleShown=edit little shown edit: windows=1 .* card=0 .*windowShadow=1 panelShadow=1

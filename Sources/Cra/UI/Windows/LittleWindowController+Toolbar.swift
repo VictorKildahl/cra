@@ -217,10 +217,11 @@ extension LittleWindowController {
     var debugCard: String {
         guard let window else { return "card=-" }
         let f = window.frame, vf = (window.screen ?? placementScreen).visibleFrame
+        let shadows = commandPanel.isVisible ? " windowShadow=\(window.hasShadow ? 1 : 0) panelShadow=\(commandPanel.hasShadow ? 1 : 0) bounce=\(commandHost.bounceReadout)" : ""
         return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d opened=%@", isCard ? 1 : 0, f.width, f.height,
                       vf.maxX - f.maxX, vf.maxY - f.maxY, shell.hidesBar ? 0 : 1,
                       window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0,
-                      opened.map { String(format: "%.0fx%.0f@%.0f%%", $0.size.width, $0.size.height, $0.scale * 100) } ?? "-")
+                      opened.map { String(format: "%.0fx%.0f@%.0f%%", $0.size.width, $0.size.height, $0.scale * 100) } ?? "-") + shadows
     }
 
     /// For cra://debug?devToolsShown: the page's DevTools as they are on screen, read from Chromium's
@@ -358,7 +359,16 @@ extension LittleWindowController {
         let wf = window.frame
         if isCard {
             let inset = LittleMetrics.edgeInset
-            let bar = LittleCard.barFrame(height: h, in: wf, inset: inset)
+            let adaptive = FeatureFlags.current.fitLittleCard
+            if adaptive {
+                let visible = (window.screen ?? placementScreen).visibleFrame
+                let fitted = LittleCard.fitting(wf, barHeight: h, inset: inset, in: visible)
+                if fitted != wf { window.setFrame(fitted, display: false) }
+            }
+            let bar = LittleCard.barFrame(height: h, in: window.frame, inset: inset)
+            // The card already casts a shadow. A second one darkens its rim when the bar fills it.
+            let needsShadow = !adaptive || !bar.fills
+            if commandPanel.hasShadow != needsShadow { commandPanel.hasShadow = needsShadow }
             let radius = max(0, (window as? LittleWindow)?.systemCornerRadius ?? LittleMetrics.cornerRadius) - inset
             let card = CommandBarCard(top: radius, bottom: bar.fills ? radius : LittleCard.barBottomRadius,
                                       closeTrailing: LittleCard.closeTrailing - inset, dividerInset: LittleCard.dividerInset - inset)
@@ -366,6 +376,7 @@ extension LittleWindowController {
             commandPanel.setFrame(bar.frame, display: true)
             return
         }
+        if !commandPanel.hasShadow { commandPanel.hasShadow = true }
         commandPanel.setFrame(NSRect(x: wf.midX - w / 2, y: wf.maxY - wf.height / 3 - h, width: w, height: h), display: true)
     }
 

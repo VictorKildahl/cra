@@ -320,7 +320,12 @@ extension AppDelegate {
         if dict["littleEdge"] != nil {
             guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let top = NSScreen.screens.first?.frame.maxY
             else { CraLog.note("little edge point: none"); return true }
-            CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            // drag little-card: start inside the card, measured from its top left.
+            if let at = dict["at"]?.split(separator: ",").compactMap({ Int($0) }), at.count == 2 {
+                CraLog.note("little edge point: \(Int(w.frame.minX) + at[0]) \(Int(top - w.frame.maxY) + at[1])")
+            } else {
+                CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            }
             return true
         }
         // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest

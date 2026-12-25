@@ -131,6 +131,7 @@
 #                               cra://debug?memberCardPoint=); with `move` the pointer only moves there, so the card reads it
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
+#   drag little-card <x,y> <dx>  a real drag dx points sideways from x,y inside the card's top left
 #   drag little-edge <dx>       a real drag the same way of the newest Little Window's right edge, dx points sideways (#1698)
 #   drag link <fx,fy> <url> [front|behind]  a real drag of a link from another app (a small window of
 #                               scripts/hid-click/link-drag.m that comes to the front first) onto the window, let go at
@@ -1025,13 +1026,13 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         echo "  $out"
         continue
       fi
-      if [ "${2:-}" = little-edge ]; then
-        # drag little-edge <dx> (#1698): the newest Little Window's right edge, pressed and dragged dx points sideways
-        # for real, as a hand resizes it.
+      if [ "${2:-}" = little-edge ] || [ "${2:-}" = little-card ]; then
+        dx=${3:-0}; ask="littleEdge=point"
+        if [ "$2" = little-card ]; then dx=${4:-0}; ask="littleEdge=point&at=$3"; fi
         helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
         [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
         seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "little edge point:")
-        send "cra://debug?littleEdge=point"
+        send "cra://debug?$ask"
         xy=""
         for _ in $(seq 1 50); do
           [ "$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "little edge point:")" -gt "$seen" ] && \
@@ -1041,9 +1042,9 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         case "$xy" in
           [-0-9]*" "[-0-9]*)
             read -r -a from <<< "$xy"
-            out=$("$OUT/click" "$PID" "${from[0]}" "${from[1]}" drag "$((from[0] + ${3:-0}))" "${from[1]}") || problem "drag little-edge: $out"
+            out=$("$OUT/click" "$PID" "${from[0]}" "${from[1]}" drag "$((from[0] + dx))" "${from[1]}") || problem "drag $2: $out"
             echo "  $out" ;;
-          *) problem "drag little-edge: nowhere to drag (${xy:-no answer})" ;;
+          *) problem "drag $2: nowhere to drag (${xy:-no answer})" ;;
         esac
         continue
       fi

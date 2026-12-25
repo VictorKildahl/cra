@@ -925,8 +925,13 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(type)?.isHidden = true }
         // Arc's card isn't resized; its edges would offer it.
         window.styleMask.remove(.resizable)
-        window.minSize = LittleCard.size
-        window.setFrame(LittleCard.frame(in: placementScreen.visibleFrame), display: false)
+        let visible = placementScreen.visibleFrame
+        var frame = LittleCard.frame(in: visible)
+        if FeatureFlags.current.fitLittleCard {
+            frame = LittleCard.fitting(frame, barHeight: CommandBarView.fieldHeight, inset: LittleMetrics.edgeInset, in: visible)
+        }
+        window.minSize = frame.size
+        window.setFrame(frame, display: false)
     }
 
     /// A row opened a page: the same window takes its full size at once (Arc: in one frame, no

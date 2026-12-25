@@ -263,6 +263,20 @@ final class CommandBarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The adaptive card has no background left to grab. Move its window with the bar,
+    /// leaving the field, buttons and suggestion rows to handle their own presses.
+    override func mouseDown(with event: NSEvent) {
+        if card != nil, FeatureFlags.current.fitLittleCard, let parent = window?.parent {
+            let point = convert(event.locationInWindow, from: nil)
+            if point.y < Self.fieldHeight, let hit = hitTest(convert(point, to: superview)),
+               hit === leadingIcon || hit === tint {
+                parent.performDrag(with: event)
+                return
+            }
+        }
+        super.mouseDown(with: event)
+    }
+
     private var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -789,7 +803,8 @@ final class CommandBarView: NSView {
         }
         // The window's own shadow is the shape the panel shows when it is asked for: asked each frame of the bounce,
         // it dips with the bar too instead of keeping the bar's full outline.
-        if let window {
+        // A shadowless card panel leaves the shadow to its parent.
+        if let window, card == nil || window.hasShadow {
             let until = Date().addingTimeInterval(2 * Self.bounceDuration + 0.05)
             shadowFollower?.invalidate()
             shadowFollower = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self, weak window] t in

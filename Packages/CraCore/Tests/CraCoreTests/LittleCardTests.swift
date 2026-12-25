@@ -99,6 +99,20 @@ struct LittleCardTests {
         #expect(one.frame.width == 488)
     }
 
+    @Test func fittingTheCardKeepsTheFieldStill() {
+        let start = LittleCard.frame(in: visible).offsetBy(dx: -90, dy: -50)
+        var card = start
+        for (bar, height) in [(64, 66), (328, 329), (128, 130), (64, 66)] {
+            card = LittleCard.fitting(card, barHeight: CGFloat(bar), inset: 1, in: visible)
+            #expect(card.maxX == start.maxX && card.maxY == start.maxY)
+            #expect(card.width == start.width && card.height == CGFloat(height))
+            #expect(LittleCard.barFrame(height: CGFloat(bar), in: card, inset: 1).fills)
+        }
+        let low = card.offsetBy(dx: 0, dy: visible.minY - card.minY)
+        let grown = LittleCard.fitting(low, barHeight: 328, inset: 1, in: visible)
+        #expect(grown.minY == visible.minY && grown.size == start.size)
+    }
+
     /// A Little Window's address bar ends in Arc's ✕ tile, as the ⌥⌘N card does; a browser window's and a Peek's don't.
     @Test func aLittleWindowsBarHasTheCloseTile() {
         #expect(LittleCard.barHasClose(card: true, littleWindow: true, peek: false))

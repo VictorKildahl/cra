@@ -19,6 +19,8 @@ struct FeatureFlags: Equatable {
     /// (FloatingSidebarController.inWindow). `panels`: each in a child window of its own over the browser window, as
     /// before.
     var sidebar: Sidebar = .window
+    /// Local comparison with #337's fixed-height card. Only the test instance opts in.
+    var fitLittleCard = false
 
     init(backdrop: Backdrop = .layer, sidebarSlide: SidebarSlidePages = .arcs, sidebar: Sidebar = .window) {
         self.backdrop = backdrop
@@ -35,10 +37,14 @@ struct FeatureFlags: Equatable {
             if kv[0] == "backdrop", let v = Backdrop(rawValue: kv[1]) { backdrop = v }
             if kv[0] == "sidebarSlide", let v = SidebarSlidePages(rawValue: kv[1]) { sidebarSlide = v }
             if kv[0] == "sidebar", let v = Sidebar(rawValue: kv[1]) { sidebar = v }
+            if kv[0] == "littleCard" { fitLittleCard = kv[1] == "fit" }
         }
     }
 
     static let current = FeatureFlags(parsing: ProcessInfo.processInfo.environment["CRA_FLAGS"] ?? "")
 
-    var summary: String { "backdrop=\(backdrop.rawValue) sidebarSlide=\(sidebarSlide.rawValue) sidebar=\(sidebar.rawValue)" }
+    var summary: String {
+        "backdrop=\(backdrop.rawValue) sidebarSlide=\(sidebarSlide.rawValue) sidebar=\(sidebar.rawValue)"
+            + (fitLittleCard ? " littleCard=fit" : "")
+    }
 }
