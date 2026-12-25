@@ -11,4 +11,17 @@ public enum DataFolderPath {
         defer { free(real) }
         return URL(fileURLWithPath: String(cString: real), isDirectory: true)
     }
+
+    /// The Chromium user-data-dir from an explicit `--user-data-dir=<dir>` switch (before `--`, last switch wins),
+    /// standardized to an absolute path so automation tools find `Default/` and `DevToolsActivePort` directly in `<dir>`.
+    public static func chromiumUserDataDir(arguments: [String]) -> String? {
+        let rest = arguments.dropFirst()
+        let flags = rest.firstIndex(of: "--").map { rest[..<$0] } ?? rest
+        let prefix = "--user-data-dir="
+        guard let raw = flags
+            .last(where: { $0.hasPrefix(prefix) })
+            .map({ String($0.dropFirst(prefix.count)) }),
+              !raw.isEmpty else { return nil }
+        return URL(fileURLWithPath: raw, isDirectory: true).standardizedFileURL.path
+    }
 }

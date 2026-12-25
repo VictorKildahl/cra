@@ -1,0 +1,6 @@
+# promise: #2658
+# Launching Cra with --no-first-run on a fresh profile skips first-run onboarding while still opening a normal
+# browser window.
+fresh
+arg --no-first-run
+until-log cra://debug?headlessLaunch=headed headless launch headed: headless=0 policy=regular onboarding=0 isOnboarding=0 windowsShown=1 appKitVisible=[1-9][0-9]* chromiumDir=Chromium

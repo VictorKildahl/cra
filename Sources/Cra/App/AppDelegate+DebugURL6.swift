@@ -1395,6 +1395,26 @@ extension AppDelegate {
             CraLog.note("web app launch \(label): browser windows shown=\(shown) of \(mainWindows.count) heldBack=\(windowsHeldBack ? 1 : 0) hidden=\(NSApp.isHidden ? 1 : 0)")
             return true
         }
+        // headlessLaunch=<label>: headless, --no-first-run and --user-data-dir wiring readout (#2658).
+        if let label = dict["headlessLaunch"] {
+            let onScreen = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int })
+            let shown = mainWindows.filter { $0.window.map { onScreen.contains($0.windowNumber) } ?? false }.count
+            let visible = NSApp.windows.filter(\.isVisible).count
+            let policy: String = switch NSApp.activationPolicy() {
+            case .regular: "regular"
+            case .accessory: "accessory"
+            case .prohibited: "prohibited"
+            @unknown default: "unknown"
+            }
+            let fm = FileManager.default
+            let root = AppPaths.chromiumCache
+            let portAtRoot = fm.fileExists(atPath: root.appendingPathComponent("DevToolsActivePort").path) ? 1 : 0
+            let defaultAtRoot = fm.fileExists(atPath: root.appendingPathComponent("Default").path) ? 1 : 0
+            let nestedChromium = fm.fileExists(atPath: root.appendingPathComponent("Chromium").path) ? 1 : 0
+            CraLog.note("headless launch \(label): headless=\(isHeadless ? 1 : 0) policy=\(policy) onboarding=\(needsOnboarding ? 1 : 0) isOnboarding=\(isOnboarding ? 1 : 0) windowsShown=\(shown) appKitVisible=\(visible) chromiumDir=\(root.lastPathComponent) devToolsPortAtRoot=\(portAtRoot) defaultAtRoot=\(defaultAtRoot) nestedChromium=\(nestedChromium)")
+            return true
+        }
         // webAppInFront=<app's name>: whether that app's window is in front of every browser window (#1914). Its windows
         // belong to its launcher's process; a floating window (picture in picture) has a layer of its own.
         if let name = dict["webAppInFront"] {

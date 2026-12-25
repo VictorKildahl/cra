@@ -43,7 +43,8 @@ enum SafeStorage {
     private static var keyLoaded = false
     private static let mockKey = ChromiumCrypto.key(fromSecret: "mock_password")
     /// Present once the profile is encrypted with the Keychain secret.
-    private static var marker: URL { AppPaths.chromiumCache.appendingPathComponent("Cra Safe Storage") }
+    private static var marker: URL { AppPaths.chromiumCache.appendingPathComponent(markerName) }
+    static let markerName = "Cra Safe Storage"
     private static let metaKey = "cra_safe_storage"
     private static let databases = ["Cookies", "Extension Cookies", "Safe Browsing Cookies", "Login Data",
                                     "Login Data For Account", "Web Data", "Account Web Data"]
