@@ -46,4 +46,18 @@ struct SettingsWindowFrameTests {
         #expect(reopened(gone) == gone)
         #expect(reopened(gone, on: []) == gone)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2522"))
+    func searchButtonFocusRingFitsInsideTitleBar() {
+        let width: CGFloat = 864
+        let titleBarHeight: CGFloat = 32
+        let frame = SettingsWindowFrame.searchButtonFrame(windowWidth: width)
+        #expect(SettingsWindowFrame.focusRingFits(frame, windowWidth: width, titleBarHeight: titleBarHeight))
+        #expect(frame.minY >= SettingsWindowFrame.focusRingOutset)
+        #expect(frame.maxY + SettingsWindowFrame.focusRingOutset <= titleBarHeight)
+        #expect(width - frame.maxX >= SettingsWindowFrame.focusRingOutset)
+        // A button flush with the top edge clips its focus ring.
+        let flushTop = CGRect(x: width - 8 - 28, y: 0, width: 28, height: 28)
+        #expect(!SettingsWindowFrame.focusRingFits(flushTop, windowWidth: width, titleBarHeight: titleBarHeight))
+    }
 }
