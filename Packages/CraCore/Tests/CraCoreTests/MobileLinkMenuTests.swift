@@ -9,13 +9,13 @@ struct MobileLinkMenuTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/572"), .bug("https://github.com/crabrowser/cra/issues/2269"))
     func aLinkOpensInANewABackgroundOrAnIncognitoTab() {
         let titles = MobileLinkMenu.items(incognito: false).map(\.title)
-        #expect(titles == ["Open Link", "Open in New Tab", "Open in Background Tab", "Open in Incognito", "Copy Link", "Share Link"])
+        #expect(titles == ["Open Link", "Open in New Tab", "Open in Background Tab", "Open in Incognito", "Download Linked File", "Copy Link", "Share Link"])
     }
 
     /// Arc Search's symbols, on the left of each row: compass, tab plus, badged tab, chain, paper plane.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2269")) func theRowsCarryArcSearchsSymbols() {
         let symbols = MobileLinkMenu.items(incognito: false).map(\.symbol)
-        #expect(symbols == ["safari", "plus.square.on.square", "square.badge.plus", "eyes", "link", "paperplane"])
+        #expect(symbols == ["safari", "plus.square.on.square", "square.badge.plus", "eyes", "arrow.down.circle", "link", "paperplane"])
     }
 
     /// The header is the link's address as Arc Search writes it: no scheme, no www., no lone slash.
@@ -53,7 +53,20 @@ struct MobileLinkMenuTests {
     /// background tab waits in the private session (`aPrivateBackgroundTabWaitsUntilSeen`).
     @Test(.bug("https://github.com/crabrowser/cra/issues/572")) func anIncognitoPageOpensLinksPrivately() {
         let titles = MobileLinkMenu.items(incognito: true).map(\.title)
-        #expect(titles == ["Open Link", "Open in New Tab", "Open in Background Tab", "Copy Link", "Share Link"])
+        #expect(titles == ["Open Link", "Open in New Tab", "Open in Background Tab", "Download Linked File", "Copy Link", "Share Link"])
+    }
+
+    /// A PDF opens as a page on the phone, so its link has a download row; a link to no web address has nothing to fetch.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/2670")) func aWebLinkCanBeDownloaded() throws {
+        for address in ["https://example.com/report.pdf", "HTTP://example.com/", "http://127.0.0.1:8080/a"] {
+            #expect(MobileLinkMenu.downloads(try #require(URL(string: address))), "\(address)")
+        }
+        for address in ["data:text/html,hi", "mailto:a@example.com", "tel:123", "blob:https://example.com/1", "https:///a"] {
+            #expect(!MobileLinkMenu.downloads(try #require(URL(string: address))), "\(address)")
+        }
+        #expect(MobileLinkMenu.items(incognito: false, downloads: true).contains(.download))
+        #expect(MobileLinkMenu.items(incognito: false, downloads: false).map(\.title)
+            == ["Open Link", "Open in New Tab", "Open in Background Tab", "Open in Incognito", "Copy Link", "Share Link"])
     }
 
     /// A tab opened in the background joins the end of the row and the page on screen stays.

@@ -181,6 +181,20 @@ function createPasskey() {
             self.send_header('Content-Length', str(len(encoded)))
             self.end_headers()
             self.wfile.write(encoded)
+        elif url.path == '/linked-pdf':
+            self.page('<meta name="viewport" content="width=device-width"><title>Linked PDF</title><h1>Linked PDF</h1>'
+                      '<a href="/linked-pdf/file" style="font-size:40px">The report</a>',
+                      cookie='linkedPDF=1; Path=/; Max-Age=86400')
+        elif url.path == '/linked-pdf/file':
+            # Shown as a page, not sent as an attachment (#2670). Its name says whether the page's cookie came along.
+            name = 'signed-in-report' if 'linkedPDF=1' in (self.headers.get('Cookie') or '') else 'signed-out-report'
+            encoded = b'%PDF-1.4\n%%EOF\n'
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/pdf')
+            self.send_header('Content-Disposition', f'inline; filename="{name}.pdf"')
+            self.send_header('Content-Length', str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
         elif url.path == '/icon-shapes/touch.png':
             self.image(square_png(180, (20, 80, 230)))
         elif url.path == '/icon-shapes/triangle.png':
