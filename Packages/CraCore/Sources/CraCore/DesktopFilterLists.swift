@@ -247,50 +247,210 @@ public struct DesktopHidingRules {
         var exception: Bool
     }
 
-    // A type, class or id selector and optional attributes, e.g. div.ad or [id^="ad_"].
-    private static let selector = try! NSRegularExpression(pattern:
-        #"^(?:[a-zA-Z][a-zA-Z0-9-]*)?(?:(?:[.#][a-zA-Z_][a-zA-Z0-9_-]*)|(?:\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%-]*"|'[a-zA-Z0-9_ .:/?=&%-]*'|[a-zA-Z0-9_-]+))?\]))+$"#)
-    // Site-specific CSS may select a container by its descendants. Keep strings inside
-    // complete attribute selectors and admit only native selector functions.
-    private static let scopedToken = try! NSRegularExpression(pattern:
-        #"(?::(?:has|not|is|where)\(|\)|[ >+~,]|[.#]?[a-zA-Z_][a-zA-Z0-9_-]*|\*|\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%-]*"|'[a-zA-Z0-9_ .:/?=&%-]*'|[a-zA-Z0-9_-]+))?\])"#)
+    // Byte-level validation for the selector grammar below:
+    // - simple selector: (?:[a-zA-Z][a-zA-Z0-9-]*)?(?:[.#][a-zA-Z_][a-zA-Z0-9_-]*|\[attr\])+
+    // - optional :empty suffix on a simple selector
+    // - simple selector followed by one or more :not(.class|[attr]) exclusions (allowing ';' inside quoted values)
+    // - site-scoped selector containing :has( composed of native selector tokens up to paren depth 16
+    private static let emptySuffixBytes: [UInt8] = Array(":empty".utf8)
+    private static let notPrefixBytes: [UInt8] = Array(":not(".utf8)
+    private static let hasPrefixBytes: [UInt8] = Array(":has(".utf8)
+    private static let isPrefixBytes: [UInt8] = Array(":is(".utf8)
+    private static let wherePrefixBytes: [UInt8] = Array(":where(".utf8)
 
-    // Native class and attribute exclusions on a simple selector can also be global.
-    // Semicolons are valid inside a quoted style attribute value.
-    private static let simpleExclusion = try! NSRegularExpression(pattern:
-        #":not\((?:\.[a-zA-Z_][a-zA-Z0-9_-]*|\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%;-]*"|'[a-zA-Z0-9_ .:/?=&%;-]*'|[a-zA-Z0-9_-]+))?\])\)"#)
+    @inline(__always)
+    private static func isAlpha(_ b: UInt8) -> Bool {
+        (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)
+    }
 
-    private static func supports(_ value: String, scoped: Bool) -> Bool {
-        var range = NSRange(value.startIndex..., in: value)
-        if selector.firstMatch(in: value, range: range) != nil { return true }
-        if value.hasSuffix(":empty") {
-            let base = String(value.dropLast(6))
-            return selector.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) != nil
+    @inline(__always)
+    private static func isDigit(_ b: UInt8) -> Bool {
+        b >= 0x30 && b <= 0x39
+    }
+
+    @inline(__always)
+    private static func isTagCont(_ b: UInt8) -> Bool {
+        isAlpha(b) || isDigit(b) || b == 0x2D
+    }
+
+    @inline(__always)
+    private static func isIdentStart(_ b: UInt8) -> Bool {
+        isAlpha(b) || b == 0x5F
+    }
+
+    @inline(__always)
+    private static func isIdentCont(_ b: UInt8) -> Bool {
+        isAlpha(b) || isDigit(b) || b == 0x5F || b == 0x2D
+    }
+
+    @inline(__always)
+    private static func isAttrOp(_ b: UInt8) -> Bool {
+        b == 0x7E || b == 0x7C || b == 0x5E || b == 0x24 || b == 0x2A
+    }
+
+    @inline(__always)
+    private static func isQuotedAttrValue(_ b: UInt8, allowSemicolon: Bool) -> Bool {
+        if isIdentCont(b) { return true }
+        switch b {
+        case 0x20, 0x25, 0x26, 0x2E, 0x2F, 0x3A, 0x3D, 0x3F: return true // ' ', '%', '&', '.', '/', ':', '=', '?'
+        case 0x3B: return allowSemicolon // ';'
+        default: return false
         }
-        if let exclusion = value.range(of: ":not("),
-           selector.firstMatch(in: value, range: NSRange(value.startIndex..<exclusion.lowerBound, in: value)) != nil {
-            var rest = NSRange(exclusion.lowerBound..<value.endIndex, in: value)
-            while let token = simpleExclusion.firstMatch(in: value, options: .anchored, range: rest) {
-                rest.location += token.range.length
-                rest.length -= token.range.length
-                if rest.length == 0 { return true }
+    }
+
+    private static func consumeAttribute(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int, end: Int, allowSemicolon: Bool) -> Int? {
+        var i = start
+        guard i < end, bytes[i] == 0x5B else { return nil } // '['
+        i += 1
+        guard i < end, isAlpha(bytes[i]) else { return nil }
+        i += 1
+        while i < end, isIdentCont(bytes[i]) { i += 1 }
+        guard i < end else { return nil }
+        if bytes[i] == 0x5D { return i + 1 } // ']'
+        if isAttrOp(bytes[i]) { i += 1 }
+        guard i < end, bytes[i] == 0x3D else { return nil } // '='
+        i += 1
+        guard i < end else { return nil }
+        let b = bytes[i]
+        if b == 0x22 || b == 0x27 { // '"' or '\''
+            let quote = b
+            i += 1
+            while i < end, isQuotedAttrValue(bytes[i], allowSemicolon: allowSemicolon) { i += 1 }
+            guard i < end, bytes[i] == quote else { return nil }
+            i += 1
+        } else {
+            let valStart = i
+            while i < end, isIdentCont(bytes[i]) { i += 1 }
+            guard i > valStart else { return nil }
+        }
+        guard i < end, bytes[i] == 0x5D else { return nil } // ']'
+        return i + 1
+    }
+
+    private static func matchesSelector(_ bytes: UnsafeBufferPointer<UInt8>, start: Int, end: Int) -> Bool {
+        var i = start
+        guard i < end else { return false }
+        if isAlpha(bytes[i]) {
+            i += 1
+            while i < end, isTagCont(bytes[i]) { i += 1 }
+        }
+        var parts = 0
+        while i < end {
+            let b = bytes[i]
+            if b == 0x2E || b == 0x23 { // '.' or '#'
+                i += 1
+                guard i < end, isIdentStart(bytes[i]) else { return false }
+                i += 1
+                while i < end, isIdentCont(bytes[i]) { i += 1 }
+                parts += 1
+            } else if b == 0x5B { // '['
+                guard let next = consumeAttribute(bytes, from: i, end: end, allowSemicolon: false) else { return false }
+                i = next
+                parts += 1
+            } else {
+                return false
             }
         }
-        guard scoped, value.contains(":has(") else { return false }
-        let source = value as NSString
+        return parts > 0
+    }
+
+    @inline(__always)
+    private static func matchesBytes(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int, _ pattern: [UInt8]) -> Bool {
+        let len = pattern.count
+        guard start + len <= bytes.count else { return false }
+        for k in 0..<len where bytes[start + k] != pattern[k] { return false }
+        return true
+    }
+
+    private static func findBytes(_ bytes: UnsafeBufferPointer<UInt8>, _ pattern: [UInt8]) -> Int? {
+        let len = pattern.count
+        guard len > 0, bytes.count >= len else { return nil }
+        let limit = bytes.count - len
+        let first = pattern[0]
+        var i = 0
+        while i <= limit {
+            if bytes[i] == first, matchesBytes(bytes, at: i, pattern) { return i }
+            i += 1
+        }
+        return nil
+    }
+
+    private static func consumeSimpleExclusion(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int, end: Int) -> Int? {
+        guard matchesBytes(bytes, at: start, notPrefixBytes) else { return nil }
+        var i = start + notPrefixBytes.count
+        guard i < end else { return nil }
+        if bytes[i] == 0x2E { // '.'
+            i += 1
+            guard i < end, isIdentStart(bytes[i]) else { return nil }
+            i += 1
+            while i < end, isIdentCont(bytes[i]) { i += 1 }
+        } else if bytes[i] == 0x5B { // '['
+            guard let next = consumeAttribute(bytes, from: i, end: end, allowSemicolon: true) else { return nil }
+            i = next
+        } else {
+            return nil
+        }
+        guard i < end, bytes[i] == 0x29 else { return nil } // ')'
+        return i + 1
+    }
+
+    private static func supportsBytes(_ bytes: UnsafeBufferPointer<UInt8>, scoped: Bool) -> Bool {
+        let count = bytes.count
+        if matchesSelector(bytes, start: 0, end: count) { return true }
+        if count >= emptySuffixBytes.count, matchesBytes(bytes, at: count - emptySuffixBytes.count, emptySuffixBytes) {
+            return matchesSelector(bytes, start: 0, end: count - emptySuffixBytes.count)
+        }
+        if let excStart = findBytes(bytes, notPrefixBytes), matchesSelector(bytes, start: 0, end: excStart) {
+            var pos = excStart
+            while let next = consumeSimpleExclusion(bytes, from: pos, end: count) {
+                pos = next
+                if pos == count { return true }
+            }
+        }
+        guard scoped, findBytes(bytes, hasPrefixBytes) != nil else { return false }
+        var i = 0
         var depth = 0
-        while range.length > 0 {
-            guard let token = scopedToken.firstMatch(in: value, options: .anchored, range: range) else { return false }
-            switch source.character(at: token.range.location) {
-            case 58: depth += 1 // opening selector function
-            case 41: depth -= 1
-            default: break
+        while i < count {
+            let b = bytes[i]
+            if b == 0x3A { // ':'
+                if matchesBytes(bytes, at: i, hasPrefixBytes) { i += hasPrefixBytes.count }
+                else if matchesBytes(bytes, at: i, notPrefixBytes) { i += notPrefixBytes.count }
+                else if matchesBytes(bytes, at: i, isPrefixBytes) { i += isPrefixBytes.count }
+                else if matchesBytes(bytes, at: i, wherePrefixBytes) { i += wherePrefixBytes.count }
+                else { return false }
+                depth += 1
+            } else if b == 0x29 { // ')'
+                depth -= 1
+                i += 1
+            } else if b == 0x20 || b == 0x3E || b == 0x2B || b == 0x7E || b == 0x2C || b == 0x2A {
+                // ' ', '>', '+', '~', ',', '*'
+                i += 1
+            } else if b == 0x2E || b == 0x23 { // '.' or '#'
+                i += 1
+                guard i < count, isIdentStart(bytes[i]) else { return false }
+                i += 1
+                while i < count, isIdentCont(bytes[i]) { i += 1 }
+            } else if isIdentStart(b) {
+                i += 1
+                while i < count, isIdentCont(bytes[i]) { i += 1 }
+            } else if b == 0x5B { // '['
+                guard let next = consumeAttribute(bytes, from: i, end: count, allowSemicolon: false) else { return false }
+                i = next
+            } else {
+                return false
             }
             guard depth >= 0, depth <= 16 else { return false }
-            range.location += token.range.length
-            range.length -= token.range.length
         }
         return depth == 0
+    }
+
+    static func supports(_ value: String, scoped: Bool) -> Bool {
+        supports(value[...], scoped: scoped)
+    }
+
+    static func supports(_ value: Substring, scoped: Bool) -> Bool {
+        value.utf8.withContiguousStorageIfAvailable { supportsBytes($0, scoped: scoped) }
+            ?? Array(value.utf8).withUnsafeBufferPointer { supportsBytes($0, scoped: scoped) }
     }
 
     private static let hideSuffixBytes = Array("{display:none!important}".utf8)
@@ -323,15 +483,35 @@ public struct DesktopHidingRules {
     /// Precomputed index in `globalSelectors` for each entry in `collapsedSlots`.
     private var slotGlobalIndices: [Int?] = []
 
-    private static func parse(_ line: String) -> (hosts: [String], rule: Rule)? {
-        guard line.utf8.count <= 2048, let parts = FilterList.cosmetic(line),
+    static func accepts(line: String, parts: (domains: Substring, marker: String, selector: Substring)) -> Bool {
+        guard line.utf8.count <= 2048,
               parts.marker == "##" || parts.marker == "#@#",
-              parts.domains.isEmpty || !parts.domains.allSatisfy({ $0 == "," }),
+              supports(parts.selector, scoped: true)
+        else { return false }
+        if parts.domains.isEmpty {
+            return supports(parts.selector, scoped: false)
+        }
+        guard !parts.domains.utf8.allSatisfy({ $0 == 0x2C }),
+              let hasOnly = FilterList.validateDomains(parts.domains, separator: 0x2C)
+        else { return false }
+        return hasOnly || supports(parts.selector, scoped: false)
+    }
+
+    private static func parse(_ line: String) -> (hosts: [String], rule: Rule)? {
+        guard line.utf8.count <= 2048, let parts = FilterList.cosmeticSlice(line),
+              parts.marker == "##" || parts.marker == "#@#"
+        else { return nil }
+        if parts.domains.isEmpty {
+            guard supports(parts.selector, scoped: false) else { return nil }
+            return ([""], Rule(selector: String(parts.selector), excluded: [], exception: parts.marker == "#@#"))
+        }
+        guard !parts.domains.utf8.allSatisfy({ $0 == 0x2C }),
+              supports(parts.selector, scoped: true),
               let scopes = FilterList.domains(parts.domains, separator: ","),
-              supports(parts.selector, scoped: !scopes.only.isEmpty)
+              !scopes.only.isEmpty || supports(parts.selector, scoped: false)
         else { return nil }
         return (scopes.only.isEmpty ? [""] : scopes.only,
-                Rule(selector: parts.selector, excluded: Set(scopes.unless), exception: parts.marker == "#@#"))
+                Rule(selector: String(parts.selector), excluded: scopes.unless.isEmpty ? [] : Set(scopes.unless), exception: parts.marker == "#@#"))
     }
 
     public init(lines: [String]) {
@@ -562,13 +742,14 @@ public struct DesktopHidingRules {
         var skipped = conditionalSkips
         for raw in active {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.contains("#"), parse(line) != nil {
+            let hasHash = line.utf8.contains(0x23)
+            if hasHash, parse(line) != nil {
                 lines.append(line)
                 continue
             }
             // Scriptlets and procedural hiding (#845) are kept with the hiding rules; which of them run is decided
             // when the lists are put together (ScriptletTable, ProceduralTable), by the list they came from.
-            if line.contains("#"), Scriptlets.parse(line) != nil || ProceduralHiding.parse(line, trusted: true) != nil {
+            if hasHash, Scriptlets.parse(line) != nil || ProceduralHiding.parse(line, trusted: true) != nil {
                 lines.append(line)
                 continue
             }
