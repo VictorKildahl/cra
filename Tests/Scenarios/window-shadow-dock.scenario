@@ -1,0 +1,24 @@
+# promise: #2673
+# A see-through window's shadow is drawn in a window of its own, which came back at full size as the window started out of
+# the Dock: the shadow stood there first and the window followed. From going to the Dock until it is back, the window has
+# macOS's own shadow, which moves with it; then the drawn one is under it again. Translucent sidebar and state=active
+# keep the window see-through as it goes inactive, as it is on its way out of the Dock in use.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
+cra://open?url=${PAGE}?n=dock
+expect-log loaded 127\.0\.0\.1
+cra://debug?state=active
+cra://debug?windowSize=1000x700
+wait 1
+until-log cra://debug?drawnShadow=before drawn shadow before: system=false drawn=(active|inactive) visible=true below=true
+cra://debug?minimize=1
+until-log cra://debug?windowState=down window state down: main0 fullscreen=0 visible=0
+cra://debug?drawnShadow=down
+expect-log drawn shadow down: system=true drawn=none window=\d+ shadowWindow=0$
+cra://debug?reopen=1
+until-log cra://debug?windowState=back window state back: main0 fullscreen=0 visible=1
+until-log cra://debug?drawnShadow=back drawn shadow back: system=false drawn=(active|inactive) visible=true below=true
+expect-log window shadow: [1-9]\.\d+ s after the Dock, drawn=yes
+cra://debug?drawnShadowFits=back
+expect-log drawn shadow fits back: true
+reject-log fault:

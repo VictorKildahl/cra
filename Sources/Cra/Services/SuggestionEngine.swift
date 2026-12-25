@@ -91,6 +91,8 @@ final class SuggestionEngine {
     var safariEngineCommand: () -> String? = { nil }
     /// The extensions of the browser window's page in front, as Arc's "Extension: <name>" rows (ExtensionCommand, #1580).
     var extensionCommands: () -> [ExtensionCommand.Item] = { [] }
+    /// Whether the icon of an extension that made a tab group is on hand for that group's row, by the group (GroupIcon).
+    var groupMakerIcon: (_ extensionID: String, _ group: UUID) -> Bool = { _, _ in false }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry) {
         self.store = store
@@ -445,8 +447,9 @@ final class SuggestionEngine {
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
-                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
-                let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons).commandBar
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo, picked icon or extension's own, and Group under it.
+                let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons,
+                                           makerIcon: { groupMakerIcon($0, folder.id) }).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
                                        title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
                                        url: nil, faviconKey: icon.key,

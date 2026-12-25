@@ -85,15 +85,25 @@ extension MainWindowController {
         drawnShadow?.dragBegan()
     }
 
-    /// The drawn shadow isn't attached to the window, so it doesn't go to the Dock with it by itself (#1693).
+    /// The drawn shadow isn't attached to the window, so it doesn't go to the Dock with it by itself (#1693). The system's
+    /// takes over until the window is back (#2673).
     func windowWillMiniaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
-        drawnShadow?.windowWillMinimize()
+        dockTrip.willMinimize()
+        refreshShadow()
     }
 
     func windowDidDeminiaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        let back = CACurrentMediaTime()
+        dockTrip.didDeminimize(at: back)
         refreshShadow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + WindowDockTrip.settle + 0.02) { [weak self] in
+            guard let self, !isTornDown, !dockTrip.inDock(at: CACurrentMediaTime()) else { return }
+            refreshShadow()
+            CraLog.note(String(format: "window shadow: %.2f s after the Dock, drawn=%@", CACurrentMediaTime() - back,
+                               drawnShadow?.isShown == true ? "yes" : "no"))
+        }
         agentGlow?.look()
     }
 

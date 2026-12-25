@@ -12,6 +12,8 @@ public enum GroupIcon: Equatable, Sendable {
     /// The icon picked in the group's Change Icon… (`SidebarItem.groupIconKey`): a favicon cache key, as a tab's
     /// `customIconKey` is.
     case picked(String)
+    /// The icon of the extension with this id, which made the group (`SidebarItem.groupMaker`).
+    case maker(String)
     /// The icon of `tab` as its own row shows it (`TabData.iconKey`), nil while the tab has none.
     case tab(UUID, key: String?)
     /// The easel `tab`, with no icon picked for it: its row shows Easel's glyph, not a picture (Arc's EaselCellView).
@@ -24,31 +26,35 @@ public enum GroupIcon: Equatable, Sendable {
     ///    group starts with.
     /// 1. The icon saved on the group, `groupIconKey`. An emoji picked for the group by any means is saved there, so it
     ///    shows by this rule and a later pick replaces it.
-    /// 2. Its first tab, in sidebar order, the first in a split or in a group inside it too. A ⌘-click group shows its
+    /// 2. The icon of the extension that made it with chrome.tabs.group, as Claude in Chrome does, while `makerIcon` says
+    ///    that extension's icon can be drawn: once the extension is removed the group goes on to rule 3. It is no site's
+    ///    icon, so it shows with `siteIcons` off too, unless a folder symbol was picked, which shows there.
+    /// 3. Its first tab, in sidebar order, the first in a split or in a group inside it too. A ⌘-click group shows its
     ///    first tab too: the tab clicked from when a Today tab started it, its first link when a pinned tab or a favorite
     ///    did. That pinned tab or favorite is not in the group, so its logo would name none of the group's pages, and
     ///    Dia 1.61.0 shows no site's logo on such a group either.
-    /// With `siteIcons` off (Site icons on folders) rule 2 gives Arc's folder, as an empty group does.
+    /// With `siteIcons` off (Site icons on folders) rule 3 gives Arc's folder, as an empty group does.
     /// A tab shows as its own row does: an easel with no icon picked shows Easel's glyph. Only a folder or a ⌘-click
     /// group in Today or in Pinned, at any depth, and only on cards; anything else is `.folder`. Change Icon… on a group
     /// that shows one of these opens a tab's Emoji | Icon picker, whose pick is the group's icon.
     public static func shown(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool,
-                             siteIcons: Bool = true) -> GroupIcon {
-        group.groupShowsFolder == true ? .folder : logo(group, item: item, cards: cards, siteIcons: siteIcons)
+                             siteIcons: Bool = true, makerIcon: (String) -> Bool = { _ in false }) -> GroupIcon {
+        group.groupShowsFolder == true ? .folder : logo(group, item: item, cards: cards, siteIcons: siteIcons, makerIcon: makerIcon)
     }
 
     /// Whether Change Icon… on `group` opens a tab's Emoji | Icon picker (with its Folder choice), not Arc's folder
     /// symbols: a group that shows a logo or a picked icon, or would but has Arc's folder picked instead (#1426), so the
-    /// folder picked can be changed back. With `siteIcons` off only a group with an icon picked opens it, so its Remove
-    /// gives Arc's folder back; any other opens Arc's folder symbols, as with cards off.
+    /// folder picked can be changed back. With `siteIcons` off only a group with an icon picked or its extension's icon opens
+    /// it, so its Remove gives Arc's folder or that icon back; any other opens Arc's folder symbols, as with cards off.
     public static func picksLikeATab(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool,
-                                     siteIcons: Bool = true) -> Bool {
-        logo(group, item: item, cards: cards, siteIcons: siteIcons) != .folder
+                                     siteIcons: Bool = true, makerIcon: (String) -> Bool = { _ in false }) -> Bool {
+        logo(group, item: item, cards: cards, siteIcons: siteIcons, makerIcon: makerIcon) != .folder
     }
 
     /// A pick in a group's Change Icon… on cards (#1426).
     public enum Choice: Equatable, Sendable {
-        /// The picker's Remove: the icon the group starts with again, its first tab's logo (rule 2 of `shown`).
+        /// The picker's Remove: the icon the group starts with again, its extension's or its first tab's logo (rules 2 and
+        /// 3 of `shown`).
         case logo
         /// Arc's folder glyph, the folder that opens and closes.
         case folder
@@ -69,14 +75,16 @@ public enum GroupIcon: Equatable, Sendable {
         return old == group.groupIconKey ? nil : old
     }
 
-    /// What `group` shows without the folder picked: rules 1 and 2 of `shown`.
-    static func logo(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool, siteIcons: Bool) -> GroupIcon {
+    /// What `group` shows without the folder picked: rules 1 to 3 of `shown`.
+    static func logo(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool, siteIcons: Bool,
+                     makerIcon: (String) -> Bool = { _ in false }) -> GroupIcon {
         guard cards, group.isFolder, !group.isLiveFolder, !group.isTabGroup else { return .folder }
         switch section(of: group, item: item) {
         case .today?, .pinned?: break
         case .favorites?, nil: return .folder
         }
         if let key = group.groupIconKey { return .picked(key) }
+        if let maker = group.groupMaker, siteIcons || group.folderIconPick == nil, makerIcon(maker) { return .maker(maker) }
         guard siteIcons else { return .folder }
         guard let first = firstTab(in: group, item: item), let t = first.tab else { return .empty }
         return row(first.id, t)
@@ -84,11 +92,12 @@ public enum GroupIcon: Equatable, Sendable {
 
     /// The icon of the group's row in the command bar's Show in Sidebar: the picture under `key` while it is on hand,
     /// else `symbol`, which is what the sidebar draws then. The globe of a tab's icon not on hand, Easel's glyph, an empty
-    /// group's dashed square, and Arc's folder only where the sidebar draws one.
+    /// group's dashed square, the puzzle piece of an extension's row, and Arc's folder only where the sidebar draws one.
     public var commandBar: (key: String?, symbol: String) {
         switch self {
         case .folder: (nil, "folder")
         case .picked(let key): (key, "globe")
+        case .maker(let id): (ExtensionCommand.iconKey(id), "puzzlepiece.extension")
         case .tab(_, let key): (key, "globe")
         case .easel: (nil, "pencil.and.scribble")
         case .empty: (nil, "square.dashed")

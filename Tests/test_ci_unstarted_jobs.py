@@ -7,6 +7,7 @@ hosted", no step run), rerun by hand. A run is retried only when those are all t
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -57,11 +58,52 @@ class Decide(unittest.TestCase):
         self.assertIn("no job was left without a runner", reason)
 
 
+def compared(*files, status="ahead"):
+    return {"status": status, "files": [f if isinstance(f, dict) else {"filename": f} for f in files]}
+
+
+class DocsOnly(unittest.TestCase):
+    """24 Dec 2026: d1860c742's build had no runner, a docs commit came after it, and nothing built it."""
+
+    def test_docs_after_the_commit_leave_it_uncovered(self):
+        yes, reason = jobs_module.docs_only(compared("docs/testing.md", "README.md", "Packages/CraCore/NOTES.md", "LICENSE"))
+        self.assertTrue(yes)
+        self.assertIn("only gained docs", reason)
+
+    def test_code_after_the_commit_has_a_run_of_its_own(self):
+        yes, reason = jobs_module.docs_only(compared("docs/testing.md", "Sources/Cra/App/AppDelegate.swift"))
+        self.assertFalse(yes)
+        self.assertIn("AppDelegate.swift", reason)
+
+    def test_a_file_moved_into_docs_changed_the_code(self):
+        moved = {"filename": "docs/old.txt", "previous_filename": "scripts/old.txt"}
+        self.assertFalse(jobs_module.docs_only(compared(moved))[0])
+
+    def test_a_list_cut_short_or_another_history_is_no_answer(self):
+        self.assertFalse(jobs_module.docs_only(compared(*[f"docs/{i}.md" for i in range(300)]))[0])
+        self.assertFalse(jobs_module.docs_only(compared("docs/a.md", status="diverged"))[0])
+
+    def test_docs_are_what_ci_ignores_on_main(self):
+        ci = (SCRIPT.parents[1] / ".github/workflows/ci.yml").read_text()
+        ignored = re.findall(r"paths-ignore: \[(.*)\]", ci)
+        self.assertTrue(ignored)
+        for line in ignored:
+            self.assertEqual(tuple(re.findall(r"'([^']+)'", line)), jobs_module.DOCS)
+
+
 class CommandLine(unittest.TestCase):
-    def run_script(self, payload):
+    def run_script(self, payload, *flags):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(payload, f)
-        return subprocess.run([sys.executable, "-I", str(SCRIPT), f.name], capture_output=True, text=True)
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), *flags, f.name], capture_output=True, text=True)
+
+    def test_docs_only_exits_0_for_docs_and_1_for_code(self):
+        self.assertEqual(self.run_script(compared("docs/a.md"), "--docs-only").returncode, 0)
+        self.assertEqual(self.run_script(compared("Package.swift"), "--docs-only").returncode, 1)
+
+    def test_the_workflow_asks_before_it_gives_up(self):
+        workflow = (SCRIPT.parents[1] / ".github/workflows/ci-retry.yml").read_text()
+        self.assertIn("ci-unstarted-jobs.py --docs-only compare.json || exit 0", workflow)
 
     def test_exits_0_to_retry_and_1_not_to_reading_the_api_shape(self):
         yes = self.run_script({"total_count": 2, "jobs": [job("Tests", "success"), job("Build Cra.app", "cancelled", NO_RUNNER)]})

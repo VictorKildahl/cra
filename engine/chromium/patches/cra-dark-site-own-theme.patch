@@ -25,7 +25,7 @@
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/frame/settings.h"
  #include "third_party/blink/renderer/core/frame/viewport_data.h"
-@@ -4343,10 +4347,120 @@
+@@ -4343,10 +4347,159 @@
    } else {
      style_recalc_root_.Clear();
    }
@@ -48,6 +48,43 @@
 +  }
 +  const SkColor4f rgb = color.toSkColor4f();
 +  return 0.2126f * rgb.fR + 0.7152f * rgb.fG + 0.0722f * rgb.fB < 0.2f;
++}
++
++// Cra (#2326): what the page looks like at an element under a point of the
++// window: the nearest painted background around the outermost element that
++// scrolls there, so the app's own panel and not what it shows. A newsletter in
++// Gmail has black margins and dark boxes, and all of Gmail turned with them as
++// the mail scrolled. With nothing painted there but the body or root, the
++// nearest background from the point itself.
++static std::optional<bool> CraPageLooksDarkAt(Element* hit) {
++  const Document& document = hit->GetDocument();
++  Element* start = hit;
++  for (Element* element = hit; element;
++       element = FlatTreeTraversal::ParentElement(*element)) {
++    if (element == document.body() || element == document.documentElement()) {
++      break;
++    }
++    const ComputedStyle* style = element->GetComputedStyle();
++    if (style && style->ScrollsOverflowY()) {
++      start = element;
++    }
++  }
++  for (Element* element = start; element;
++       element = FlatTreeTraversal::ParentElement(*element)) {
++    if (element == document.body() || element == document.documentElement()) {
++      break;
++    }
++    if (std::optional<bool> paints = CraPaintsDarkBackground(element)) {
++      return paints;
++    }
++  }
++  for (Element* element = hit; element;
++       element = FlatTreeTraversal::ParentElement(*element)) {
++    if (std::optional<bool> paints = CraPaintsDarkBackground(element)) {
++      return paints;
++    }
++  }
++  return std::nullopt;
 +}
 +
 +void StyleEngine::UpdateRootPaintsDark() {
@@ -115,8 +152,8 @@
 +    root_check_pending_ = false;
 +    return;
 +  }
-+  // Cra (#2326): what shows at five points of the window, the middle and the
-+  // middle of each quarter: the nearest element there that paints a background.
++  // Cra (#2326): what the page looks like at five points of the window, the
++  // middle and the middle of each quarter (CraPageLooksDarkAt).
 +  // The hit tests update style and layout; a restyle meanwhile schedules no
 +  // check of its own (one is pending: this one).
 +  const double width = window->innerWidth();
@@ -126,12 +163,12 @@
 +  int dark = 0;
 +  int light = 0;
 +  for (const auto& [fx, fy] : kPoints) {
-+    for (Element* element = document.ElementFromPoint(width * fx, height * fy);
-+         element; element = FlatTreeTraversal::ParentElement(*element)) {
-+      if (std::optional<bool> paints = CraPaintsDarkBackground(element)) {
-+        ++(*paints ? dark : light);
-+        break;
-+      }
++    Element* hit = document.ElementFromPoint(width * fx, height * fy);
++    if (!hit) {
++      continue;
++    }
++    if (std::optional<bool> dark_there = CraPageLooksDarkAt(hit)) {
++      ++(*dark_there ? dark : light);
 +    }
 +  }
 +  last_root_check_ = base::TimeTicks::Now();
@@ -140,13 +177,15 @@
 +  if (!root_candidate_dark_ || dark + light == 0) {
 +    return;
 +  }
-+  SetRootPaintsDark(dark > light);
++  // Darkened once, a page goes back to its own look only when nearly all of it
++  // is dark, so a close call doesn't turn it back and forth.
++  SetRootPaintsDark(root_paints_dark_ ? dark > light : dark >= light + 3);
 +}
 +
  void StyleEngine::ViewportDefiningElementDidChange() {
    // Guarded by if-test in UpdateStyleAndLayoutTree().
    DCHECK(GetDocument().documentElement());
-@@ -4594,7 +4708,8 @@
+@@ -4594,7 +4747,8 @@
    mojom::blink::PreferredContrast old_preferred_contrast = preferred_contrast_;
    preferred_contrast_ = settings->GetPreferredContrast();
    bool old_force_dark_mode_enabled = force_dark_mode_enabled_;

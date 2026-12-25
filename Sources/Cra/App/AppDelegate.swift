@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         engine.safariEngineCommand = { [weak self] in self?.main?.safariEngineCommandTitle }
         // Its extensions, as "Extension: <name>" rows (#1580).
         engine.extensionCommands = { [weak self] in self?.main?.extensionCommandItems ?? [] }
+        engine.groupMakerIcon = { [weak self] in self?.main?.keepsGroupMakerIcon($0, group: $1) ?? false }
         suggestionEngine = engine
         return engine
     }
@@ -572,6 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 for u in urls { self.openExternalURL(u) }
             }
         }
+        watchGraphicsFallback()
         let urls = pendingURLs
         pendingURLs = []
         for u in urls { openExternalURL(u) }
@@ -1198,6 +1200,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if missionControl { CraLog.note("coming forward from Mission Control: the window picked stays in front") }
         guard LittleWindowRaise.staysBehindForLink(activationFlags: flags, missionControl: missionControl),
               let before = beforeComingForward else { return }
+        let sizes = Dictionary(NSApp.windows.filter(\.isVisible).map { ($0.windowNumber, $0.frame.size) }, uniquingKeysWith: { first, _ in first })
+        if let pointer = CGEvent(source: nil)?.location,
+           LittleWindowRaise.pickedInStageManager(pointer: pointer, stack: before.stack, realSizes: sizes, pid: getpid()) {
+            CraLog.note("coming forward from Stage Manager: the window picked stays in front")
+            return
+        }
         let behind = BrowserWindowsBehind(comingForward: NSApp.windows, stack: before.stack,
                                           displays: MainWindowController.activeDisplayBounds())
         behind.keepBehind()

@@ -19,21 +19,15 @@ final class CommandInputCell: NSTextFieldCell {
 
     override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
 
-    /// What the editor fills selected text with (#1759), put back each time editing starts: AppKit sets the editor up
-    /// for the cell then, the system's selection colour with it.
-    var selectionFill: NSColor? {
-        didSet { applySelectionFill(to: editor) }
+    /// AppKit restores the system selection attributes each time editing starts (#1759).
+    var selection: [NSAttributedString.Key: NSColor] = [:] {
+        didSet { editor.selectedTextAttributes = selection }
     }
 
     override func setUpFieldEditorAttributes(_ textObj: NSText) -> NSText {
         let text = super.setUpFieldEditorAttributes(textObj)
-        applySelectionFill(to: text as? NSTextView)
+        if !selection.isEmpty { (text as? NSTextView)?.selectedTextAttributes = selection }
         return text
-    }
-
-    private func applySelectionFill(to editor: NSTextView?) {
-        guard let selectionFill, let editor else { return }
-        editor.selectedTextAttributes = [.backgroundColor: selectionFill]
     }
 }
 

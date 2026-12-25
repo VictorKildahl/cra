@@ -96,7 +96,7 @@ enum LittleMetrics {
     static let minSize = NSSize(width: 480, height: 360)
 }
 
-/// The Little Window's fixed colours: its tips, toast and ⌥⌘N's card, and the padlock. The strip and the
+/// The Little Window's fixed colours: its tips, toast and dark ⌥⌘N card, and the padlock. The strip and the
 /// "Open in" menu take theirs from the page and the Mac's appearance (CraCore LittleChromeTones).
 enum LittlePalette {
     /// The open padlock for an http page (Arc's `hasInsecureContext`): orange on a pale orange wash.
@@ -341,10 +341,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// 490 × 329 pt at the top right of the screen, with no strip, traffic lights or page. A row that
     /// opens a page turns it into the full window (`expandCard`); anything else that closes the bar
     /// fades it out (`dismissCard`).
-    private(set) var isCard = false
+    var isCard: Bool { shell.isCard }
     var cardFading = false
 
-    /// A page keeps the strip's opening appearance (#1178), even when opened from the dark card.
+    /// The card and the page it opens keep the strip's opening appearance (#1178).
     private var pageAppearance: NSAppearance? {
         NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
     }
@@ -490,7 +490,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             // host has no URL yet but is a page.
             if let url, url.isEmpty || url == "about:blank", adoptedBrowser == nil { enterCard() } else { placeWindow() }
         }
-        window.appearance = isPeek || isCard ? NSAppearance(named: .darkAqua) : pageAppearance
+        window.appearance = isPeek ? NSAppearance(named: .darkAqua) : pageAppearance
         if let handoff {
             let presentation = MCPHandoffBanner.presentation(
                 agentName: handoff.agentName,
@@ -920,8 +920,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     private func enterCard() {
         guard let window else { return }
-        isCard = true
-        shell.isCard = true
+        shell.showCard(dark: state.openedDark)
         shell.hidesBar = true
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(type)?.isHidden = true }
         // Arc's card isn't resized; its edges would offer it.
@@ -935,8 +934,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// the page.
     func expandCard() {
         guard isCard, let window else { return }
-        isCard = false
-        window.appearance = pageAppearance
         commandHost.card = nil
         commandPanel.appearance = nil
         shell.isCard = false

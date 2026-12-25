@@ -1,0 +1,24 @@
+# promise: #2326
+# Dark websites on, Gmail in a theme with a dark body: the mail in its white panel has black margins, a white column and
+# dark boxes. What the page looks like was read from the mail under five points of the window, so all of Gmail went from
+# dark to white and back as the mail scrolled. The app's panel around what scrolls decides: it stays dark throughout.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-mail-scroll.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# The app's light chip above the mail, drawn dark, at the top of the mail: black margins and the white column.
+cra://debug?pagePixel=chip-top&x=20&y=20
+expect-log Cra page pixel chip-top: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+# A dark box fills the middle: every point of the window is on something dark of the mail's.
+cra://debug?pageJS=document.getElementById('scroller').scrollTop=1700;document.body.style.width='99%25'
+wait 2
+cra://debug?pagePixel=chip-box&x=20&y=20
+expect-log Cra page pixel chip-box: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$
+# On to the white column again.
+cra://debug?pageJS=document.getElementById('scroller').scrollTop=3200;document.body.style.width='98%25'
+wait 2
+cra://debug?pagePixel=chip-column&x=20&y=20
+expect-log Cra page pixel chip-column: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$

@@ -1,0 +1,5 @@
+#2673  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aWindowGoingToOrFromTheDockHasTheSystemShadow  0ab8408b4b77
+#2673  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theLineIsMacOS27sOnMacOS27  b34065c51926
+#2673  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theWindowHasLandedBeforeItsShadowIsDrawnAgain  de1606da11e0
+#2673  Tests/Scenarios/window-rim-macos27.scenario  08c6204d1ed1
+#2673  Tests/Scenarios/window-shadow-dock.scenario  a80d3c51dc61

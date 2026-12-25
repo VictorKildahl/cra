@@ -4,8 +4,8 @@ import Foundation
 /// Tab groups an extension makes in the engine (chrome.tabs.group: Claude in Chrome's, while it works) as groups in the
 /// sidebar on Open folders on cards. CraCore's `EngineTabGroup` decides where a group goes and what a later change from
 /// the engine does to it; this applies that to the store. The engine's group ids live here, in memory only, so after a
-/// relaunch a group shown before is a plain group of the person's. Nothing goes back to the engine: a rename, a color
-/// or a tab the person drags in or out stays in Cra's sidebar.
+/// relaunch a group shown before is the person's, and keeps only its extension's icon (GroupIcon). Nothing goes back to
+/// the engine: a rename, a color or a tab the person drags in or out stays in Cra's sidebar.
 @MainActor
 final class EngineTabGroups {
     static let shared = EngineTabGroups()
@@ -29,9 +29,17 @@ final class EngineTabGroups {
         CraEngineRuntime.setExtensionTabGroupHandler { id, title, color, pages in
             MainActor.assumeIsolated {
                 let groups = EngineTabGroups.shared
-                groups.changed(id, EngineTabGroup.Event(title: title, color: color, tabs: pages.compactMap(groups.tabID)))
+                groups.changed(id, EngineTabGroup.Event(title: title, color: color, tabs: pages.compactMap(groups.tabID),
+                                                        maker: Self.maker(of: id)))
             }
         }
+    }
+
+    /// The id of the extension that made the engine group `id`: nil once the group closed, and on an engine built before
+    /// -11, which doesn't note it.
+    private static func maker(of id: String) -> String? {
+        guard CraEngineRuntime.responds(to: #selector(CraEngineRuntime.extensionThatMadeTabGroup(_:))) else { return nil }
+        return CraEngineRuntime.extensionThatMadeTabGroup(id)
     }
 
     /// The engine group `id` changed, or closed when `event` has no tabs. cra://debug?engineGroup= calls it as the
@@ -48,6 +56,7 @@ final class EngineTabGroups {
                                                  folderTitles: titles) else { return }
             let group = store.createFolder(named: made.name, in: made.parent, index: made.index).id
             store.setGroupColor(made.color, for: group)
+            store.setGroupMaker(made.maker, for: group)
             store.moveItems(made.tabs, to: group, index: nil)
             var linked = made.link(group: group, event: event)
             // As the store saved them, so the next change tells the person's name and color from Cra's.

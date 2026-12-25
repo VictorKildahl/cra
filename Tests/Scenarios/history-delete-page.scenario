@@ -1,0 +1,39 @@
+# A page deleted on chrome://history leaves Cra's own history too. Before, Chromium deleted it and Cra's history.json,
+# which ⌘T and history_search read, still had it. The list's delete goes through the page's own handler, as its menu's
+# Delete from history does; the groups' through theirs. A page visited today and deleted there is gone from both
+# histories, one that wasn't deleted stays, and a relaunch brings nothing back.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=zqgone
+until-log cra://debug?historyHas=zqgone history has zqgone: 1$
+cra://open?url=${PAGE}?n=zqgroup
+until-log cra://debug?historyHas=zqgroup history has zqgroup: 1$
+cra://open?url=${PAGE}?n=zqkept
+until-log cra://debug?historyHas=zqkept history has zqkept: 1$
+until-log cra://debug?chromiumHistory=zqgone chromium history zqgone: \S*zqgone .*visits=1
+
+cra://open?url=chrome://history
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'history-page-'+document.readyState+'-'+!!document.querySelector('history-app')"} "value":"history-page-complete-true"
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(m=>m.BrowserProxyImpl.getInstance().handler.removeVisits([{url:'${PAGE}?n=zqgone',timestamps:[Date.now()]}])).then(()=>'deleted in the list')","awaitPromise":true}
+expect-log "value":"deleted in the list"
+# Its own word for each readout, so a line from before the delete can't answer for it.
+until-log cra://debug?historyHas=?n=zqgone history has \?n=zqgone: 0$
+until-log cra://debug?chromiumHistory=zqgone chromium history zqgone: none$
+
+# The groups' delete, sent as Delete from history in a group sends it: the visit, with its address and time, to the
+# groups' own handler. The visit comes from the list's query, because a search of the groups doesn't always find a page
+# that was opened a moment ago. The handler answers success for a visit it doesn't have too, so Chromium is asked as well.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"import('chrome://history/history.js').then(async m=>{const found=(await m.BrowserProxyImpl.getInstance().handler.queryHistory('zqgroup',10,null,null,true,true,[])).results.value.filter(e=>e.url.includes('zqgroup'));const visits=found.map(e=>({visitId:0n,normalizedUrl:e.url,urlForDisplay:e.url,pageTitle:e.title,titleMatchPositions:[],urlForDisplayMatchPositions:[],rawVisitData:{url:e.url,visitTime:{internalValue:BigInt(Math.round(e.time*1000))+11644473600000000n}},duplicates:[],relativeDate:'',annotations:[],isKnownToSync:false,debugInfo:{},hasUrlKeyedImage:false}));const done=await m.historyClustersBrowserProxyFactory.getInstance().handler.removeVisits(visits);return 'deleted in a group: '+(done.success?visits.length:'refused')})","awaitPromise":true}
+expect-log "value":"deleted in a group: 1"
+until-log cra://debug?chromiumHistory=zqgroup chromium history zqgroup: none$
+until-log cra://debug?historyHas=?n=zqgroup history has \?n=zqgroup: 0$
+
+cra://debug?historyHas=?n=zqkept
+expect-log history has \?n=zqkept: 1$
+relaunch
+until-log cra://debug?historyHas=n=zqkept history has n=zqkept: 1$
+cra://debug?historyHas=n=zqgone
+expect-log history has n=zqgone: 0$
+reject-log fault:

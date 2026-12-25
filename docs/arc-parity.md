@@ -91,7 +91,7 @@ Arc's actions (Settings ▸ Shortcuts, 106 rows) that Cra has no action for:
 | Expand Current Split | — | done | View ▸ Expand Current Split and the command bar ("expand", "maximize"), no default shortcut, as in Arc 1.172.2 (measured live 11 Nov 2026, docs/arc-reverse-engineering.md "Expand Current Split"). The focused pane takes the window and the others keep the 220 pt minimum, stored as width factors 1 and 0; laid out in one frame. Cra's pane minimum went from 200 to Arc's 220 pt with it. |
 | Drag a tab onto the page to split | drag a sidebar tab over the page | done | Arc 1.173.1, measured with real drags (13 Nov 2026, docs/arc-reverse-engineering.md "Drag and drop"): on a lone page the nearest edge opens an empty pane there, left or right side by side, top or bottom stacked; in a split a pane's sides (a fifth each) and the gaps open one between panes, and a pane's middle rings it to be replaced (it goes back to the sidebar). Nothing next to the sidebar (40 pt), no fifth pane. The page shows the tab from before the press while the drag offers a split, and the drag image is Arc's dark card. *Cra's own (Victor, 13 Nov 2026, #419):* a page's link does the same near a pane's edge (60 pt), never replaces a pane, and leaves the rest of the page to the page; Arc takes no link there. Not measured: how far in a pane's edge reaches in a split (Arc: past 20 pt, short of a quarter), the region's colour on light themes. |
 | Drag a pane by its toolbar to rearrange a split | drag a pane's toolbar over the panes | done (*Cra's own*) | The pane lifts out as the card a dragged tab has, an empty place shows where it would land and says so ("Add Bottom Split", with "Stack panes in a split" on, as for a dragged tab), and the others slide to make room (`SplitPaneMove`, `SplitPaneSlide`). A pane's middle takes its place; the top or bottom of two panes turns the split the other way; with three or more, a pane's top or bottom stacks (Links ▸ "Stack panes in a split") and the side of a stack opens a column. Nothing is stored until it is let go; Escape, or letting go outside the panes, puts it back. Swap Panes slides the same way. Scenarios split-pane-move, split-swap-slides. |
-| Hold a dragged tab at the sidebar's edge to change space | drag a sidebar tab to the sidebar's left or right edge and hold it there | done | Arc's `TablistEdgeDragController` (fields `timer`, `proposedDirection: Direction` = `next`/`previous`, `lastDragPosition`, `switchThreshold`, read from its Swift metadata 17 Nov 2026) pages the sidebar while a tab is held at its edge (#499, a user's muscle memory from Arc). Cra (`SidebarEdgeDrag`): the right edge, from 6 pt inside the sidebar to 30 pt over the page or past the window, pages to the next space and the left edge to the previous one, every 0.5 s the tab stays, stopping at the first and last space; the drag goes on in the new space's list. Not measured: Arc's `switchThreshold` (0.5 s is Cra's space-icon wait), the band's width, whether Arc wraps past the last space, any highlight at the edge. |
+| Hold a dragged tab at the sidebar's edge to change space | drag a sidebar tab to the sidebar's left or right edge and hold it there | done | Arc's `TablistEdgeDragController` (fields `timer`, `proposedDirection: Direction` = `next`/`previous`, `lastDragPosition`, `switchThreshold`, read from its Swift metadata 17 Nov 2026) pages the sidebar while a tab is held at its edge (#499, a user's muscle memory from Arc). Cra (`SidebarEdgeDrag`): the right edge, from 6 pt inside the sidebar to 30 pt over the page or past the window, pages to the next space and the left edge to the previous one, every 0.5 s the tab stays, stopping at the first and last space; the drag goes on in the new space's list. A two-finger swipe under a drag stops at the same ends: the Library and New Space take no dragged tab, so neither opens (`SidebarSwipeEnds`, scenario sidebar-drag-swipe-ends; not measured in Arc). Not measured: Arc's `switchThreshold` (0.5 s is Cra's space-icon wait), the band's width, whether Arc wraps past the last space, any highlight at the edge. |
 | Open Extensions | ⌘E (hold ⌘, tap E to step through, let go to open: #709) | done |
 | Show Little Arc "Open In" Menu | ⇧⌘O | done |
 | Open Little Arc or Peek in… | ⌘O | done | 11 Nov, Arc 1.172.2: Tabs ▸ "Open in <space>" after Pin Tab, with the space's icon, shown only while a Little Window or Peek is in front, out of the Window menu; ⌘O moves the page there at once (the picker is ⇧⌘O). On 9 Dec, Arc 1.176.1 showed “Open in Personal” as plain text in the Little Arc toolbar and added the Space’s 🏠 emoji in Tabs. Cra also uses a text label in the toolbar and shows the destination Space’s configured icon in Tabs. Settings ▸ Shortcuts lists it under Tabs as "Open Little Window or Peek in…". |
@@ -308,6 +308,14 @@ stay as they were
 (`LibraryClickBeside`, scenario library-click-beside). Off, Cra does what Arc 1.176.0 does: that click leaves the Library
 open, and only its back arrow or Esc closes it.
 
+A pick in the command bar with the Library open: when the window shows another tab or another space right after it, by a row
+or by a command such as Restore Last Closed Tab, the Library closes, since it covers the tab list. The row of the tab in
+front, a folder's row, a page that fills an empty tab, and Instant Links, whose own row is in that list, close it too.
+Anything else leaves it open: a command that shows no other tab, one that opens the bar again (Add Split View; the pick
+made there decides), a page opened in the background, in a Little Window or in another app, and an address typed in ⌘L that
+loads in the tab in front (`LibraryCommandBarPick`, scenario command-bar-pick-closes-library). What Arc does there has not
+been looked at.
+
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
 black 7 % on light ones, a 10 % hairline edge, no shadow, 10 pt corners, measured on a running Dia 30 Nov 2026); a folder
@@ -459,9 +467,16 @@ in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in 
 chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
 ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Nothing goes back to the
 extension: a rename, a color or a tab moved in Cra stays in Cra, and a later change from the extension leaves it. Cra
-keeps the engine's group ids in memory only, so after a relaunch the group is a plain one of the person's. Off, none
-shows. It needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
-`EngineTabGroups`, scenario tab-group-from-extension).
+keeps the engine's group ids in memory only, so after a relaunch the group is the person's. In place of its first tab's
+logo, or of Arc's folder with Site icons on folders off, the group shows the icon of the extension that made it, with the
+monochrome icon, the symbol or the image picked for its toolbar button; an icon the extension sets while it runs
+(chrome.action.setIcon) shows on the button only. The command bar's Show in Sidebar row shows the extension's own icon, as
+its "Extension: <name>" row does. That extension is saved as sidebar.json's `groupMaker`, so its icon stays after a
+relaunch; an icon or a folder picked in Change Icon… wins, Max ▸ Add emoji to new tab groups leaves the group alone while
+it shows the extension's icon, and once the extension is removed the logo or the folder is back. Off, none shows. It
+needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
+`EngineTabGroups`, `GroupIcon`, scenarios tab-group-from-extension, tab-group-extension-icon and
+tab-group-extension-icon-tinted).
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

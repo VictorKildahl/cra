@@ -7,6 +7,34 @@ struct LittleCardTests {
     /// Arc's display: 1728 × 1117 pt with a 33 pt menu bar and the Dock hidden.
     let visible = CGRect(x: 0, y: 0, width: 1728, height: 1084)
 
+    /// The card opens in Light even on a dark Space. The same accent is used at full
+    /// opacity on scope pills and over the opaque bar on selected rows.
+    @Test(arguments: ["#6E9A72", "#F8D558", "#010220", "#000000", "#FFFFFF"])
+    func lightCardContrast(_ hex: String) {
+        let space = SpaceTheme(colors: [hex], intensity: 0.7, noise: 0, appearance: "dark")
+        let card = LittleCard.LightTones(theme: space)
+        let focus = CommandBarTones(theme: space, dark: false).selection
+        let row = card.bar.mixed(with: focus.rgb, focus.alpha)
+        func contrast(_ a: RGB, _ b: RGB) -> Double {
+            AskOnPageTone.contrast((a.r, a.g, a.b), (b.r, b.g, b.b))
+        }
+        #expect(contrast(card.selectedText, row) >= AskOnPageTone.minimumContrast)
+        #expect(contrast(card.selectedText, focus.rgb) >= AskOnPageTone.minimumContrast)
+        #expect(contrast(card.secondary, card.bar) >= AskOnPageTone.minimumContrast)
+        #expect(contrast(card.secondary, card.close) >= 3)
+        #expect(card.tileGlyph == space.shadedDark)
+        #expect(contrast(card.tileGlyph, .white) >= 3)
+        #expect(contrast(card.tileGlyph, card.bar) >= 3)
+    }
+
+    /// The pill and the selected query share the site's colour, from X's black to bright brand colours.
+    @Test(arguments: Set(SiteSearch.all.compactMap(\.color)).sorted())
+    func lightCardSiteContrast(_ hex: String) throws {
+        let fill = try #require(HexColor.components(hex))
+        let ink = LittleCard.LightTones.siteText(on: fill)
+        #expect(AskOnPageTone.contrast((ink.r, ink.g, ink.b), fill) >= AskOnPageTone.minimumContrast)
+    }
+
     /// 490 × 329 pt, 20 pt from the screen's right edge and 20 pt below the menu bar: x 1218, y 53
     /// from the top in Arc's capture. Cra opened a 1400 × 900 pt window in the middle.
     @Test(.bug("https://github.com/crabrowser/cra/issues/337"))

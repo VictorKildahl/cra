@@ -42,11 +42,28 @@ enum ContentBlockerTests {
         expect(blocks("alb.reddit.com", on: "news.example.com"), "Reddit's ad host isn't blocked on another site")
     }
 
+    // promise: #2694
+    /// AdAway took these two addresses off its list on 15 Dec 2026 because blocking them broke video playback and a
+    /// login; Cra's copy still had them. Blue Billywig's player loads its videos from cdn. on the sites that embed it, so
+    /// it loads there. Fomo's login is on its own site, where nothing of its own is blocked. Blue Billywig's trackers
+    /// stay blocked, so the list is in force.
+    private static func whatAdAwayUnblockedLoads() {
+        expect(!blocks("cdn.bluebillywig.com", on: "news.example.com"), "Blue Billywig's videos are blocked on the sites that embed them")
+        expect(!blocks("www.usefomo.com", on: "app.usefomo.com"), "Fomo's login is blocked on its own site")
+        expect(blocks("stats.bluebillywig.com", on: "news.example.com"), "Blue Billywig's tracker isn't blocked")
+        // The macOS switches read each source's own file, the iPhone and this test domains.txt: the same in all of them.
+        for file in ["domains", "adaway", "anudeep"] {
+            let hosts = try! String(contentsOfFile: "resources/blocklist/\(file).txt", encoding: .utf8).split(separator: "\n")
+            expect(!hosts.contains("cdn.bluebillywig.com"), "\(file).txt blocks Blue Billywig's videos")
+        }
+    }
+
     static func main() {
         let list = try! String(contentsOfFile: "resources/blocklist/domains.txt", encoding: .utf8)
         let count = list.withCString { cra_blocker_load($0) }
         expect(count > 10_000, "Cra's list loaded \(count) domains")
         redditLoadsWithBlockingOn()
+        whatAdAwayUnblockedLoads()
         print("Content blocker: \(checks) checks passed")
     }
 }

@@ -15,6 +15,8 @@ final class ContentBlocker {
     private(set) var added = MobileBlocklist(text: "")
     /// The full rules of added lists that have more than domains (#570), once read: for the count.
     private(set) var addedFilters: [FilterList] = []
+    /// The added lists' scriptlets and procedural hiding (#2641), which pages run from their next load.
+    private var pageRules = PageRuleScripts.none
     /// How many rule lists the added lists were compiled into: custom-0, custom-1, …
     private var addedLists = 0
     /// What the added lists were last compiled from, so the same domains aren't compiled twice.
@@ -115,6 +117,20 @@ final class ContentBlocker {
     /// The added lists' full rules as read, for `stops`.
     func setAddedFilters(_ lists: [FilterList]) {
         addedFilters = lists
+    }
+
+    func setPageRules(_ scripts: PageRuleScripts) {
+        pageRules = scripts
+    }
+
+    /// The added lists' scriptlets, a user script for every frame of a page on a site with `options`.
+    func scriptletScript(for options: MobileSiteOptions?) -> String? {
+        MobilePageRules.run(on: options) ? pageRules.scriptlets : nil
+    }
+
+    /// What hides the rest on a page that committed on `host`, evaluated in `PageRuleScripts.world`.
+    func proceduralScript(for host: String?, with options: MobileSiteOptions?) -> String? {
+        MobilePageRules.run(on: options) ? pageRules.procedural(for: host) : nil
     }
 
     /// An added list with full rules (#570): the key its compiled rule lists are named by, and its

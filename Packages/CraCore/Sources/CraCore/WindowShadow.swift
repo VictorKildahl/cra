@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Whether a browser window casts the system shadow. Arc's windows do, and so do Cra's, unless Settings ▸ Advanced ▸
 /// Power saving mode is on: then a see-through (vibrant) window drops it. With the shadow, macOS kept redrawing an idle
@@ -12,15 +13,17 @@ public enum WindowShadow {
     /// several times busier than with no shadow, an opaque window, or the shadow drawn once in a window of its own
     /// (12 Dec 2026). So a see-through window's shadow is drawn once (`DrawnShadowLook`), under it, and
     /// looks the same; an opaque window keeps the system's, which costs nothing. In full screen there is none to draw, and
-    /// while the user drags its size the system's follows every frame where a drawn one would trail by one.
+    /// while the user drags its size the system's follows every frame where a drawn one would trail by one. The same goes
+    /// for `inDock`, from the window starting for the Dock until it has landed again: macOS moves its own shadow with the
+    /// window, where the drawn one stood at full size before the window came out of the Dock (#2673).
     public enum Kind: String, Sendable {
         case none, system, drawn
     }
 
-    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false,
+    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false, inDock: Bool = false,
                             macOSMajor: Int = 26, macOSMinor: Int = 0) -> Kind {
         guard casts(seeThrough: seeThrough, powerSaving: powerSaving) else { return .none }
-        return seeThrough && !fullScreen && !liveResize && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
+        return seeThrough && !fullScreen && !liveResize && !inDock && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
             ? .drawn : .system
     }
 
@@ -34,10 +37,42 @@ public enum WindowShadow {
     }
 }
 
+/// A window's way to the Dock and back, during which it has the system's shadow (WindowShadow.kind's `inDock`, #2673).
+/// macOS 26.7 says a window is back once it has landed (measured, 24 Dec 2026). On macOS 27.3 the drawn shadow stood there
+/// from the first frame of the way out, about 0.5 s before the window landed (ikoshura's recording), so it seems to say so
+/// as the window starts. Whichever it is, the window counts as in the Dock for `settle` longer.
+public struct WindowDockTrip: Equatable, Sendable {
+    /// Twice the way out of the Dock.
+    public static let settle: TimeInterval = 1
+
+    private enum Place: Equatable, Sendable {
+        case home, dock
+        /// Out of the Dock, says macOS, since this time.
+        case back(TimeInterval)
+    }
+
+    private var place = Place.home
+
+    public init() {}
+
+    public mutating func willMinimize() { place = .dock }
+    public mutating func didDeminimize(at now: TimeInterval) { place = .back(now) }
+
+    public func inDock(at now: TimeInterval) -> Bool {
+        switch place {
+        case .home: false
+        case .dock: true
+        case .back(let since): now < since + Self.settle
+        }
+    }
+}
+
 /// The light line just inside a window's edge, which macOS draws as part of the system shadow (#1881). A window with the
 /// drawn shadow or none has to draw it itself, else its edge melts into a dark window or desktop behind it. Measured on a
 /// plain titled window at 2x on macOS 26 (screencapture -l, the edge's first pixels against the body): 1 pt of white at 20 %
 /// in Dark (67 over a body of 20), 18 % while the window is not key (62), and 1 px of white at 10 % in Light (237 over 235).
+/// macOS 27 draws it half as bright: 10 % in Dark (53 over 30) and 8 % while not key (48 over 30), still 1 pt wide (TextEdit
+/// at 2x on 27.3.1, ikoshura's captures, #2673). Light was not measured there and keeps macOS 26's.
 public struct WindowRim: Equatable, Sendable {
     /// How opaque the white is.
     public var white: Double
@@ -49,8 +84,10 @@ public struct WindowRim: Equatable, Sendable {
         self.width = width
     }
 
-    public static func look(dark: Bool, active: Bool) -> WindowRim {
-        dark ? WindowRim(white: active ? 0.2 : 0.18, width: 1) : WindowRim(white: 0.1, width: 0.5)
+    public static func look(dark: Bool, active: Bool, macOSMajor: Int = 26) -> WindowRim {
+        guard dark else { return WindowRim(white: 0.1, width: 0.5) }
+        if macOSMajor >= 27 { return WindowRim(white: active ? 0.1 : 0.08, width: 1) }
+        return WindowRim(white: active ? 0.2 : 0.18, width: 1)
     }
 
     /// Whether Cra draws it: wherever the system's shadow, which brings its own, is not on the window. Full screen has

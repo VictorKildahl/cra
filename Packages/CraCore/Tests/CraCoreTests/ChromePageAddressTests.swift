@@ -42,4 +42,28 @@ struct ChromePageAddressTests {
         // Only the scheme: a page about arc:// stays where it is.
         #expect(TypedURL.fromInput("https://example.com/arc://x") == "https://example.com/arc://x")
     }
+
+    @Test func caseInsensitiveASCIIPrefixAndEdgeCases() {
+        #expect(ChromePageAddress.display("") == "")
+        #expect(ChromePageAddress.display("chrome:") == "chrome:")
+        #expect(ChromePageAddress.display("CHROME://Settings/Appearance") == "cra://Settings/Appearance")
+        #expect(ChromePageAddress.display("ChRoMe://flags/#x") == "cra://flags/#x")
+        #expect(ChromePageAddress.display("chrome://\u{0301}x") == "chrome://\u{0301}x")
+        #expect(ChromePageAddress.display("chrome://ü") == "cra://ü")
+        #expect(ChromePageAddress.display("https://example.com/") == "https://example.com/")
+        #expect(ChromePageAddress.typed("") == "")
+        #expect(ChromePageAddress.typed("CRA://settings") == "chrome://settings")
+        #expect(ChromePageAddress.typed("cRa://flags/#a") == "chrome://flags/#a")
+        #expect(ChromePageAddress.typed("ArC://history") == "chrome://history")
+        #expect(ChromePageAddress.typed("arc://\u{0301}x") == "arc://\u{0301}x")
+        #expect(ChromePageAddress.typed("cra://\u{0301}x") == "cra://\u{0301}x")
+        #expect(ChromePageAddress.typed("cra:") == "cra:")
+        #expect(ChromePageAddress.typed("arc:") == "arc:")
+        #expect(ChromePageAddress.typed("https://cra://x") == "https://cra://x")
+        #expect(ChromePageAddress.query("") == "")
+        #expect(ChromePageAddress.query("CHROME://sett") == "cra://sett")
+        #expect(ChromePageAddress.query("chrome://\u{0301}x") == "chrome://\u{0301}x")
+        #expect(ChromePageAddress.query("chrome:") == "chrome:")
+        #expect(ChromePageAddress.query("https://example.com") == "https://example.com")
+    }
 }

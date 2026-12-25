@@ -134,14 +134,6 @@ final class DrawnWindowShadow {
         }
     }
 
-    /// The window is going to the Dock: its shadow goes now, not after the animation.
-    func windowWillMinimize() {
-        shownState = nil
-        guard let panel, panel.isVisible else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
-    }
-
     /// Mission Control may be opening. Nothing is asked before that, and nothing at all on a macOS that puts the shadow back
     /// under its window (ShadowInMissionControl).
     private func missionControlOpening() {

@@ -1,0 +1,52 @@
+# A tab held in a drag while two fingers swipe over the sidebar: the swipe pages between the spaces and stops at the
+# first and the last one (SidebarSwipeEnds). It went on into the Library and to New Space, and neither takes a tab: let
+# go there, it went back where it came from. Without a drag both still open.
+# Beta is held in Home (reorder=, keep=1), then the swipes play through the swipe's own code (swipe=, libraryReveal=).
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":["E0000000-0000-0000-0000-000000000004","F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000023","title":"Outer","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Inner","children":["E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=deep","savedTitle":"Deep"}}}}]}
+cra://debug?windowSize=1280x800
+wait 3
+cra://debug?reorder=held&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000002:0.5&hold=0&keep=1
+expect-log reorder held: ticks=0 places=none$
+# Right on the first space, far enough for the Library: the list gives a little, and Home stays.
+cra://debug?swipe=30,25
+expect-log space swipe lifted 0\.1[0-9] pages out
+until-log cra://debug?themeShown=first Cra theme shown first: space=Home .* library=-
+# A swipe that had the Library more than half in when the drag began: it slides back out.
+cra://debug?libraryReveal=0.7
+expect-log library reveal 0\.70:
+cra://debug?libraryReveal=lift
+expect-log library slid out on [1-9][0-9]* frames
+reject-log library slid in
+until-log cra://debug?themeShown=back Cra theme shown back: space=Home .* library=-
+# A mouse's back button over the sidebar goes no further either (mouse-buttons-library: it opens the Library).
+cra://debug?clickAt=120,400&button=back
+expect-log Cra: mouse back at 120,400: switched space
+wait 2   # nothing may change: the Library would have slid in by now
+cra://debug?themeShown=button
+expect-log Cra theme shown button: space=Home .* library=-
+# Left: the next space, with the tab still held.
+cra://debug?swipe=-30,25
+until-log cra://debug?themeShown=next Cra theme shown next: space=Work .* library=-
+# Left again on the last space, long enough to fill the ring of the "+": no "+", and no New Space at the lift.
+cra://debug?swipe=-8,100
+wait 1.5
+reject-log new space pull: lifted
+reject-log space creation opens
+# The tab lands in Work.
+cra://debug?dragOver=work&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000004:0.1
+expect-log drag over work: insert 0$
+cra://debug?dragDrop=work
+expect-log drag drop work: insert 0$
+wait 0.5
+# With no drag both ends open as before.
+cra://debug?swipe=-8,100
+expect-log new space pull: lifted [0-9.]+ pt out, New Space opens
+cra://dismiss
+wait 1
+cra://action/space1
+wait 1
+cra://debug?swipe=30,25
+expect-log library slid in on [1-9][0-9]* frames
+reject-log fault:

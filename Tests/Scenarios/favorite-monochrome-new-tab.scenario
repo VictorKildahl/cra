@@ -1,0 +1,21 @@
+# promise: #2704
+# "Monochrome tint on glass" stays on the open Favorite while ⌘T's command bar is open. The glass goes to the New Tab row
+# then (active items only), and the Favorite went back to its icon's colour and coloured rim with it, though it was still
+# the open one. Now it keeps the neutral fill and no rim, as before ⌘T. macOS before 26 draws no glass, so the Favorite
+# keeps its usual look there.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"liquidGlassSidebarControls":true,"sidebarGlassActiveOnly":true,"sidebarGlassMonochromeTint":true}
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1
+cra://action/favoriteTab
+until-log cra://debug?sidebarControlMaterials=open&tiles=1 open: (glass tiles=1/1 supported=true rims=0|glass tiles=0/1 supported=false rims=1)
+cra://action/newTab
+until-log cra://debug?sidebarControlMaterials=new-tab-row new-tab-row: .* (supported=true .*newTab=glass@65|supported=false .*newTab=flat)
+until-log cra://debug?sidebarControlMaterials=new-tab&tiles=1 new-tab: glass tiles=0/1 (supported=true rims=0|supported=false rims=1)
+# Escape: the glass comes back to it.
+cra://debug?key=%1B,53,0
+until-log cra://debug?sidebarControlMaterials=back&tiles=1 back: (glass tiles=1/1 supported=true rims=0|glass tiles=0/1 supported=false rims=1)
+# At 0 % there is no glass anywhere, and the Favorite has its usual colours.
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero&tiles=1 zero: glass tiles=0/1 supported=.* rims=1

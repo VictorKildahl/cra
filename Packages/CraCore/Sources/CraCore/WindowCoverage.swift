@@ -166,16 +166,22 @@ public enum WindowCoverage {
 
     /// The Dock's process, as `kCGWindowOwnerName` names it (not localized, so never through L10n).
     static let dockOwner = "Dock"
+    /// The process that draws Mission Control since macOS 27, and Stage Manager.
+    static let windowManagerOwner = "WindowManager"
 
     /// Mission Control or App Exposé is up: the Dock lays its own windows over every display, one at layer 18
-    /// spanning the display (measured on macOS 27, 23 Nov 2026; at other times the Dock has only its wallpaper
-    /// and, unless it hides, its layer-20 window). A full-screen window is then "not visible" and not on screen,
+    /// spanning the display (measured 23 Nov 2026, and still so on macOS 26.7; at other times the Dock has only its wallpaper
+    /// and, unless it hides, its layer-20 window). On macOS 27 the windows are WindowManager's: one at layer 19
+    /// spanning the display while it is open, and one at layer 1500 as it closes on the window picked (measured on
+    /// 27.0.1, 24 Dec 2026, 5 of 5 picks; #2596). A full-screen window is then "not visible" and not on screen,
     /// although it is right there in the Mission Control grid: it isn't out of sight yet, and automatic Picture
     /// in Picture waits until Mission Control closes (#698). `onScreen`: `CGWindowListCopyWindowInfo` of every
     /// on-screen window.
     public static func missionControlShowing(_ onScreen: [[String: Any]]) -> Bool {
         onScreen.lazy.compactMap(Listed.init).contains {
-            $0.owner == dockOwner && $0.layer == missionControlLayer && $0.frame.width >= 400 && $0.frame.height >= 300
+            ($0.owner == dockOwner && $0.layer == missionControlLayer
+                || $0.owner == windowManagerOwner && windowManagerMissionControlLayers.contains($0.layer))
+                && $0.frame.width >= 400 && $0.frame.height >= 300
         }
     }
 
@@ -186,10 +192,13 @@ public enum WindowCoverage {
     /// normal (0), floating (3) or modal (8), are on lower layers, and those still cover.
     static let overlayLayer = 20
 
-    static func coversNothing(_ w: Listed) -> Bool { w.owner == dockOwner || w.layer >= overlayLayer }
+    /// WindowManager's windows are clear too: Mission Control's lie over the whole display while Cra's window is in its grid.
+    static func coversNothing(_ w: Listed) -> Bool { w.owner == dockOwner || w.owner == windowManagerOwner || w.layer >= overlayLayer }
 
     /// The layer of the Dock's window that spans a display while Mission Control or App Exposé is up.
     static let missionControlLayer = 18
+    /// WindowManager's, on macOS 27: while it is open, and as it closes.
+    static let windowManagerMissionControlLayers: Set<Int> = [19, 1500]
 
     /// A window that went off screen while not key waits before its video goes to Picture in Picture (#698):
     /// macOS calls a window not visible as Mission Control starts to open, about 0.7 s before the Dock's windows

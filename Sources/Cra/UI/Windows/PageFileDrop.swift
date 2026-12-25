@@ -58,7 +58,7 @@ enum PageFileDrop {
             var stop = ObjCBool(false)
             for (i, item) in items.enumerated() where !stop.boolValue { block(item, i, &stop) }
         }
-        var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+        var springLoadingHighlight: NSSpringLoadingHighlight = .none
         func resetSpringLoading() {}
     }
 }

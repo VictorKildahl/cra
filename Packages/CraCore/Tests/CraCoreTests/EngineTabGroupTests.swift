@@ -29,6 +29,15 @@ struct EngineTabGroupTests {
         #expect(make(event, [today, x, a, b]) == .init(parent: today.id, index: 2, name: "Research", color: .orange, tabs: [a.id, b.id]))
     }
 
+    /// The group keeps the id of the extension that made it, for its icon; an engine that doesn't say leaves none.
+    @Test func aGroupKeepsTheExtensionThatMadeIt() {
+        var today = SidebarItem.container(.today(spaceID: home))
+        let a = SidebarItem.tab("https://a.example", parent: today.id)
+        today.children = [a.id]
+        #expect(make(.init(title: "Claude", color: 8, tabs: [a.id], maker: "claude"), [today, a])?.maker == "claude")
+        #expect(make(.init(title: "Claude", color: 8, tabs: [a.id]), [today, a]).map { $0.maker == nil } == true)
+    }
+
     /// With cards off the sidebar shows no group from an extension, and a change to one it shows does nothing; a
     /// closed group is forgotten.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))

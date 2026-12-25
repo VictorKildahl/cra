@@ -10,7 +10,8 @@ import Foundation
 ///
 /// The iPhone compiles Cra's own list (resources/blocklist/filters.txt) into its Block Ads rule
 /// list. Lists added under Block Lists go through it too, each compiled into rule lists of its own
-/// (BlocklistRules, MobileBlocklist.customRuleLists).
+/// (BlocklistRules, MobileBlocklist.customRuleLists), their scriptlets and procedural selectors run on
+/// the page instead (ListPageRules, #2641).
 public struct FilterList: Equatable {
     public static func == (a: FilterList, b: FilterList) -> Bool {
         a.blocking == b.blocking && a.hiding == b.hiding && a.exceptions == b.exceptions
@@ -72,11 +73,8 @@ public struct FilterList: Equatable {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("!") || line.hasPrefix("[") { continue }
             if let cosmetic = Self.cosmetic(line) {
-                guard let selector = Self.usableSelector(cosmetic.selector), cosmetic.marker == "##" || cosmetic.marker == "#@#",
-                      let domains = Self.domains(cosmetic.domains, separator: ","), domains.only.isEmpty || domains.unless.isEmpty
-                else { skipped += 1; continue }
+                guard let (selector, domains) = Self.hidingRule(cosmetic) else { skipped += 1; continue }
                 if cosmetic.marker == "#@#" {
-                    guard domains.unless.isEmpty else { skipped += 1; continue }
                     if domains.only.isEmpty { notGeneric.insert(selector) } else { genericExceptions[selector, default: []] += domains.only }
                 } else if domains.only.isEmpty && domains.unless.isEmpty {
                     if genericSeen.insert(selector).inserted { generic.append(selector) }
@@ -386,6 +384,16 @@ public struct FilterList: Equatable {
         ":watch-attr(", ":min-text-length(", ":matches-path(", ":matches-attr(", ":matches-prop(", ":matches-media(",
         ":others(", ":if(", ":if-not(", ":nth-ancestor(", ":remove-attr(", ":remove-class(", ":shadow(",
     ]
+
+    /// A hiding rule or exception as WebKit's rules can apply it; nil for one they can't (`ListPageRules` may).
+    static func hidingRule(_ parts: (domains: Substring, marker: String, selector: String))
+        -> (selector: String, domains: (only: [String], unless: [String]))? {
+        guard let selector = usableSelector(parts.selector), parts.marker == "##" || parts.marker == "#@#",
+              let domains = domains(parts.domains, separator: ","), domains.only.isEmpty || domains.unless.isEmpty,
+              parts.marker == "##" || domains.unless.isEmpty
+        else { return nil }
+        return (selector, domains)
+    }
 
     static func usableSelector(_ selector: String) -> String? {
         let trimmed = selector.trimmingCharacters(in: .whitespaces)

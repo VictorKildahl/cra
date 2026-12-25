@@ -13,4 +13,6 @@
 #2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::ungroupingEveryTabRemovesTheGroup  fb44aa144470
 #2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::withCardsOffNothingShows  97ffe2c311ce
 #2096  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::chromiumsNineColorsMapOntoDiasEight  2139828ee991
+#2096  Tests/Scenarios/tab-group-extension-icon-tinted.scenario  989ece8cf652
+#2096  Tests/Scenarios/tab-group-extension-icon.scenario  33ef30c4cc11
 #2096  Tests/Scenarios/tab-group-from-extension.scenario  5131fef314ad
