@@ -818,6 +818,8 @@ work from a shell. Each command is one MCP session on the same socket, so everyt
 Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and it quits again when agents are done
 (a kept session counts as an agent until its time is over: 30 seconds, or what `--keep` asked for).
 
+    cra ./report.html                          # open a local file directly in Cra (no MCP needed)
+    cra https://example.com                    # open a URL directly in Cra (also `cra open <target...>`)
     cra tools                                  # every tool this Cra offers
     cra tools --schema                         # live enabled tools with full JSON schemas and annotations
     cra --json tools --schema                  # same, wrapped in {"ok": true, "result": [...]}
