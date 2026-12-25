@@ -3195,6 +3195,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// An agent works in the tab out of the user's sight, and its tabs stay behind (MCPServer.keepsPagesTabBehind).
     var agentKeepsTabsBehind: (_ tab: UUID, _ onScreen: Bool) -> Bool = { _, _ in false }
 
+    /// The page of tab `source` (nil: none of this window's) opens another in front of the user's: Cra comes forward for it
+    /// from behind another app (TabActivationRaise.newTabBringsCraForward).
+    var pageOpensInFront: (_ source: UUID?) -> Void = { _ in }
+
     /// An agent's click in a hidden tab doesn't take the user to the tab it opens, nor to one already open there.
     private func agentKeepsBehind(tabsOf source: UUID?) -> Bool {
         source.map { agentKeepsTabsBehind($0, visibleTabIDs.contains($0)) } ?? false
@@ -3487,11 +3491,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
         if reopened, let source { delegate?.browserManagerDidUpdate(source) }
         // Chromium's hidden window doesn't bring Cra forward for the page it opened (#2714): a user's page still does.
-        if TabActivationRaise.newTabBringsCraForward(behind: background, appActive: NSApp.isActive,
-                                                     openedByAgent: source.map { MCPServer.shared.works(in: $0) } ?? false,
-                                                     headless: HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)) {
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        if !background { pageOpensInFront(source) }
         // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
         // pop-up, so it keeps its opener (#1371). Not the tab a ⇧⌘-click asked for (#1771).
         if !background, let source, !clickAsksForTab(in: browser),

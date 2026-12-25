@@ -1714,6 +1714,8 @@ enum BrowserManagerLifecycleTests {
         let page = manager.ensureRuntime(for: agents)!.browser
         manager.agentKeepsTabsBehind = { tab, onScreen in tab == agents && !onScreen }
         let stays = { store.selectedTabID(window: nil) == mine && manager.visibleTabID == mine }
+        var inFront: [UUID?] = []
+        manager.pageOpensInFront = { inFront.append($0) }
 
         let host = manager.browser(page, popupHostForURL: "https://example.test/agent-popup", inBackground: false)
         expect(host != nil && stays() && observer.backgroundTabs.count == 1, "an agent's hidden page opens its pop-up behind the user's tab")
@@ -1731,6 +1733,10 @@ enum BrowserManagerLifecycleTests {
         manager.show(agents, focus: false)
         _ = manager.browser(page, popupHostForURL: "https://example.test/agent-watched", inBackground: false)
         expect(store.selectedTabID(window: nil) != agents, "with the agent's tab on screen its pop-up shows, as any page's")
+        // #2714: only a tab that opens in front asks for Cra to come forward.
+        expect(inFront == [agents], "Cra is asked forward for the pop-up in front, never for one behind: \(inFront.count)")
+        _ = manager.browser(page, popupHostForURL: "https://example.test/agent-command-click", inBackground: true)
+        expect(inFront == [agents], "nor for a ⌘-click's")
     }
 
     /// uBlock Origin chosen in Settings ▸ Privacy: a Chromium page gets none of Cra's lists, neither hiding nor `$popup` rules,
