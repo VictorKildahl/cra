@@ -184,7 +184,7 @@ final class MCPPage {
     var references = MCPReferences()
     private var snapshotHistory = MCPSnapshotHistory()
     var fields = MCPFieldReadback()
-    var pendingNavigation: (document: String, url: String)?
+    var pendingNavigation = MCPPendingNavigation()
     /// Cached isolated inspection world (`cra-mcp-input`) shared across tool calls on this page.
     /// Cleared on main-frame navigation, context destruction, and detach.
     var worldCache = MCPIsolatedWorldCache()
@@ -347,6 +347,7 @@ final class MCPPage {
         downloadObservation = nil
         worldCache.invalidate()
         snapshotHistory.clear()
+        pendingNavigation.clear()
         guard attached else { return }
         attached = false
         browser.agentFocus.attached = false
@@ -446,6 +447,12 @@ final class MCPPage {
             let isMainFrame = frame["parentId"] == nil || frame["parentId"] is NSNull
             worldCache.didNavigateFrame(isMainFrame: isMainFrame)
             guard isMainFrame else { return }
+            pendingNavigation.didNavigateFrame(
+                isMainFrame: true,
+                loaderID: frame["loaderId"] as? String,
+                url: frame["url"] as? String,
+                urlFragment: frame["urlFragment"] as? String
+            )
             snapshotHistory.didNavigate()
             Self.blockerStore.didNavigate(for: id, isMainFrame: true)
             if capturingConsole { console.didNavigate() }
@@ -771,11 +778,11 @@ final class MCPPage {
                 _ = try await enableNetworkCapture(cdp)
             }
             let before = try await cdp.frame()
-            pendingNavigation = (before["loaderId"] as? String ?? "", before["url"] as? String ?? "")
+            pendingNavigation.begin(loaderID: before["loaderId"] as? String, url: before["url"] as? String)
             do {
                 let result = try await cdp.call("Page.navigate", ["url": url], timeout: 10)
                 if let error = result["errorText"] as? String { throw MCPCDP.Failure(message: error) }
-            } catch { pendingNavigation = nil; throw error }
+            } catch { pendingNavigation.clear(); throw error }
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
@@ -791,6 +798,7 @@ final class MCPPage {
             do { _ = try await cdp.call("Page.handleJavaScriptDialog", params, timeout: 5) }
             catch { throw MCPCDP.Failure(message: dialog == nil ? "No JavaScript dialog is open in this tab." : error.localizedDescription) }
             Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
+            pendingNavigation.didHandleDialog(accept: accept, type: dialog?["type"] as? String)
             disablePendingStyleDomains()
             var result: [String: Any] = ["status": accept ? "accepted" : "dismissed"]
             if let dialog { result["dialog"] = dialog }
@@ -888,7 +896,7 @@ final class MCPPage {
         case "page_history":
             let action = arguments["action"] as! String
             let before = try await cdp.frame()
-            pendingNavigation = (before["loaderId"] as? String ?? "", before["url"] as? String ?? "")
+            pendingNavigation.begin(loaderID: before["loaderId"] as? String, url: before["url"] as? String)
             do {
                 if action == "reload" { browser.reload() }
                 else {
@@ -897,10 +905,10 @@ final class MCPPage {
                         throw MCPCDP.Failure(message: "History unavailable.")
                     }
                     let index = current + (action == "back" ? -1 : 1)
-                    guard entries.indices.contains(index), let entry = entries[index]["id"] as? Int else { pendingNavigation = nil; throw MCPCDP.Failure(message: "No history entry in that direction.", code: .invalidArgument) }
+                    guard entries.indices.contains(index), let entry = entries[index]["id"] as? Int else { pendingNavigation.clear(); throw MCPCDP.Failure(message: "No history entry in that direction.", code: .invalidArgument) }
                     _ = try await cdp.call("Page.navigateToHistoryEntry", ["entryId": entry])
                 }
-            } catch { pendingNavigation = nil; throw error }
+            } catch { pendingNavigation.clear(); throw error }
             return try MCPCDP.content(["status": "navigation_requested"])
         default: throw MCPCDP.Failure(message: "Unsupported page operation.")
         }
@@ -979,8 +987,10 @@ final class MCPPage {
         ))
     }
 
-    /// Clears armed mocks, disables network/console capture, and wipes retained logs before user handoff.
+    /// Clears armed mocks, disables network/console capture, wipes retained logs, and clears
+    /// any pending navigation before user handoff.
     func clearAndPauseObservation() {
+        pendingNavigation.clear()
         clearMocks()
         if networkLog.isCapturing || !networkUsers.isEmpty {
             networkUsers.removeAll()
@@ -2336,7 +2346,7 @@ final class MCPPage {
             throw MCPCDP.Failure(message: "Give one URL condition: url or urlPrefix.", code: .invalidArgument)
         }
         // A failed/cancelled wait must not permanently fence subsequent inspection of this tab.
-        defer { pendingNavigation = nil }
+        defer { pendingNavigation.clear() }
         let literal = String(decoding: try JSONSerialization.data(withJSONObject: arguments), as: UTF8.self)
         let expression = """
         (() => {
@@ -2375,7 +2385,7 @@ final class MCPPage {
             try cdp.check()
             do {
                 let current = try await cdp.frame()
-                let navigationReady = pendingNavigation.map { current["loaderId"] as? String != $0.document || current["url"] as? String != $0.url } ?? true
+                let navigationReady = pendingNavigation.isReady(loaderID: current["loaderId"] as? String, url: current["url"] as? String)
                 if navigationReady {
                     let observation = try await cdp.inspect(expression, frame: current) as? String
                     if observation == "matched" { return try MCPCDP.content(["status": "matched"]) }
