@@ -30,9 +30,8 @@ public struct QuickActionInvocation: Equatable, Sendable {
             }};
             """
         // No session origins are granted. A failed invocation leaves the original command-bar query untouched.
-        guard let result = try? LiveFolderPluginProcess.invoke(executable: executable, script: wrapped, method: "run",
-                                                               input: data, origins: [], timeout: timeout,
-                                                               fetch: { _ in throw LiveFolderPluginError.executionFailed("Quick Actions cannot fetch") }),
+        guard let result = try? LiveFolderPluginProcess.invokeQuickAction(
+            executable: executable, script: wrapped, input: data, timeout: timeout),
               let value = try? JSONDecoder().decode(String.self, from: result), value.utf8.count <= 8192 else { return nil }
         return QuickActions.validURL(value)
     }

@@ -3,8 +3,8 @@ import JavaScriptCore
 import Darwin
 
 // Runs either:
-// 1. Zero-arg mode (live folder plugins & quick actions): unchanged single-request synchronous host.
-// 2. `--worker --ppid <pid>` mode: persistent sandboxed host with a fresh JSContext per request.
+// 1. Zero-arg mode (Live Folder plugins): unchanged single-request synchronous host.
+// 2. `--worker --ppid <pid>` mode: persistent sandboxed Quick Action host with a fresh JSContext per request.
 // 3. `--mcp-repl --ppid <pid>` mode: isolated async JavaScriptCore sandbox for `browser_repl`.
 
 /// <sandbox.h>, which Swift doesn't import. Chromium's helpers use the same call.
@@ -14,7 +14,6 @@ private func sandbox_init(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 
 // MARK: - Zero-arg Live Folder Plugin Host (unchanged)
 
-private var errorState: [String: String] = [:]
 
 private func send(_ value: [String: Any]) throws {
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
@@ -37,9 +36,8 @@ private func enterSandbox(_ context: JSContext) throws {
     }
 }
 
-private func executePluginRequest(_ line: String, sendFetch: @escaping (String) -> String) -> (ok: Bool, transportClosed: Bool) {
+private func executePluginRequest(_ line: String, sendFetch: @escaping (String) -> String) -> Bool {
     var localErrorState: [String: String] = [:]
-    var transportClosed = false
     do {
         guard let data = line.data(using: .utf8),
               let request = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -55,13 +53,7 @@ private func executePluginRequest(_ line: String, sendFetch: @escaping (String) 
             exception = value?.toString() ?? "JavaScript exception"
             localErrorState = value?.forProperty("state")?.toDictionary() as? [String: String] ?? [:]
         }
-        let fetch: @convention(block) (String) -> String = { request in
-            let response = sendFetch(request)
-            if response == "{\"error\":\"Session transport closed\"}" || response == "{\"error\":\"Session transport failed\"}" {
-                transportClosed = true
-            }
-            return response
-        }
+        let fetch: @convention(block) (String) -> String = { sendFetch($0) }
         context.setObject(fetch, forKeyedSubscript: "__sessionFetch" as NSString)
         context.evaluateScript("""
             const cra = Object.freeze({session: Object.freeze({fetch(url, options = {}) {
@@ -92,13 +84,10 @@ private func executePluginRequest(_ line: String, sendFetch: @escaping (String) 
             throw NSError(domain: "CraPluginHost", code: 4, userInfo: [NSLocalizedDescriptionKey: "Plugin returned no result"])
         }
         try send(["type": "result", "json": json])
-        return (true, transportClosed)
+        return true
     } catch {
-        errorState = localErrorState
-        if (try? send(["type": "error", "message": error.localizedDescription, "state": localErrorState])) == nil {
-            transportClosed = true
-        }
-        return (false, transportClosed)
+        try? send(["type": "error", "message": error.localizedDescription, "state": localErrorState])
+        return false
     }
 }
 
@@ -122,9 +111,9 @@ private func runLiveFolderPlugin() -> Never {
             throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
         }
         let outcome = executePluginRequest(line, sendFetch: runSessionFetch)
-        exit(outcome.ok ? 0 : 1)
+        exit(outcome ? 0 : 1)
     } catch {
-        try? send(["type": "error", "message": error.localizedDescription, "state": errorState])
+        try? send(["type": "error", "message": error.localizedDescription, "state": [:]])
         exit(1)
     }
 }
@@ -152,11 +141,10 @@ private func runPluginWorker() -> Never {
     }
 
     while let line = readLine() {
-        let transportClosed = autoreleasepool { () -> Bool in
-            executePluginRequest(line, sendFetch: runSessionFetch).transportClosed
-        }
-        if transportClosed {
-            break
+        autoreleasepool {
+            _ = executePluginRequest(line) { _ in
+                #"{"error":"Quick Actions cannot fetch"}"#
+            }
         }
     }
     exit(0)

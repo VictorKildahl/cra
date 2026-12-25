@@ -25,7 +25,7 @@ public struct LiveFolderPluginResponse: Codable, Sendable {
 public enum LiveFolderPluginProcess {
     private static let pool = LiveFolderPluginWorkerPool()
 
-    /// Shuts down all idle persistent plugin host workers immediately.
+    /// Ends the idle Quick Action host.
     public static func shutdownWorkers() {
         pool.shutdownAll()
     }
@@ -33,27 +33,39 @@ public enum LiveFolderPluginProcess {
     public static func invoke(executable: URL, script: String, method: String, input: Data,
                               origins: [LiveFolderSessionOrigin], posts: [String] = [], timeout: TimeInterval = 30,
                               fetch: (LiveFolderPluginRequest) throws -> LiveFolderPluginResponse) throws -> Data {
+        try run(executable: executable, script: script, method: method, input: input, origins: origins,
+                posts: posts, timeout: timeout, persistent: false, fetch: fetch)
+    }
+
+    static func invokeQuickAction(executable: URL, script: String, input: Data, timeout: TimeInterval) throws -> Data {
+        try run(executable: executable, script: script, method: "run", input: input, origins: [],
+                posts: [], timeout: timeout, persistent: true) { _ in throw failure("Quick Actions cannot fetch") }
+    }
+
+    private static func run(executable: URL, script: String, method: String, input: Data,
+                            origins: [LiveFolderSessionOrigin], posts: [String], timeout: TimeInterval,
+                            persistent: Bool, fetch: (LiveFolderPluginRequest) throws -> LiveFolderPluginResponse) throws -> Data {
         let inputObject = try JSONSerialization.jsonObject(with: input, options: [.fragmentsAllowed])
         let invocation = try JSONSerialization.data(withJSONObject: ["script": script, "method": method, "input": inputObject])
         let payload = invocation + Data([10])
 
         var retriedIdleCrash = false
         while true {
-            let acquired = try pool.acquire(executable: executable)
+            let acquired = persistent ? try pool.acquire(executable: executable)
+                : (worker: try LiveFolderPluginWorker(executable: executable, persistent: false), reused: false)
             let worker = acquired.worker
+            let timedOut = RunDeadline()
             var keepAlive = false
             defer {
-                if keepAlive {
+                if timedOut.finish() && persistent && keepAlive && worker.bufferIsEmpty {
                     pool.release(worker, executable: executable)
                 } else {
                     worker.terminate()
                 }
             }
 
-            let timedOut = LockedFlag()
             let watchdog = DispatchWorkItem {
-                timedOut.set()
-                worker.killIfAlive()
+                if timedOut.expire() { worker.killIfAlive() }
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
             defer { watchdog.cancel() }
@@ -133,14 +145,26 @@ public enum LiveFolderPluginProcess {
     }
 }
 
-private final class LockedFlag: @unchecked Sendable {
+private final class RunDeadline: @unchecked Sendable {
     private let lock = NSLock()
     private var flag = false
 
-    func set() {
+    private var finished = false
+
+    // Exactly one side can claim the run, even if cancellation races watchdog startup.
+    func finish() -> Bool {
         lock.lock()
+        defer { lock.unlock() }
+        finished = true
+        return !flag
+    }
+
+    func expire() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !finished else { return false }
         flag = true
-        lock.unlock()
+        return true
     }
 
     var isSet: Bool {
@@ -166,12 +190,14 @@ private final class LiveFolderPluginWorker: @unchecked Sendable {
     private var buffer = Data()
     private var closed = false
 
-    init(executable: URL) throws {
+    var bufferIsEmpty: Bool { buffer.isEmpty }
+
+    init(executable: URL, persistent: Bool) throws {
         let process = Process()
         let incoming = Pipe()
         let outgoing = Pipe()
         process.executableURL = executable
-        process.arguments = ["--worker", "--ppid", String(Darwin.getpid())]
+        if persistent { process.arguments = ["--worker", "--ppid", String(Darwin.getpid())] }
         process.standardInput = incoming
         process.standardOutput = outgoing
         process.standardError = FileHandle.nullDevice
@@ -256,75 +282,43 @@ private final class LiveFolderPluginWorker: @unchecked Sendable {
 }
 
 private final class LiveFolderPluginWorkerPool: @unchecked Sendable {
-    private static let maxIdleWorkersPerExecutable = 4
     private let lock = NSLock()
-    private var idle: [String: [LiveFolderPluginWorker]] = [:]
-    private var registeredExitHook = false
+    private var idle: (worker: LiveFolderPluginWorker, executable: URL, token: UUID)?
 
     func acquire(executable: URL) throws -> (worker: LiveFolderPluginWorker, reused: Bool) {
-        let key = executable.standardizedFileURL.path
-        var dead: [LiveFolderPluginWorker] = []
-        var reused: LiveFolderPluginWorker?
-
         lock.lock()
-        if !registeredExitHook {
-            registeredExitHook = true
-            atexit { LiveFolderPluginProcess.shutdownWorkers() }
-        }
-        if var workers = idle[key] {
-            while let candidate = workers.popLast() {
-                if candidate.isAlive {
-                    reused = candidate
-                    break
-                }
-                dead.append(candidate)
-            }
-            if workers.isEmpty {
-                idle.removeValue(forKey: key)
-            } else {
-                idle[key] = workers
-            }
-        }
+        let previous = idle
+        idle = nil
         lock.unlock()
-
-        for worker in dead {
-            worker.terminate()
+        if let previous {
+            if previous.executable == executable && previous.worker.isAlive { return (previous.worker, true) }
+            previous.worker.terminate()
         }
-        if let reused {
-            return (reused, true)
-        }
-        return (try LiveFolderPluginWorker(executable: executable), false)
+        return (try LiveFolderPluginWorker(executable: executable, persistent: true), false)
     }
 
     func release(_ worker: LiveFolderPluginWorker, executable: URL) {
-        guard worker.isAlive else {
-            worker.terminate()
-            return
-        }
-        let key = executable.standardizedFileURL.path
-        var evicted: LiveFolderPluginWorker?
-
+        let token = UUID()
         lock.lock()
-        var workers = idle[key] ?? []
-        if workers.count >= Self.maxIdleWorkersPerExecutable {
-            evicted = worker
-        } else {
-            workers.append(worker)
-            idle[key] = workers
-        }
+        let previous = idle
+        idle = (worker, executable, token)
         lock.unlock()
-
-        evicted?.terminate()
+        previous?.worker.terminate()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30) { [weak self] in
+            self?.shutdownAll(matching: token)
+        }
     }
 
-    func shutdownAll() {
+    func shutdownAll(matching token: UUID? = nil) {
         lock.lock()
-        let all = idle.values.flatMap { $0 }
-        idle.removeAll()
-        lock.unlock()
-        for worker in all {
-            worker.terminate()
+        guard token == nil || idle?.token == token else {
+            lock.unlock()
+            return
         }
+        let previous = idle
+        idle = nil
+        lock.unlock()
+        previous?.worker.terminate()
     }
 }
 #endif
