@@ -764,3 +764,12 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     `blink::WebScopedRunWhileFrozen` lets Cra's own scripts run at once, as DevTools' `Runtime.evaluate` does. A paused
     page (a dialog, the debugger) and one in the back/forward cache still wait. Scenarios
     `frozen-tabs-sleep-together`, `sleep-tabs`.
+- 25 Dec 2026: **engine-159.0.8154.113-26**: Dark websites judges a page by its own layout, not by what scrolls in it
+  (#2326).
+  - Since -10 the five points of the window were read from whatever painted there. In a Gmail theme with a dark body that
+    was the open mail, so a newsletter with black margins and dark boxes turned all of Gmail dark and white as it
+    scrolled or the window was resized. `cra-dark-site-own-theme.patch` now starts at the outermost element that scrolls
+    under each point and takes the background around it (Gmail's panel). Where only the body is painted around it, the
+    nearest background counts as before.
+  - A page that has been darkened goes back to its own look only when at least four of the five points are dark. Scenario
+    `dark-websites-mail-scroll`.
