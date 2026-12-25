@@ -37,8 +37,8 @@ struct MCPPendingNavigationTests {
         #expect(pending.isReady(loaderID: "", url: "") == false)
         #expect(pending.isReady(loaderID: nil, url: nil) == true)
 
-        pending.begin(loaderID: "L1", url: "https://a.test/#same")
-        #expect(pending.current == .init(document: "L1", url: "https://a.test/#same"))
+        pending.begin(frameID: "F1", loaderID: "L1", url: "https://a.test/#same")
+        #expect(pending.current == .init(frameID: "F1", document: "L1", url: "https://a.test/#same"))
 
         pending.clear()
         #expect(pending.current == nil)
@@ -98,9 +98,41 @@ struct MCPPendingNavigationTests {
         #expect(pending.current == nil)
     }
 
+    struct WithinDocumentCase: Sendable {
+        let label: String
+        let storedFrameID: String
+        let frameID: String?
+        let url: String?
+        let shouldClear: Bool
+    }
+
+    static let withinDocumentCases: [WithinDocumentCase] = [
+        WithinDocumentCase(label: "main frame different fragment clears", storedFrameID: "F1", frameID: "F1", url: "https://a.test/#other", shouldClear: true),
+        WithinDocumentCase(label: "main frame pushState url clears", storedFrameID: "F1", frameID: "F1", url: "https://a.test/next", shouldClear: true),
+        WithinDocumentCase(label: "main frame same fragment no-op keeps pending", storedFrameID: "F1", frameID: "F1", url: "https://a.test/#same", shouldClear: false),
+        WithinDocumentCase(label: "subframe different url never clears", storedFrameID: "F1", frameID: "F2", url: "https://a.test/#other", shouldClear: false),
+        WithinDocumentCase(label: "nil frameID never clears", storedFrameID: "F1", frameID: nil, url: "https://a.test/#other", shouldClear: false),
+        WithinDocumentCase(label: "empty stored frameID never clears even on empty event frameID", storedFrameID: "", frameID: "", url: "https://a.test/#other", shouldClear: false),
+        WithinDocumentCase(label: "nil url never clears", storedFrameID: "F1", frameID: "F1", url: nil, shouldClear: false),
+    ]
+
+    @Test(arguments: withinDocumentCases)
+    func didNavigateWithinDocumentClearsOnlyOnMainFrameURLChange(_ testCase: WithinDocumentCase) {
+        let initial = MCPPendingNavigation.State(frameID: testCase.storedFrameID, document: "L1", url: "https://a.test/#same")
+        var pending = MCPPendingNavigation(current: initial)
+        pending.didNavigateWithinDocument(frameID: testCase.frameID, url: testCase.url)
+        #expect(pending.current == (testCase.shouldClear ? nil : initial), "\(testCase.label)")
+    }
+
+    @Test func didNavigateWithinDocumentWhenIdleIsNoOp() {
+        var pending = MCPPendingNavigation()
+        pending.didNavigateWithinDocument(frameID: "F1", url: "https://a.test/#other")
+        #expect(pending.current == nil)
+    }
+
     struct DialogCase: Sendable {
         let label: String
-        let accept: Bool
+        let accept: Bool?
         let type: String?
         let shouldClear: Bool
     }
@@ -108,6 +140,7 @@ struct MCPPendingNavigationTests {
     static let dialogCases: [DialogCase] = [
         DialogCase(label: "dismiss beforeunload clears", accept: false, type: "beforeunload", shouldClear: true),
         DialogCase(label: "accept beforeunload keeps pending", accept: true, type: "beforeunload", shouldClear: false),
+        DialogCase(label: "missing result on closed beforeunload keeps pending", accept: nil, type: "beforeunload", shouldClear: false),
         DialogCase(label: "dismiss alert keeps pending", accept: false, type: "alert", shouldClear: false),
         DialogCase(label: "dismiss confirm keeps pending", accept: false, type: "confirm", shouldClear: false),
         DialogCase(label: "dismiss prompt keeps pending", accept: false, type: "prompt", shouldClear: false),
@@ -117,6 +150,7 @@ struct MCPPendingNavigationTests {
         DialogCase(label: "accept confirm keeps pending", accept: true, type: "confirm", shouldClear: false),
         DialogCase(label: "accept prompt keeps pending", accept: true, type: "prompt", shouldClear: false),
         DialogCase(label: "accept nil dialog type keeps pending", accept: true, type: nil, shouldClear: false),
+        DialogCase(label: "missing result on closed alert keeps pending", accept: nil, type: "alert", shouldClear: false),
     ]
 
     @Test(arguments: dialogCases)

@@ -415,7 +415,11 @@ final class MCPPage {
             let waiters = Self.dialogWaiters.removeValue(forKey: id) ?? [:]
             for fire in waiters.values { fire() }
         case "Page.javascriptDialogClosed":
-            Self.dialogs.removeValue(forKey: id)
+            let closed = Self.dialogs.removeValue(forKey: id)
+            pendingNavigation.didHandleDialog(
+                accept: Self.json(params)?["result"] as? Bool,
+                type: closed?["type"] as? String
+            )
             disablePendingStyleDomains()
         case "Page.fileChooserOpened":
             guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
@@ -461,6 +465,12 @@ final class MCPPage {
                 let url = frame["url"] as? String ?? ""
                 if mockLifecycle.store.shouldClearOnNavigation(to: url) { clearMocks() }
             }
+        case "Page.navigatedWithinDocument":
+            guard let object = Self.json(params) else { return }
+            pendingNavigation.didNavigateWithinDocument(
+                frameID: object["frameId"] as? String,
+                url: object["url"] as? String
+            )
         case "Fetch.requestPaused":
             handleRequestPaused(params)
         case "CSS.styleSheetAdded" where inspectingStyles:
@@ -778,7 +788,11 @@ final class MCPPage {
                 _ = try await enableNetworkCapture(cdp)
             }
             let before = try await cdp.frame()
-            pendingNavigation.begin(loaderID: before["loaderId"] as? String, url: before["url"] as? String)
+            pendingNavigation.begin(
+                frameID: before["id"] as? String,
+                loaderID: before["loaderId"] as? String,
+                url: before["url"] as? String
+            )
             do {
                 let result = try await cdp.call("Page.navigate", ["url": url], timeout: 10)
                 if let error = result["errorText"] as? String { throw MCPCDP.Failure(message: error) }
@@ -896,7 +910,11 @@ final class MCPPage {
         case "page_history":
             let action = arguments["action"] as! String
             let before = try await cdp.frame()
-            pendingNavigation.begin(loaderID: before["loaderId"] as? String, url: before["url"] as? String)
+            pendingNavigation.begin(
+                frameID: before["id"] as? String,
+                loaderID: before["loaderId"] as? String,
+                url: before["url"] as? String
+            )
             do {
                 if action == "reload" { browser.reload() }
                 else {

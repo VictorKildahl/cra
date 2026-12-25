@@ -2,13 +2,16 @@ import Foundation
 
 /// Tracks the pre-navigation main frame so `page_wait` cannot match the old document
 /// before a requested `page_navigate` or `page_history` commits, while clearing stale
-/// state on navigation, detach, observation pause, or a dismissed `beforeunload` dialog.
+/// state on navigation, same-document commit, detach, observation pause, or a dismissed
+/// `beforeunload` dialog.
 public struct MCPPendingNavigation: Sendable, Equatable {
     public struct State: Sendable, Equatable {
+        public let frameID: String
         public let document: String
         public let url: String
 
-        public init(document: String, url: String) {
+        public init(frameID: String = "", document: String, url: String) {
+            self.frameID = frameID
             self.document = document
             self.url = url
         }
@@ -20,8 +23,8 @@ public struct MCPPendingNavigation: Sendable, Equatable {
         self.current = current
     }
 
-    public mutating func begin(loaderID: String?, url: String?) {
-        current = State(document: loaderID ?? "", url: url ?? "")
+    public mutating func begin(frameID: String? = nil, loaderID: String?, url: String?) {
+        current = State(frameID: frameID ?? "", document: loaderID ?? "", url: url ?? "")
     }
 
     public mutating func clear() {
@@ -53,10 +56,22 @@ public struct MCPPendingNavigation: Sendable, Equatable {
         }
     }
 
-    /// Clears pending state only when a `beforeunload` dialog is dismissed, which cancels
-    /// the navigation. Never clears on accept or for other dialog types.
-    public mutating func didHandleDialog(accept: Bool, type: String?) {
-        guard !accept, type == "beforeunload" else { return }
+    /// Clears pending state on a main-frame `Page.navigatedWithinDocument` event only when
+    /// `frameID` matches the captured non-empty main frame ID and the committed URL differs
+    /// from the pre-navigation URL. Never clears for subframes, unknown frame IDs, or
+    /// same-fragment no-op navigations.
+    public mutating func didNavigateWithinDocument(frameID: String?, url: String?) {
+        guard let current, !current.frameID.isEmpty, frameID == current.frameID, let url else { return }
+        if url != current.url {
+            self.current = nil
+        }
+    }
+
+    /// Clears pending state only when a `beforeunload` dialog is explicitly dismissed
+    /// (`accept == false`), which cancels the navigation. Never clears on accept, missing
+    /// result, or other dialog types.
+    public mutating func didHandleDialog(accept: Bool?, type: String?) {
+        guard accept == false, type == "beforeunload" else { return }
         current = nil
     }
 
