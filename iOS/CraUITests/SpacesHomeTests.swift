@@ -112,6 +112,20 @@ final class SpacesHomeTests: BrowserTestCase {
         return found
     }
 
+    /// App Settings ▸ Send Tabs to Your Mac, from the tab row and back to it.
+    private func switchSendTabsOn() {
+        XCTAssertTrue(app.buttons["bar-settings"].waitForExistence(timeout: 5))
+        app.buttons["bar-settings"].tap()
+        let send = app.switches["setting-send-tabs"]
+        scrollUntilHittable(send)
+        XCTAssertEqual(send.value as? String, "0", "off until switched on")
+        send.switches.firstMatch.exists ? send.switches.firstMatch.tap() : send.tap()
+        XCTAssertEqual(send.value as? String, "1")
+        let done = app.buttons["Done"]
+        scrollUntilHittable(done, scrollingDown: true)
+        done.tap()
+    }
+
     /// Leaves the tab on screen for the tab row's "First" card.
     private func switchToTheOtherTab() {
         app.buttons["bar-tabs"].tap()
@@ -158,6 +172,46 @@ final class SpacesHomeTests: BrowserTestCase {
         keep("sent-to-today")
     }
 
+    /// With Send Tabs to Your Mac on, a tab opened from a Space's pinned row is the Mac's own while it stays on the row's site: left there, nothing is
+    /// sent. Once it went on to another site it goes to that Space's Today, as an Arc pinned tab opens another site in a
+    /// new tab.
+    func testARowsTabGoesToTheMacOnceItLeavesTheRowsSite() throws {
+        let folder = try macFolder()
+        let sidebar = SpacesTests.macSidebar.replacingOccurrences(of: "data:text/html,<title>Inbox</title><h1>Inbox</h1>",
+                                                                  with: fixtureBase + "/other-site")
+        XCTAssertNotEqual(sidebar, SpacesTests.macSidebar)
+        try Data(sidebar.utf8).write(to: folder.appendingPathComponent("sidebar.json"))
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", folder.path])
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        switchSendTabsOn()
+        XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+        app.buttons["bar-spaces"].tap()
+        passSharePrompt()
+        let row = app.buttons["space-tab-Inbox"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        waitForPage("Row Page")
+        switchToTheOtherTab()
+        waitForPage("First")
+        sleep(2)
+        XCTAssertTrue(try requests(in: folder, count: 0).isEmpty, "on the row's own site it is the Mac's already")
+
+        app.buttons["bar-tabs"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-' AND label == 'Row Page'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        waitForPage("Row Page")
+        app.webViews.links["Another site"].firstMatch.tap()
+        waitForPage("Plain HTTP Fixture")
+        switchToTheOtherTab()
+        waitForPage("First")
+        let sent = try requests(in: folder)
+        XCTAssertEqual(sent.map(\.action), [.today], "on another site it goes to Today")
+        XCTAssertEqual(sent.first?.spaceID, UUID(uuidString: "00000000-0000-0000-0000-00000000000A"))
+        XCTAssertEqual(sent.first?.url.flatMap(URL.init(string:))?.host, "localhost")
+    }
+
     /// Open To ▸ Search (the default) keeps the Spaces sheet as Arc Search's: no New Tab row. With Send Tabs to Your Mac
     /// off, a tab left sends nothing.
     func testByDefaultTheSheetAndTabsAreAsBefore() throws {
@@ -188,16 +242,7 @@ final class SpacesHomeTests: BrowserTestCase {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", folder.path])
         waitForPage("First")
         app.buttons["bar-tabs"].tap()
-        XCTAssertTrue(app.buttons["bar-settings"].waitForExistence(timeout: 5))
-        app.buttons["bar-settings"].tap()
-        let send = app.switches["setting-send-tabs"]
-        scrollUntilHittable(send)
-        XCTAssertEqual(send.value as? String, "0", "off until switched on")
-        send.switches.firstMatch.exists ? send.switches.firstMatch.tap() : send.tap()
-        XCTAssertEqual(send.value as? String, "1")
-        let done = app.buttons["Done"]
-        scrollUntilHittable(done, scrollingDown: true)
-        done.tap()
+        switchSendTabsOn()
         let card = app.buttons["tab-card-0"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         card.tap()
