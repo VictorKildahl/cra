@@ -22,6 +22,7 @@ enum LiveFolderProviderTests {
         try azureDevOps(azure, executable: executable)
         let rss = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/rss"))
         try rssFeed(rss, executable: executable)
+        try rssTitles(rss, executable: executable)
         let documents = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/documents"))
         try documentsFolder(documents, executable: executable)
         try documentsNotion(documents, executable: executable)
@@ -888,6 +889,17 @@ enum LiveFolderProviderTests {
     }
 
     // MARK: RSS / Atom
+
+    // promise: #2719
+    private static func rssTitles(_ rss: LiveFolderPluginPackage, executable: URL) throws {
+        let feed = try String(contentsOfFile: "Tests/Fixtures/LiveFolders/rss-titles.xml", encoding: .utf8)
+        let snapshot = try refresh(rss, executable: executable, origins: ["https://example.test"], filters: [],
+                                   settings: ["feed": "https://example.test/feed.xml"]) {
+            LiveFolderPluginResponse(status: 200, url: $0.url, body: feed)
+        }.get()
+        check(snapshot.items.map(\.title) == ["1. Café © 2026", "2. Real title", "3. Why a < b and c > d"],
+              "RSS titles show as the feed wrote them")
+    }
 
     private static func rssFeed(_ rss: LiveFolderPluginPackage, executable: URL) throws {
         let origins = ["https://example.test"]
