@@ -755,6 +755,75 @@ try:
           failed_batch)
     batch_peer.close()
     value(client.tool("tab_close", {"tabId": batch_tab}))
+    # Cancelling an in-flight slow-path handoffCapable windowless tab_open must roll back its handoffs entry.
+    # Pipeline tab_open (with viewport + captureNetwork so it enters the async setup Task), tabs_list(ownedOnly=True),
+    # and notifications/cancelled in one write: waitUntil sleeps 50 ms on browser.isCreated, so tabs_list sees the
+    # in-flight tabId before cancellation triggers rollbackWindowlessTab.
+    before_owned_ids = {t["id"] for t in value(client.tool("tabs_list", {"ownedOnly": True}))}
+    client.next_id += 1
+    rollback_open_id = client.next_id
+    client.next_id += 1
+    rollback_list_id = client.next_id
+    client.proc.stdin.write(
+        (
+            json.dumps({
+                "jsonrpc": "2.0",
+                "id": rollback_open_id,
+                "method": "tools/call",
+                "params": {
+                    "name": "tab_open",
+                    "arguments": {
+                        "url": url + "/batch-wake",
+                        "windowless": True,
+                        "handoffCapable": True,
+                        "captureNetwork": True,
+                        "width": 800,
+                        "height": 600,
+                    },
+                },
+            }) + "\n"
+            + json.dumps({
+                "jsonrpc": "2.0",
+                "id": rollback_list_id,
+                "method": "tools/call",
+                "params": {"name": "tabs_list", "arguments": {"ownedOnly": True}},
+            }) + "\n"
+            + json.dumps({
+                "jsonrpc": "2.0",
+                "method": "notifications/cancelled",
+                "params": {"requestId": rollback_open_id},
+            }) + "\n"
+        ).encode()
+    )
+    client.proc.stdin.flush()
+    rollback_replies = {}
+    for _ in range(2):
+        msg = read_one_reply(client)
+        rollback_replies[msg["id"]] = msg
+    rollback_list_msg = rollback_replies[rollback_list_id]
+    cancelled_open_msg = rollback_replies[rollback_open_id]
+    in_flight_handoff_tabs = [
+        t for t in value(rollback_list_msg)
+        if t.get("windowless") and t["id"] not in before_owned_ids
+    ]
+    check("in-flight handoffCapable windowless tab is visible in tabs_list(ownedOnly=True)",
+          len(in_flight_handoff_tabs) == 1, in_flight_handoff_tabs)
+    rolled_back_handoff_id = in_flight_handoff_tabs[0]["id"]
+    check("cancelled slow-path handoffCapable tab_open returns error",
+          cancelled_open_msg["result"].get("isError") is True,
+          cancelled_open_msg)
+    eventually(lambda: all(t["id"] != rolled_back_handoff_id for t in value(client.tool("tabs_list", {"ownedOnly": True}))))
+    check("rolled-back handoffCapable tab is gone from tabs_list(ownedOnly=True)", True)
+    for handoff_action, extra in [("status", {}), ("wait", {"timeoutMs": 1000}), ("cancel", {})]:
+        rollback_handoff_res = client.tool("tab_handoff", {
+            "tabId": rolled_back_handoff_id,
+            "action": handoff_action,
+            **extra,
+        })["result"]
+        check(f"rolled-back handoffCapable tab rejects tab_handoff {handoff_action} with tab_unavailable",
+              rollback_handoff_res.get("isError") is True
+              and rollback_handoff_res.get("structuredContent", {}).get("error", {}).get("code") == "tab_unavailable",
+              rollback_handoff_res)
     shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     image_data = base64.b64decode(shot["content"][0]["data"])
     (folder / "screenshot.jpg").write_bytes(image_data)

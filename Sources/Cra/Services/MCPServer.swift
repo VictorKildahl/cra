@@ -1870,6 +1870,8 @@ extension MCPServer {
         browser.close()
         if agentTabs[id]?.browser === browser { agentTabs.removeValue(forKey: id) }
         if pages[id] === page { pages.removeValue(forKey: id) }
+        handoffs.remove(tabID: id)
+        handoffCardTexts.removeValue(forKey: id)
         detachTabForHeaders(id)
         if workingState.contains(tab: id) {
             workingState.removeTab(id)
