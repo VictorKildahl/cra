@@ -1,0 +1,2 @@
+#2711  Packages/CraCore/Tests/CraCoreTests/PaneBarTests.swift::onlyASplitPanesBarExcludesTitlebarWindowDrag  d52aac7ffc80
+#2711  Tests/Scenarios/split-pane-bar-no-window-drag.scenario  a13f75a7e338

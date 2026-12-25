@@ -11,4 +11,10 @@ struct PaneBarTests {
         #expect(PaneBar.developerHeight == 40)
         #expect(PaneBar.developerHeight > PaneBar.height)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2711"))
+    func onlyASplitPanesBarExcludesTitlebarWindowDrag() {
+        #expect(PaneBar.excludesTitlebarWindowDrag(inSplit: true))
+        #expect(!PaneBar.excludesTitlebarWindowDrag(inSplit: false))
+    }
 }
