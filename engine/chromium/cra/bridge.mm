@@ -5865,6 +5865,13 @@ class HeldTaskRunner : public base::TaskRunner {
     }
     args.push_back(a);
   }
+  // Bound V8's young generation after bursts of temporary objects (scripts/perf/bench.sh, MODES=heap).
+  // Leave any explicit V8 configuration alone, including an empty --js-flags= for baseline runs.
+  if (std::ranges::none_of(args, [](const std::string& arg) {
+        return arg == "--js-flags" || arg.starts_with("--js-flags=");
+      })) {
+    args.push_back("--js-flags=--max-semi-space-size=8 --min-semi-space-size=4");
+  }
   // Cra's own switches.
   args.push_back("--user-data-dir=" + UTF8(g_cache_path));
   args.push_back("--no-first-run");
