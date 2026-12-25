@@ -71,6 +71,8 @@ public struct WindowDockTrip: Equatable, Sendable {
 /// drawn shadow or none has to draw it itself, else its edge melts into a dark window or desktop behind it. Measured on a
 /// plain titled window at 2x on macOS 26 (screencapture -l, the edge's first pixels against the body): 1 pt of white at 20 %
 /// in Dark (67 over a body of 20), 18 % while the window is not key (62), and 1 px of white at 10 % in Light (237 over 235).
+/// macOS 27 draws it half as bright: 10 % in Dark (53 over 30) and 8 % while not key (48 over 30), still 1 pt wide (TextEdit
+/// at 2x on 27.3.1, ikoshura's captures, #2673). Light was not measured there and keeps macOS 26's.
 public struct WindowRim: Equatable, Sendable {
     /// How opaque the white is.
     public var white: Double
@@ -82,8 +84,10 @@ public struct WindowRim: Equatable, Sendable {
         self.width = width
     }
 
-    public static func look(dark: Bool, active: Bool) -> WindowRim {
-        dark ? WindowRim(white: active ? 0.2 : 0.18, width: 1) : WindowRim(white: 0.1, width: 0.5)
+    public static func look(dark: Bool, active: Bool, macOSMajor: Int = 26) -> WindowRim {
+        guard dark else { return WindowRim(white: 0.1, width: 0.5) }
+        if macOSMajor >= 27 { return WindowRim(white: active ? 0.1 : 0.08, width: 1) }
+        return WindowRim(white: active ? 0.2 : 0.18, width: 1)
     }
 
     /// Whether Cra draws it: wherever the system's shadow, which brings its own, is not on the window. Full screen has

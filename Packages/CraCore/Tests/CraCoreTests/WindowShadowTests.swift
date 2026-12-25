@@ -315,4 +315,18 @@ struct WindowRimTests {
             #expect(abs(body + rim.white * (255 - body) - edge) < 1.5)
         }
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2673"))
+    func theLineIsMacOS27sOnMacOS27() {
+        // A TextEdit window at 2x on macOS 27.3.1 in Dark: 53 over a body of 30 (key), 48 over 30 (not key), both 1 pt wide.
+        // With macOS 26's the line jumped to twice as bright when the drawn shadow took over, a second after the Dock.
+        for (active, body, edge) in [(true, 30.0, 53.0), (false, 30.0, 48.0), (true, 40.0, 61.0), (false, 40.0, 57.0)] {
+            let rim = WindowRim.look(dark: true, active: active, macOSMajor: 27)
+            #expect(rim.width == 1)
+            #expect(abs(body + rim.white * (255 - body) - edge) < 1)
+        }
+        // Light was not measured there: it stays as it is.
+        #expect(WindowRim.look(dark: false, active: true, macOSMajor: 27) == WindowRim.look(dark: false, active: true))
+        #expect(WindowRim.look(dark: true, active: true, macOSMajor: 26) == WindowRim(white: 0.2, width: 1))
+    }
 }

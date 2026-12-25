@@ -10,6 +10,7 @@
 ^Sources/Cra/UI/Sidebar/List/SpaceColumnView\.swift	incognito-space-menu,space-default-container,space-list-menu,sidebar-top-menus,dragged-out-favorites
 ^(Sources/Cra/Services/DownloadHistory\.swift|Packages/CraCore/Sources/CraCore/DownloadList\.swift)	download-stuck-bin,download-quiet-not-cancelled,download-finish-late-keeps-address
 ^Sources/Cra/UI/Windows/DrawnWindowShadow\.swift	window-drawn-shadow,window-drawn-shadow-appearance,window-drawn-shadow-top,window-drawn-shadow-screen,window-drawn-shadow-menu-bar,window-shadow-dock
+^Sources/Cra/UI/Windows/WindowRimLayer\.swift	window-rim,window-rim-macos27
 ^resources/blocklist/(procedural|page-recovery)\.js	cookie-banners,filter-dialog-reuse,filter-helper-hidden,filter-page-scripts,filter-path-rules
 ^(Sources/Cra/Services/BlockLists|Packages/CraCore/Sources/CraCore/(PopupFilters|StandardPopupRules|StandardYouTubeRules))\.swift	popup-filter-rules,popup-filter-standard,youtube-ads-standard
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
