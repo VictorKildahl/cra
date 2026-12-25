@@ -43,3 +43,4 @@
 ^Packages/CraCore/Sources/CraCore/(FavoritesLayout|PinnedExtensionGrid|SidebarDensity)\.swift	narrow-sidebar,favorites-per-row,stretch-last-favorites-row
 ^Packages/CraCore/Sources/CraCore/DataFolderOwner\.swift	second-launch-hands-over
 ^Packages/CraCore/Sources/CraCore/HeadlessLaunch\.swift	headless-launch,no-first-run-skips-onboarding
+^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks

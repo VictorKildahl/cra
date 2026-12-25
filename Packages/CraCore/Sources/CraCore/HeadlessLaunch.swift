@@ -70,10 +70,16 @@ public enum HeadlessLaunch {
     public static func refusal(headless: Bool, dataFolder: URL, chromiumFolder: URL, defaultFolder: URL,
                                keychainMarker: String) -> Refusal? {
         guard headless else { return nil }
-        let everyday = [defaultFolder, defaultFolder.appendingPathComponent("Chromium", isDirectory: true)]
-        if [dataFolder, chromiumFolder].contains(where: { folder in everyday.contains { isSameFolder(folder, $0) } }) { return .everydayFolder }
+        if [dataFolder, chromiumFolder].contains(where: { isEverydayProfile(chromiumFolder: $0, defaultFolder: defaultFolder) }) {
+            return .everydayFolder
+        }
         let marker = chromiumFolder.appendingPathComponent(keychainMarker)
         return FileManager.default.fileExists(atPath: marker.path) ? .keychainProfile : nil
+    }
+
+    /// Whether Chromium opens the folder Cra runs on every day, `defaultFolder` or the Chromium folder in it.
+    public static func isEverydayProfile(chromiumFolder: URL, defaultFolder: URL) -> Bool {
+        [defaultFolder, defaultFolder.appendingPathComponent("Chromium", isDirectory: true)].contains { isSameFolder(chromiumFolder, $0) }
     }
 
     private static func isSameFolder(_ one: URL, _ other: URL) -> Bool {

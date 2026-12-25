@@ -183,6 +183,16 @@ MainActor.assumeIsolated {
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
     // Cra.app replaced while this Cra started: the new copy opens instead of Chrome stopping on its files.
     ReplacedAtLaunch.check()
+    // The everyday profile takes no --remote-debugging switch (ChromiumArguments). CRA_TEST_EVERYDAY_PROFILE=1 has a
+    // scenario's folder count as that profile; nothing makes the everyday one count as another.
+    let everydayProfile = HeadlessLaunch.isEverydayProfile(chromiumFolder: AppPaths.chromiumCache, defaultFolder: AppPaths.defaultSupportDir)
+        || ProcessInfo.processInfo.environment["CRA_TEST_EVERYDAY_PROFILE"] == "1"
+    let chromiumArguments = ChromiumArguments.forChromium(ProcessInfo.processInfo.arguments, everydayProfile: everydayProfile)
+    if !chromiumArguments.leftOut.isEmpty {
+        // Engine -28 and later.
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setArguments(_:))) { CraEngineRuntime.setArguments(chromiumArguments.kept) }
+        CraLog.note("launch: left out on the everyday profile: \(chromiumArguments.leftOut.joined(separator: " "))")
+    }
     let started = CraEngineRuntime.initialize(withCachePath: AppPaths.chromiumCache.path,
                                            userAgentProduct: "",
                                            logPath: AppPaths.log.path,

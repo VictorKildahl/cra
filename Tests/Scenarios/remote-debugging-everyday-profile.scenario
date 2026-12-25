@@ -1,0 +1,11 @@
+# promise: #2658
+# --remote-debugging-port on the profile the user is signed in with opens nothing: any program on the Mac could read every
+# site with no question asked. A folder of its own takes it (headless-launch), and "Allow remote debugging" at
+# chrome://inspect asks before each connection (remote-debugging-asks).
+env CRA_TEST_EVERYDAY_PROFILE=1
+arg --remote-debugging-port=0
+budget rss=900
+
+expect-log launch: left out on the everyday profile: --remote-debugging-port=0
+debug-tool port
+expect-log debug tool port: no server
