@@ -577,4 +577,95 @@ struct MCPSnapshotTests {
         #expect(roles3["other"] == 10 + 1) // z10 + original other
         #expect(roles3["z10"] == nil)
     }
+
+    @Test func filterDropsLineBreakAndBlankOrInvisibleStaticTextOnly() {
+        // LineBreak is always dropped regardless of name (empty, whitespace, or non-empty).
+        for name in ["", "\n", " ", "\u{00A0}", "newline"] {
+            #expect(MCPSnapshotFilter.shouldOmit(role: "LineBreak", name: name))
+        }
+
+        // StaticText with empty, ASCII whitespace, newlines, NBSP, Unicode spaces, or zero-width scalars.
+        let invisibleStaticTexts = [
+            "",
+            " ",
+            "   \t\r\n\u{000B}\u{000C}  ",
+            "\u{0085}",              // NEL
+            "\u{00A0}",              // NBSP
+            "\u{00A0} \t\n\u{00A0}", // mixed NBSP and whitespace
+            "\u{1680}",              // Ogham space mark
+            "\u{2000}\u{2002}\u{2003}\u{2009}\u{200A}", // Unicode spaces
+            "\u{2028}\u{2029}",      // line/paragraph separators
+            "\u{202F}\u{205F}\u{3000}", // narrow NBSP, MMSP, ideographic space
+            "\u{00AD}",              // soft hyphen
+            "\u{200B}",              // ZWSP
+            "\u{200C}",              // ZWNJ
+            "\u{200D}",              // ZWJ
+            "\u{2060}",              // Word Joiner
+            "\u{FEFF}",              // BOM / ZWNBSP
+            "\u{200B}\u{00A0}\u{200C}\u{200D}\u{2060}\u{FEFF}\u{00AD}\n", // combination
+        ]
+        for name in invisibleStaticTexts {
+            #expect(MCPSnapshotFilter.shouldOmit(role: "StaticText", name: name), "Expected omit for StaticText \(name.debugDescription)")
+        }
+
+        // StaticText with any visible character is kept (including text containing NBSP, ZWSP, ZWJ emoji, CJK, punctuation, Braille blank).
+        let visibleStaticTexts = [
+            "Hello",
+            " a ",
+            "a\u{00A0}b",
+            "co\u{00AD}op",
+            "\u{200B}Hi\u{200B}",
+            "0",
+            ".",
+            "-",
+            "|",
+            "·",
+            "—",
+            "标题",
+            "👨‍👩‍👧‍👦",
+            "👩🏽‍💻",
+            "🏳️‍🌈",
+            "🦊",
+            "\u{2800}", // Braille blank: intentionally kept
+            "\u{3164}", // Hangul filler: intentionally kept
+        ]
+        for name in visibleStaticTexts {
+            #expect(!MCPSnapshotFilter.shouldOmit(role: "StaticText", name: name), "Expected keep for StaticText \(name.debugDescription)")
+        }
+
+        // Empty-named or whitespace-named non-text roles (controls, links, images, headings, iframes, etc.) are never dropped.
+        for role in ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch", "heading", "image", "img", "Iframe", "RootWebArea", "article", ""] {
+            for name in ["", " ", "\u{00A0}", "\u{200B}", "Submit"] {
+                #expect(!MCPSnapshotFilter.shouldOmit(role: role, name: name), "Expected keep for \(role) \(name.debugDescription)")
+            }
+        }
+    }
+
+    @Test func filterBeforeBudgetKeepsRealRowsOutOfCutoffAndPagination() {
+        let nodes: [(role: String, name: String)] =
+            (0..<400).flatMap { i in
+                [
+                    ("LineBreak", "\n"),
+                    ("StaticText", ""),
+                    ("StaticText", "\u{00A0}\u{200B}"),
+                    ("StaticText", "Item \(i)"),
+                ]
+            }
+        var budget = MCPSnapshotBudget(offset: 0, maxElements: 600)
+        var kept: [(role: String, name: String)] = []
+        for node in nodes where !MCPSnapshotFilter.shouldOmit(role: node.role, name: node.name) {
+            if budget.cutoff != nil {
+                budget.recordOmitted(role: node.role)
+            } else if !budget.skip() {
+                if budget.accept(rowBytes: 40, role: node.role) {
+                    kept.append(node)
+                }
+            }
+        }
+        #expect(kept.count == 400)
+        #expect(budget.cutoff == nil)
+        #expect(budget.nextOffset == nil)
+        #expect(budget.totalMatched == nil)
+        #expect(budget.omittedRoles == nil)
+    }
 }

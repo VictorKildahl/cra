@@ -1927,6 +1927,7 @@ final class MCPPage {
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
                 if (index > 0 ? Self.skippedChildRoles : Self.skippedRoles).contains(role) { continue }
                 let name = (node["name"] as? [String: Any])?["value"] as? String ?? ""
+                if MCPSnapshotFilter.shouldOmit(role: role, name: name) { continue }
                 let backend = node["backendDOMNodeId"] as? Int
                 let inViewport = viewportFilter.map { filter in
                     guard let backend else { return false }
