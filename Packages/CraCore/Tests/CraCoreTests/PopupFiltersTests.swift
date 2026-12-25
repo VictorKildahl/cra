@@ -57,4 +57,27 @@ struct PopupFiltersTests {
         #expect(list.skippedRules == 0)
         #expect(PopupFilters(lines: list.networkRules).blocks(url: "https://popads.example/", opener: "https://a.example/"))
     }
+
+    /// The prefilter that skips non-popup lines still passes mixed-case `$PopUp` rules and `$popup,badfilter` lines.
+    @Test func mixedCasePopupAndBadfilterLinesStillCount() {
+        let lines = [
+            "",
+            "popup",
+            "||ads.example^$script",
+            "||mixed.example^$PopUp",
+            "||disabled.example^$PopUp",
+            "||disabled.example^$popup,badfilter",
+        ]
+        let filters = PopupFilters(lines: lines)
+        #expect(filters.blocks(url: "https://mixed.example/", opener: "https://news.example/"))
+        #expect(!filters.blocks(url: "https://disabled.example/", opener: "https://news.example/"))
+        #expect(!filters.blocks(url: "https://ads.example/", opener: "https://news.example/"))
+
+        let list = DesktopHidingRules.read(lines.joined(separator: "\n"), address: "https://lists.example/abp.txt", fetched: .distantPast)
+        #expect(StandardPopupRules.rules(list) == [
+            "||mixed.example^$PopUp",
+            "||disabled.example^$PopUp",
+            "||disabled.example^$popup,badfilter",
+        ])
+    }
 }
