@@ -1,0 +1,8 @@
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::aBlockForAnotherBlockerIsLeftOut  769d0d873acd
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::aListOfOnlyScriptletsIsKept  f21db50413cf
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::pagesGetTheirOwnSitesRules  5784818def43
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::scriptletsAndTextRulesAreRulesInUse  407959570cb4
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::theLaunchReadFindsTheSameRules  362109a6074c
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::theUserScriptRunsOnItsSites  5c9eecf41769
+#2641  Packages/CraCore/Tests/CraCoreTests/ListPageRulesTests.swift::theyRunWhereBlockAdsIsOn  8eefebc7c692
+#2641  iOS/CraUITests/BrowserTests.swift::testAnAddedListsScriptletsAndTextRulesRunOnThePage  fba37aa109a2

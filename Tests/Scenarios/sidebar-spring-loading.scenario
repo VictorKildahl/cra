@@ -1,0 +1,47 @@
+# promise: #2320
+# A drag that rests on a closed folder, a closed group or a tab in the sidebar opens it, as in the Finder (#2320, item 24).
+# What it opened closes again when the drag is let go somewhere else, subfolders too, and a folder it is let go in stays
+# open. The wait is AppKit's spring loading, which a scenario can't rest a pointer for, so the hook goes through the list's
+# own dragging methods with the light AppKit gives them, and the row opens once it has blinked (SidebarSpringTests has the
+# rules). Outer starts closed and keeps Within in sight.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed windows.json {"expandedFolders":[],"peekedFolders":["F0000000-0000-0000-0000-000000000001",["F0000000-0000-0000-0000-000000000004"]]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-10T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000006","F0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Outer","children":["F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","title":"Inner","children":["F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"Deep","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=deep","savedURL":"http://127.0.0.1/page.html?n=deep","savedTitle":"Deep"}}}},{"id":"F0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","title":"Within","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=within","savedURL":"http://127.0.0.1/page.html?n=within","savedTitle":"Within"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000012","title":"Beside","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=beside","savedURL":"http://127.0.0.1/page.html?n=beside","savedTitle":"Beside"}}}},{"id":"F0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","title":"Alpha","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=alpha","savedURL":"http://127.0.0.1/page.html?n=alpha","savedTitle":"Alpha"}}}},{"id":"F0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","title":"Bravo","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1/page.html?n=bravo","savedURL":"http://127.0.0.1/page.html?n=bravo","savedTitle":"Bravo"}}}}]}
+wait 2
+# GitHub's virtual Mac has Reduce Motion on, which takes the blink away.
+cra://debug?reduceMotion=off
+# On the top quarter of a folder's row the drag is on its way past.
+cra://debug?springRest=pass&drag=F0000000-0000-0000-0000-000000000006&path=F0000000-0000-0000-0000-000000000001:0.1
+expect-log spring rest pass: stays Outer open=none$
+# A folder, then the folder inside it. Let go outside the list, both close.
+cra://debug?springRest=away&drag=F0000000-0000-0000-0000-000000000006&path=F0000000-0000-0000-0000-000000000001:0.5,F0000000-0000-0000-0000-000000000002:0.5
+expect-log spring rest away: opens Outer, opens Inner open=none$
+# Closed again, it keeps the tab in sight that it kept before.
+cra://debug?closedFolderTabs=away
+expect-log closed folder tabs away: Outer: Deep hidden, Within shown$
+# Let go beside the folder, it closes too.
+cra://debug?springRest=beside&drag=F0000000-0000-0000-0000-000000000007&path=F0000000-0000-0000-0000-000000000001:0.5,F0000000-0000-0000-0000-000000000005:0.1&drop=1
+expect-log spring rest beside: opens Outer, stays Beside open=none$
+# A tab on a tab's middle offers a split (#942) and leaves the tab closed.
+cra://debug?springRest=tab&drag=F0000000-0000-0000-0000-000000000006&path=F0000000-0000-0000-0000-000000000005:0.5
+expect-log spring rest tab: stays Beside open=none$
+# Let go in the middle of the blink, the tab goes into the closed folder, which stays closed.
+cra://debug?springRest=blink&drag=F0000000-0000-0000-0000-000000000007&path=F0000000-0000-0000-0000-000000000001:0.5&drop=blink
+expect-log spring rest blink: blinks Outer open=none$
+cra://debug?closedFolderTabs=blink
+expect-log closed folder tabs blink: Outer: Bravo (shown|hidden)( loaded)?, Deep hidden, Within shown$
+# With Reduce Motion the row opens with no blink.
+cra://debug?reduceMotion=on
+cra://debug?springRest=still&drag=F0000000-0000-0000-0000-000000000006&path=F0000000-0000-0000-0000-000000000001:0.5
+expect-log spring rest still: opens at once Outer open=none$
+cra://debug?reduceMotion=off
+# Let go in the inner folder, both stay open.
+cra://debug?springRest=inside&drag=F0000000-0000-0000-0000-000000000006&path=F0000000-0000-0000-0000-000000000001:0.5,F0000000-0000-0000-0000-000000000002:0.5&drop=1
+expect-log spring rest inside: opens Outer, opens Inner open=Outer,Inner$
+cra://action/collapseAllFolders
+wait 1
+# A file opens the folder, then the tab in it. The tab is the open one after that.
+cra://debug?springRest=file&file=${FIXTURES}/Pages/drop-file.pdf&path=F0000000-0000-0000-0000-000000000001:0.5,F0000000-0000-0000-0000-000000000004:0.5,F0000000-0000-0000-0000-000000000004:0.5
+expect-log spring rest file: opens Outer, opens Within, stays Within open=none$
+reject-log fault:

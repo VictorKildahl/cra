@@ -1316,7 +1316,7 @@ extension SidebarStore {
     }
 
     /// The pane a split opens on: the one focused last, else its first.
-    private func focusedPane(of split: SidebarItem) -> UUID? {
+    func focusedPane(of split: SidebarItem) -> UUID? {
         split.split?.focusTabID.flatMap { split.children.contains($0) ? $0 : nil } ?? split.children.first
     }
 
@@ -2862,9 +2862,9 @@ extension SidebarStore {
 
     /// Items of one space, in sidebar order, moved together (picked tabs dropped on a space):
     /// favorites and pinned tabs join the end of their section, Today tabs lead the new Today,
-    /// each keeping its order.
+    /// each keeping its order. What the space already lists stays where it is, favorites it shares (#154) too.
     func moveTabs(_ ids: [UUID], toSpace sid: UUID, following: UUID? = nil) {
-        let ids = ids.filter { items[$0] != nil }
+        let ids = SpaceDock.taken(ids.filter { items[$0] != nil }) { isInSpace($0, sid) }
         guard let space = spaces[sid], let first = ids.first else { return }
         let from = spaceID(ofItem: first)
         let moved = Set(ids + ids.flatMap { tabs(under: $0).map(\.id) })
@@ -2872,8 +2872,7 @@ extension SidebarStore {
         let today = Dictionary(uniqueKeysWithValues: prefs.windows.map { w in
             (w.id, from.flatMap { spaces[$0] }.map { shownTabs(under: $0.todayContainerID, window: w.id) } ?? [])
         })
-        // Favorites the space already shows (#154) stay where they are.
-        let favorites = ids.filter { isFavorite($0) && !isInSpace($0, sid) }
+        let favorites = ids.filter { isFavorite($0) }
         let pinned = ids.filter { !isFavorite($0) && isPinned($0) }
         moveItems(favorites, to: space.favoritesContainerID, index: nil)
         moveItems(pinned, to: space.pinnedContainerID, index: nil)
@@ -3060,6 +3059,14 @@ extension SidebarStore {
     func setGroupColor(_ color: GroupColor?, for id: UUID) {
         guard var it = items[id], it.isFolder, it.groupColor != color else { return }
         it.groupColor = color
+        items[id] = it
+        touch()
+    }
+
+    /// The extension that made the group with chrome.tabs.group (EngineTabGroups), whose icon it shows on cards (GroupIcon).
+    func setGroupMaker(_ extensionID: String?, for id: UUID) {
+        guard var it = items[id], it.isFolder, it.groupMaker != extensionID else { return }
+        it.groupMaker = extensionID
         items[id] = it
         touch()
     }
@@ -3454,6 +3461,15 @@ extension SidebarStore {
             $0.setExpanded(id, expanded, tabGroup: tabGroup)
             $0.peekedFolders = FolderPeek.expanding(id, expanded, openTabInside: open, peeks: $0.peekedFolders)
         }
+    }
+
+    /// Closes again a folder a drag opened in window `window` (SidebarSpring).
+    func closeAgain(_ opened: SidebarSpring.Opened, window: UUID) {
+        guard let item = items[opened.folder] else { return }
+        var p = prefs
+        p.closeAgain(opened, in: window, tabGroup: item.isTabGroup, openTab: selectedTabID(window: window),
+                     tabsInside: tabs(under: opened.folder).map(\.id))
+        if p != prefs { prefs = p }
     }
 
     /// Arc's Collapse All Folders / Expand All Folders: every folder in the space, nested ones too. On Open folders on
@@ -5220,6 +5236,59 @@ extension SidebarStore {
             rankingFile.save(ranking, delay: 0)
         }
         touch()
+    }
+
+    /// Visits to `urls` deleted on the chrome://history of the profile in `profilePath` (nil: Default). Chromium has
+    /// written its History by the time the page says so, and what it still has there decides which of them Cra forgets
+    /// (CraCore DeletedHistoryPages). A page that is gone leaves the archive too, where ⌘T would still find it, as with
+    /// Delete browsing data. A History that can't be read, also half a second later, says of none that it is gone, so the
+    /// archive stays as it is. A container's (#1535) changes nothing: Cra's history isn't kept per container.
+    func forgetPagesDeletedInHistory(_ urls: [String], profilePath: String?, done: (@MainActor () -> Void)? = nil) {
+        let profile = profileID(path: profilePath)
+        guard profile != nil || profilePath == nil else { done?(); return }
+        whenSecondaryLoaded { [weak self] in
+            guard let self else { return }
+            let copies = self.archive.filter { a in
+                CommandBarProfileScope.suggests(a, spaceProfile: { self.profileID(space: $0) }, on: profile)
+            }
+            let known = Set(urls).intersection(Set(self.history.keys).union(copies.compactMap { $0.item.tab?.url }))
+            guard !known.isEmpty else { done?(); return }
+            let folder = profilePath.map { URL(fileURLWithPath: $0, isDirectory: true) }
+                ?? AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let file = folder.appendingPathComponent("History")
+                var left = Self.chromiumVisits(to: known, in: file)
+                if left == nil {
+                    Thread.sleep(forTimeInterval: 0.5)
+                    left = Self.chromiumVisits(to: known, in: file)
+                }
+                DispatchQueue.main.async { [left] in
+                    let now = DeletedHistoryPages.forgetting(known, left: left, profile: profile, history: self.history, ranking: self.ranking)
+                    (self.history, self.ranking) = (now.history, now.ranking)
+                    self.historyFile.save(Array(self.history.values), delay: 0)
+                    self.rankingFile.save(self.ranking, delay: 0)
+                    self.removeFromArchive(copies.filter { $0.item.tab.map { now.gone.contains($0.url) } ?? false }.map(\.id))
+                    self.touch()
+                    if left == nil {
+                        CraLog.fault("Chromium's History can't be read: \(known.count) pages deleted on chrome://history left Cra's, their archived tabs stay")
+                    } else {
+                        CraLog.note("history: \(now.gone.count) pages deleted on chrome://history left Cra's too")
+                    }
+                    done?()
+                }
+            }
+        }
+    }
+
+    /// The visits a Chromium History has left of each of `urls`; a page with none is left out. nil when it can't be read.
+    nonisolated private static func chromiumVisits(to urls: Set<String>, in file: URL) -> [String: DeletedHistoryPages.Visits]? {
+        guard let db = SQLiteSnapshot(copying: file) else { return nil }
+        var out: [String: DeletedHistoryPages.Visits] = [:]
+        for url in urls {
+            guard let rows = db.allRows(DeletedHistoryPages.query(url)) else { return nil }
+            out[url] = DeletedHistoryPages.visits(rows.first)
+        }
+        return out
     }
 
     func recordCommandUse(_ id: String) {

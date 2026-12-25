@@ -757,3 +757,19 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     15 s unless Cra comes back first. The back/forward cache stays. Real memory pressure also flushes that cache and
     trims the GPU's. The hidden DevTools and `windows.create` windows stop drawing, and a closed DevTools' window goes.
     Scenarios `app-hidden-trim-and-bfcache`, `devtools-host-window-closes`.
+- 24 Dec 2026: **engine-159.0.8154.113-25**: a page Chromium has frozen answers Cra again (#2674). -24 was never
+  published.
+  - `cra-native-scripts.patch`: Blink keeps a script asked for with `RequestExecuteScript` back while its page is frozen,
+    so since -22 hidden tabs went to sleep one at a time, each when Chromium thawed it, and kept their memory until then.
+    `blink::WebScopedRunWhileFrozen` lets Cra's own scripts run at once, as DevTools' `Runtime.evaluate` does. A paused
+    page (a dialog, the debugger) and one in the back/forward cache still wait. Scenarios
+    `frozen-tabs-sleep-together`, `sleep-tabs`.
+- 25 Dec 2026: **engine-159.0.8154.113-26**: Dark websites judges a page by its own layout, not by what scrolls in it
+  (#2326).
+  - Since -10 the five points of the window were read from whatever painted there. In a Gmail theme with a dark body that
+    was the open mail, so a newsletter with black margins and dark boxes turned all of Gmail dark and white as it
+    scrolled or the window was resized. `cra-dark-site-own-theme.patch` now starts at the outermost element that scrolls
+    under each point and takes the background around it (Gmail's panel). Where only the body is painted around it, the
+    nearest background counts as before.
+  - A page that has been darkened goes back to its own look only when at least four of the five points are dark. Scenario
+    `dark-websites-mail-scroll`.

@@ -525,7 +525,7 @@ struct BlockListsView: View {
                 }
                 .accessibilityIdentifier("block-lists-add")
             } footer: {
-                Text(L10n.tr("Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, with their path and element-hiding rules, where Block Ads is on, and fetches each list again every day. Rules the iPhone’s blocker can’t run, like scriptlets, are left out and counted."))
+                Text(L10n.tr("Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, scriptlets included, where Block Ads is on, and fetches each list again every day. Rules Cra can’t use are left out and counted."))
             }
             .settingsRow()
         }

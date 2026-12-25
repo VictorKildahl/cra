@@ -21,11 +21,12 @@ struct AddedListRulesTests {
     @@||ads.example/ok.js
     ##.sponsored-box
     news.example##.promo
-    example.com##+js(nowoif)
+    example.com##+js(made-up-scriptlet)
     0.0.0.0 hosts.example
     """
 
-    /// Path rules, exceptions and hiding rules apply, not only the domains; a scriptlet is counted.
+    /// Path rules, exceptions and hiding rules apply, not only the domains; a scriptlet Cra
+    /// doesn't have is counted (the ones it has run, #2641: ListPageRulesTests).
     @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func anAddedListAppliesItsPathAndHidingRules() throws {
         let rules = BlocklistRules(text: Self.mixed)
         #expect(rules.hasFilterRules)

@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A mail scrolling in a light app over a dark body</title>
+<!-- #2326: Gmail in a theme. The body is dark, the app's white panel covers it, and inside the panel scrolls a newsletter
+     with colours of its own: black margins, a white column and a dark box in it. The panel is what the page looks like. -->
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: rgb(17, 17, 17); font: 16px -apple-system, sans-serif; }
+  #panel { position: fixed; inset: 0; background: #fff; }
+  #chip { position: absolute; left: 10px; top: 10px; width: 30px; height: 30px; background: rgb(241, 241, 241); }
+  #scroller { position: absolute; inset: 60px 0 0 0; overflow-y: auto; }
+  #mail { background: #000; padding: 0 30%; }
+  #column { background: #fff; height: 6000px; }
+  .box { background: rgb(25, 25, 25); height: 1500px; }
+  .gap { height: 1500px; }
+</style>
+<body><div id="panel"><div id="chip"></div><div id="scroller"><div id="mail"><div id="column">
+  <div class="gap"></div><div class="box"></div><div class="gap"></div><div class="box"></div>
+</div></div></div></div></body>

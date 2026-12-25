@@ -713,3 +713,50 @@ struct ToolbarKeyboardTests {
         #expect(Self.settings(toolbar: toolbar, autoHide: autoHide).changesWindowBar(from: from, to: to) == changes)
     }
 }
+
+/// Arc puts a local server in Developer Mode by itself, which is how #2142 was reported: a page whose own navigation
+/// sent it to localhost had a row and a Site Control Center that said Developer Mode, and no developer bar, until
+/// Developer Mode went off and on. #2142's own test takes a site put in Developer Mode by hand; these take the hosts
+/// Arc knows by itself (localhost, 127.0.0.1 and any *.localhost, on any port), an empty tab's first page, and the
+/// setting that turns one of those hosts off or another host on.
+@Suite struct WindowBarOnLocalServerNavigationTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2142"), arguments: [
+        // onto a local server, and off it again: the developer bar comes and goes (the report's own case)
+        ("https://example.com/", "http://localhost:3000/", true),
+        ("http://localhost:3000/", "https://example.com/", true),
+        ("http://app.localhost:3000/", "https://example.com/", true),
+        // between two hosts Arc knows, two ports of one, or two pages of one: the bar stays as it is
+        ("http://localhost:3000/", "http://127.0.0.1:8080/", false),
+        ("http://localhost:3000/", "http://localhost:8080/", false),
+        ("http://localhost:3000/one", "http://localhost:3000/two", false),
+        // a redirect that spells the host another way reaches the same site
+        ("http://localhost:3000/", "http://LOCALHOST:3000/app", false),
+        // an empty tab (⌘T, no page yet) whose first page is a local server
+        ("", "http://localhost:3000/", true),
+        ("", "https://example.com/", false),
+    ])
+    func aPageSentToALocalServerChangesTheBar(from: String, to: String, changes: Bool) {
+        var settings = AppSettings()
+        settings.showToolbar = false
+        #expect(settings.changesWindowBar(from: from, to: to) == changes)
+    }
+
+    /// The setting decides, not the host's name: ⌃D on a local server makes it an ordinary site, and ⌃D on the home
+    /// server makes that one a Developer Mode site.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2142"))
+    func theDeveloperModeSettingDecidesNotTheHostsName() {
+        var settings = AppSettings()
+        settings.showToolbar = false
+        settings.toggleDeveloperMode(url: "http://localhost:3000/")
+        #expect(!settings.isDeveloperMode(url: "http://localhost:8080/"), "⌃D turns the whole host off, every port")
+        #expect(!settings.changesWindowBar(from: "https://example.com/", to: "http://localhost:3000/"))
+        settings.toggleDeveloperMode(url: "http://nas.local:3000/")
+        #expect(settings.changesWindowBar(from: "https://example.com/", to: "http://nas.local:3000/app"))
+        // The toolbar shown: the developer bar is the toolbar itself, so only a floating toolbar changes the layout.
+        settings.showToolbar = true
+        #expect(!settings.changesWindowBar(from: "https://example.com/", to: "http://nas.local:3000/"))
+        settings.autoHideToolbar = true
+        #expect(settings.changesWindowBar(from: "https://example.com/", to: "http://nas.local:3000/"))
+        #expect(!settings.changesWindowBar(from: "https://example.com/", to: "https://example.org/"))
+    }
+}

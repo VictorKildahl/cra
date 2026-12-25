@@ -1,0 +1,3 @@
+#2673  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aWindowGoingToOrFromTheDockHasTheSystemShadow  0ab8408b4b77
+#2673  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theWindowHasLandedBeforeItsShadowIsDrawnAgain  de1606da11e0
+#2673  Tests/Scenarios/window-shadow-dock.scenario  a80d3c51dc61
