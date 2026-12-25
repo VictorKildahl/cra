@@ -743,6 +743,8 @@ struct MCPProtocolTests {
                 return ["action": "set", "domains": ["example.com"], "requestHeaders": ["X-Test": "1"]]
             case "browser_repl":
                 return ["code": "return 1;"]
+            case "page_wait" where key == "match":
+                return ["tabId": "id", "event": "console"]
             default:
                 return ["tabId": "id"]
             }

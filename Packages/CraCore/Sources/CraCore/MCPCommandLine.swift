@@ -1232,7 +1232,7 @@ public enum MCPCommandLine {
 
         - `tab_open` prints `tabId`. `tabs_list` lists tabs (`active`: the user sees it). `tabs_search query=mail` finds one.
         - `page_snapshot` gives refs (`e12`) to click, type and fill; narrow big pages with `viewport=true`, `compact=true`,
-          `maxElements`, or `rootRef`. Each action prints what changed, so another snapshot is rarely needed.
+          `maxElements`, or `rootRef`. Actions print what changed: rarely snapshot again.
         - Several steps in one command:
 
         ```sh
@@ -1250,12 +1250,7 @@ public enum MCPCommandLine {
           `tabs_list` and action replies; `page_dialog` doesn't handle them.
         - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
-        - Act first, then wait for what it causes instead of polling: `event=` console, response, dialog, download or closed:
-
-        ```sh
-        \(c) page_wait tabId=<id> event=console match=saved
-        ```
-
+        - Act, then `page_wait event=console` (response, dialog, download, closed) waits for what it caused.
         - `page_console`/`page_network` show logs/requests; `page_mock` (loopback HTTP(S)) and `browser_headers` require
           Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
 

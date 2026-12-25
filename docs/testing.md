@@ -222,7 +222,7 @@ it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`).
 
 On a pull request, CI's debug build also runs the scenarios the change adds or edits, and for MCP
 code (`Sources/Cra/Services/MCP*`, CraCore's `MCP*`, `Sources/CraCLI/`) the real-app suites
-`Tests/mcp_integration.py`, `mcp_extended.py`, `mcp_agent.py` and `mcp_cli.py`
+`Tests/mcp_integration.py`, `mcp_extended.py`, `mcp_agent.py`, `mcp_events.py` and `mcp_cli.py`
 (`scripts/ci-changes.sh` picks them). Neither blocks yet; their results are in the build job's
 summary, so a reviewer reads them there before running them again on a Mac.
 It also runs the scenarios `Tests/scenario-paths.tsv` maps to code the change touches (content
