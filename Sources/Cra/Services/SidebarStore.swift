@@ -217,6 +217,8 @@ final class SidebarStore {
     /// Favorites closed with ⌘W whose pages kept running (#740): ⌃Tab leaves them out until they're picked again,
     /// as in Arc (RecentTabOrder.listsPane, #784). Not saved: a relaunch unloads them anyway.
     var favoritesClosedWithCmdW: Set<UUID> = []
+    /// The Today copies made this session of each pinned tab or favorite for a split, oldest first (`paneID(for:in:)`).
+    @ObservationIgnored private var splitCopies: [UUID: [UUID]] = [:]
 
     /// Link groups that lost a row since the last change.
     private var linkGroupsToCheck: Set<UUID> = []
@@ -2360,6 +2362,7 @@ extension SidebarStore {
                 var copy = SidebarItem.tab(data.url, title: data.savedTitle, parent: split.id)
                 copy.data = .tab({ var c = TabData(url: data.url, title: data.savedTitle); c.faviconKey = data.faviconKey; c.activeTabBeforeCreationID = t.id; return c }())
                 items[copy.id] = copy
+                splitCopies[t.id, default: []].append(copy.id)
                 paneID = copy.id
             } else {
                 detach(t.id)
@@ -2412,6 +2415,9 @@ extension SidebarStore {
     /// Today copy made for a pinned tab).
     func paneID(for tabID: UUID, in split: SidebarItem) -> UUID? {
         if split.children.contains(tabID) { return tabID }
+        // The copy made last. A tab opened while the pinned tab was open names it as the tab before it too, and was
+        // taken for the copy when it came first (#922).
+        if let copy = splitCopies[tabID]?.last(where: split.children.contains) { return copy }
         return split.children.first { items[$0]?.tab?.activeTabBeforeCreationID == tabID }
     }
 
@@ -2471,6 +2477,7 @@ extension SidebarStore {
             var copy = SidebarItem.tab(data.url, title: data.savedTitle, parent: splitID)
             copy.data = .tab({ var c = TabData(url: data.url, title: data.savedTitle); c.faviconKey = data.faviconKey; c.activeTabBeforeCreationID = tabID; return c }())
             items[copy.id] = copy
+            splitCopies[tabID, default: []].append(copy.id)
             paneID = copy.id
         } else {
             detach(tabID)
