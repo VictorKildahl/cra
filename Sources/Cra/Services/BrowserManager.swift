@@ -216,6 +216,7 @@ final class TabRuntime {
 @MainActor
 protocol BrowserManagerDelegate: AnyObject {
     func browserManagerDidUpdate(_ tabID: UUID)
+    func browserManagerTitleChanged(_ tabID: UUID)
     /// The status bubble's text (a hovered link's URL, "" when the pointer leaves it) and the tab whose page shows it.
     func browserManager(statusMessage: String, tabID: UUID?)
     func browserManager(findState state: AskOnPage.FindState)
@@ -2200,7 +2201,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if !browser.isIncognito, let rt = runtimes[id], rt.historyTitle.takes(at: clock.now) {
             store.retitleVisit(url: rt.historyTitle.visit ?? browser.currentURL, title: title)
         }
-        delegate?.browserManagerDidUpdate(id)
+        delegate?.browserManagerTitleChanged(id)
     }
 
     func browser(_ browser: CraBrowser, didChangeMediaCapture capturing: Bool) {
