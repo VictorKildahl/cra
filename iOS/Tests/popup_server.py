@@ -201,6 +201,10 @@ function ask() {
         elif url.path == '/located':
             answer = html.escape(parse_qs(url.query).get('answer', ['none'])[0])
             self.page(f'<title>Located</title><h1>Location {answer}</h1>')
+        elif url.path == '/other-site':
+            # A link to another site: this server under its other name, localhost.
+            self.page('<meta name="viewport" content="width=device-width"><title>Row Page</title><h1>Row Page</h1>'
+                      f'<p><a href="http://localhost:{self.server.server_port}/plain" style="font-size:40px">Another site</a></p>')
         elif url.path == '/plain':
             # A plain-http page (PlainHTTPTests), opened by a domain name: iOS's App Transport
             # Security lets IP addresses and plain `localhost` through, but not `cra.localhost`.
