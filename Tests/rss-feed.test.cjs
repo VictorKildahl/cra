@@ -1,4 +1,3 @@
-// promise: #2719
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
@@ -16,6 +15,9 @@ const rss = (item, channel = "") => refresh(
 const atom = (entry, title = "<title>Feed</title>") => refresh(
     `<feed xmlns="http://www.w3.org/2005/Atom">${title}<entry>${entry}<link href="/1"/><id>1</id></entry></feed>`);
 const titleOf = snapshot => snapshot.items[0].title;
+
+const prefixedAtom = entry => refresh('<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"><atom:title>Feed</atom:title>' +
+    `<atom:entry>${entry}</atom:entry></atom:feed>`);
 
 const failures = [];
 const test = (name, run) => {
@@ -51,6 +53,28 @@ test("a plain Atom title keeps the tag names it writes", () => {
 });
 test("less-than and greater-than signs in CDATA stay, tags go", () => {
     assert.equal(titleOf(rss("<title><![CDATA[Why a < b and c > d, <b>explained</b>]]></title>")), "Why a < b and c > d, explained");
+});
+
+test("arrows in CDATA stay, comments go", () => {
+    assert.equal(titleOf(rss("<title><![CDATA[Why x <- 1 and y -> 2]]></title>")), "Why x <- 1 and y -> 2");
+    assert.equal(titleOf(rss("<title><![CDATA[Post<!-- a > b -->]]></title>")), "Post");
+});
+test("a prefixed Atom entry's own elements win over others' of the same name", () => {
+    const icon = '<atom:content type="xhtml"><svg><title>icon</title></svg></atom:content>';
+    assert.equal(titleOf(prefixedAtom(`${icon}<atom:title>Post</atom:title><atom:link href="/1"/>`)), "Post");
+    const [item] = prefixedAtom("<atom:id>https://example.test/1</atom:id><id>urn:other</id>" +
+        "<atom:updated>2026-11-08T10:00:00Z</atom:updated><updated>never</updated>").items;
+    assert.equal(item.url, "https://example.test/1");
+    assert.equal(item.createdAt, 1_794_132_000);
+});
+test("an address keeps a parameter named like an HTML entity", () => {
+    const [item] = refresh('<feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title><entry><title>Post</title>' +
+        '<link href="/search?q=A&amp;copy;B"/><id>1</id></entry></feed>').items;
+    assert.equal(item.url, "https://example.test/search?q=A&copy;B");
+});
+test("the reported feed shows its titles", () => {
+    const snapshot = refresh(fs.readFileSync("Tests/Fixtures/LiveFolders/rss-titles.xml", "utf8"));
+    assert.equal(snapshot.items.map(item => item.title).join("|"), "1. Café © 2026|2. Real title|3. Why a < b and c > d");
 });
 
 assert.deepEqual(failures, []);

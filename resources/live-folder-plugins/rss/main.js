@@ -54,17 +54,23 @@ const latin1Entities = ("iexcl cent pound curren yen brvbar sect uml copy ordf l
     "Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave " +
     "iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml").split(" ");
 
-const namedEntities = new Map([
-    ...latin1Entities.map((name, index) => [name, String.fromCodePoint(0xa1 + index)]),
+const basicEntities = new Map([
     ["lt", "<"], ["gt", ">"], ["quot", '"'], ["apos", "'"], ["nbsp", " "],
     ["mdash", "—"], ["ndash", "–"], ["rsquo", "’"], ["lsquo", "‘"],
-    ["rdquo", "”"], ["ldquo", "“"], ["hellip", "…"], ["bull", "•"], ["trade", "™"], ["euro", "€"]
+    ["rdquo", "”"], ["ldquo", "“"], ["hellip", "…"]
 ]);
 
-function decodeEntities(text) {
+// For text a person reads only: in an address, "&copy;" may be a parameter.
+const textEntities = new Map([
+    ...basicEntities,
+    ...latin1Entities.map((name, index) => [name, String.fromCodePoint(0xa1 + index)]),
+    ["bull", "•"], ["trade", "™"], ["euro", "€"]
+]);
+
+function decodeEntities(text, entities = basicEntities) {
     if (!text) return "";
     return String(text)
-        .replace(/&([a-z][a-z0-9]*);/gi, (original, name) => namedEntities.get(name) ?? namedEntities.get(name.toLowerCase()) ?? original)
+        .replace(/&([a-z][a-z0-9]*);/gi, (original, name) => entities.get(name) ?? entities.get(name.toLowerCase()) ?? original)
         .replace(/&#(x?)([0-9a-fA-F]+);/g, (original, hex, digits) => {
             const value = parseInt(digits, hex ? 16 : 10);
             return value >= 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
@@ -78,8 +84,8 @@ function unwrapCDATA(text) {
 }
 
 function cleanText(text) {
-    const raw = unwrapCDATA(text).replace(/<[!?\/]?[a-z-][^>]*>/gi, " ");
-    return decodeEntities(raw).replace(/\s+/g, " ").trim();
+    const raw = unwrapCDATA(text).replace(/<!--[\s\S]*?-->|<[!?\/]?[a-z][^>]*>/gi, " ");
+    return decodeEntities(raw, textEntities).replace(/\s+/g, " ").trim();
 }
 
 function titleText(node) {
@@ -221,13 +227,23 @@ function tagPattern(name, atomPrefix) {
 }
 
 function tagMatch(block, names, atomPrefix) {
-    // The plain name first: <media:title> may stand before the item's own <title>.
-    for (const p of names.flatMap(name => [escapeRegExp(name), tagPattern(name, atomPrefix)])) {
-        const re = new RegExp("<(" + p + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "i");
-        const m = re.exec(block);
-        if (m) return {text: m[3], attrs: parseAttributes(m[2] ?? "")};
+    for (const name of names) {
+        const match = patternMatch(block, tagPattern(name, atomPrefix));
+        if (match) return match;
     }
     return null;
+}
+
+function patternMatch(block, pattern) {
+    const re = new RegExp("<(" + pattern + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "i");
+    const m = re.exec(block);
+    return m ? {text: m[3], attrs: parseAttributes(m[2] ?? "")} : null;
+}
+
+// The feed's own title first: <media:title>, or an SVG's <title>, may stand before it.
+function titleMatch(block, atomPrefix) {
+    const own = escapeRegExp(atomPrefix ? atomPrefix + ":title" : "title");
+    return patternMatch(block, own) ?? tagMatch(block, ["title"], atomPrefix);
 }
 
 function tagText(block, names, atomPrefix) {
@@ -249,7 +265,7 @@ function parseRSS(xml, baseURL) {
     const channelHead = firstItem >= 0 ? xml.slice(0, firstItem) : xml;
     const channelMatch = /<channel\b([^>]*)>([\s\S]*)/i.exec(channelHead);
     const channelBase = channelMatch ? resolveXMLBase(parseAttributes(channelMatch[1] ?? ""), rootBase) : rootBase;
-    const feedTitle = channelMatch ? titleText(tagMatch(channelMatch[2], ["title"])) : "";
+    const feedTitle = channelMatch ? titleText(titleMatch(channelMatch[2])) : "";
 
     const items = [];
     const itemRegex = /<item\b([^>]*)>([\s\S]*?)<\/item>/gi;
@@ -269,7 +285,7 @@ function parseRSS(xml, baseURL) {
             ? resolveURL(rawLink, linkBase)
             : resolveURL(permalinkCandidate, guidBase);
         if (!url) continue;
-        const title = titleText(tagMatch(block, ["title"])) || url;
+        const title = titleText(titleMatch(block)) || url;
         const author = cleanText(tagText(block, ["dc:creator", "author"]) ?? "") || null;
         const createdAt = parseDate(tagText(block, ["pubDate", "dc:date"]));
         items.push({id: rawGuid || url, url, title, subtitle: author, createdAt});
@@ -300,7 +316,7 @@ function parseAtom(xml, baseURL) {
     const firstEntryRe = new RegExp("<" + entryTagPattern + "\\b", "i");
     const firstEntry = xml.search(firstEntryRe);
     const feedHead = firstEntry >= 0 ? xml.slice(0, firstEntry) : xml;
-    const feedTitle = titleText(tagMatch(feedHead, ["title"], prefix));
+    const feedTitle = titleText(titleMatch(feedHead, prefix));
 
     const items = [];
     const entryRegex = new RegExp("<(" + entryTagPattern + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "gi");
@@ -336,7 +352,7 @@ function parseAtom(xml, baseURL) {
             ? resolveURL(alternateHref, alternateBase)
             : (fallbackHref ? resolveURL(fallbackHref, fallbackBase) : resolveURL(rawId, idBase));
         if (!url) continue;
-        const title = titleText(tagMatch(block, ["title"], prefix)) || url;
+        const title = titleText(titleMatch(block, prefix)) || url;
         const authorBlock = tagText(block, ["author"], prefix);
         const author = cleanText((authorBlock ? tagText(authorBlock, ["name"], prefix) : null) ?? authorBlock ?? "") || null;
         const createdAt = parseDate(tagText(block, ["published"], prefix) ?? tagText(block, ["updated"], prefix));

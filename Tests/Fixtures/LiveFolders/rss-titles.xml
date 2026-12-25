@@ -1,0 +1,5 @@
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Cra RSS test</title>
+<item><title><![CDATA[1. Caf&eacute; &copy; 2026]]></title><link>https://example.com/1</link></item>
+<item><media:content url="https://example.com/a.jpg"><media:title>photo.jpg</media:title></media:content><title>2. Real title</title><link>https://example.com/2</link></item>
+<item><title><![CDATA[3. Why a < b and c > d]]></title><link>https://example.com/3</link></item>
+</channel></rss>
