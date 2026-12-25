@@ -123,6 +123,28 @@ struct MCPAgentAidsTests {
         #expect(MCPRedaction.url("not a url") == "…")
     }
 
+    @Test func redactedURLsMatchNetworkSecretKeys() {
+        for key in ["csrf", "xsrf", "pwd", "pw", "mfa", "totp", "pin", "cvv", "cvc", "csc", "cvn", "ssn", "cookie", "cookies", "bearer", "oauth"] {
+            #expect(MCPRedaction.url("https://x.example/p?\(key)=secret") == "https://x.example/p?\(key)=…")
+        }
+        // Compound, camelCase, delimited, and uppercase forms.
+        for key in ["x-csrf-val", "XSRF", "userPin", "card_cvv", "my.pwd", "mfaChallenge", "myCookie", "user_pw", "bearerVal"] {
+            #expect(MCPRedaction.url("https://x.example/p?\(key)=secret") == "https://x.example/p?\(key)=…")
+        }
+        // Preserves existing substring matching (state/pass are not standalone tokens in isSecretKey).
+        #expect(MCPRedaction.url("https://x.example/p?state=2&userState=xyz&pass=abc") == "https://x.example/p?state=…&userState=…&pass=…")
+        // Negative controls: substrings must not false-positive when tokenized.
+        #expect(MCPRedaction.url("https://x.example/p?shipping=1&opinion=ok&upward=2&aspect=wide&page=3") == "https://x.example/p?shipping=1&opinion=ok&upward=2&aspect=wide&page=3")
+        // Edge cases: empty value, value with '=', valueless flag, percent-encoded or bracketed keys (URLComponents encodes '['/']'), userinfo & fragment.
+        #expect(MCPRedaction.url("https://x.example/p?csrf=") == "https://x.example/p?csrf=…")
+        #expect(MCPRedaction.url("https://x.example/p?csrf=a=b==") == "https://x.example/p?csrf=…")
+        #expect(MCPRedaction.url("https://x.example/p?csrf") == "https://x.example/p?csrf")
+        for key in ["a%20csrf", "%63%73%72%66", "auth[totp]", "user[oauth]"] {
+            #expect(MCPRedaction.url("https://x.example/p?\(key)=1") == "https://x.example/p?…=…")
+        }
+        #expect(MCPRedaction.url("https://u:p@x.example/p?pin=1234#sec") == "https://x.example/p?pin=…")
+    }
+
     @Test func typedFieldValues() {
         #expect(MCPFieldValue.normalized(type: "date", value: "2026-11-09") == "2026-11-09")
         #expect(MCPFieldValue.normalized(type: "date", value: "2026-02-30") == nil)
