@@ -24,7 +24,7 @@ final class WindowRimLayer {
     func show(_ on: Bool, active: Bool) {
         guard let window, let host = window.contentView, let hostLayer = host.layer else { return }
         let rim = on ? WindowRim.look(dark: window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua,
-                                      active: active) : nil
+                                      active: active, macOSMajor: DrawnWindowShadow.macOS.major) : nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if layer.superlayer !== hostLayer { hostLayer.addSublayer(layer) }
