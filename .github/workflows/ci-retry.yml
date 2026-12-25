@@ -2,9 +2,10 @@ name: Retry CI jobs no runner took
 
 # This repository's macOS runners are scarce: a job that waits too long is cancelled with "The job was not acquired by
 # Runner of type hosted even after multiple attempts" before any step runs, and its run goes red (7 Dec 2026: most red
-# runs on main). When a CI run on main ends with only such jobs missing, and its commit is still main's newest, this
-# runs them again, up to two more attempts. A job that failed, timed out or was cancelled while running is never
-# retried (scripts/ci-unstarted-jobs.py decides; Tests/test_ci_unstarted_jobs.py).
+# runs on main). When a CI run on main ends with only such jobs missing, and its commit is still main's newest or main
+# has only gained docs since (they start no run of their own), this runs them again, up to two more attempts. A job
+# that failed, timed out or was cancelled while running is never retried (scripts/ci-unstarted-jobs.py decides;
+# Tests/test_ci_unstarted_jobs.py).
 on:
   workflow_run:
     workflows: [CI]
@@ -35,8 +36,8 @@ jobs:
         run: |
           head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
           if [ "$head" != "$SHA" ]; then
-            echo "not retried, main has moved on to $head (its own run covers it)"
-            exit 0
+            gh api "repos/$GH_REPO/compare/$SHA...$head" > compare.json
+            python3 -I scripts/ci-unstarted-jobs.py --docs-only compare.json || exit 0
           fi
           gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" > jobs.json
           if python3 -I scripts/ci-unstarted-jobs.py jobs.json; then
