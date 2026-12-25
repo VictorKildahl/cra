@@ -47,15 +47,24 @@ const presentation = {
 
 function fail(code) { throw new Error(code); }
 
+// HTML's names for U+00A1 to U+00FF, in code point order.
+const latin1Entities = ("iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 " +
+    "acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig " +
+    "Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave " +
+    "Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave " +
+    "iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml").split(" ");
+
+const namedEntities = new Map([
+    ...latin1Entities.map((name, index) => [name, String.fromCodePoint(0xa1 + index)]),
+    ["lt", "<"], ["gt", ">"], ["quot", '"'], ["apos", "'"], ["nbsp", " "],
+    ["mdash", "—"], ["ndash", "–"], ["rsquo", "’"], ["lsquo", "‘"],
+    ["rdquo", "”"], ["ldquo", "“"], ["hellip", "…"], ["bull", "•"], ["trade", "™"], ["euro", "€"]
+]);
+
 function decodeEntities(text) {
     if (!text) return "";
-    const named = {
-        lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
-        mdash: "—", ndash: "–", rsquo: "’", lsquo: "‘",
-        rdquo: "”", ldquo: "“", hellip: "…"
-    };
     return String(text)
-        .replace(/&(lt|gt|quot|apos|nbsp|mdash|ndash|rsquo|lsquo|rdquo|ldquo|hellip);/gi, (_, name) => named[name.toLowerCase()] ?? _)
+        .replace(/&([a-z][a-z0-9]*);/gi, (original, name) => namedEntities.get(name) ?? namedEntities.get(name.toLowerCase()) ?? original)
         .replace(/&#(x?)([0-9a-fA-F]+);/g, (original, hex, digits) => {
             const value = parseInt(digits, hex ? 16 : 10);
             return value >= 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
@@ -69,8 +78,14 @@ function unwrapCDATA(text) {
 }
 
 function cleanText(text) {
-    const raw = unwrapCDATA(text).replace(/<[^>]+>/g, " ");
+    const raw = unwrapCDATA(text).replace(/<[!?\/]?[a-z-][^>]*>/gi, " ");
     return decodeEntities(raw).replace(/\s+/g, " ").trim();
+}
+
+function titleText(node) {
+    if (!node) return "";
+    if (node.attrs.type?.toLowerCase() !== "html") return cleanText(node.text);
+    return cleanText(node.text.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|[^<]+/g, (text, cdata) => cdata ?? decodeEntities(text)));
 }
 
 function parseAttributes(raw) {
@@ -169,8 +184,7 @@ function parseDate(raw) {
 
 function stripMarkupOutsideTags(xml) {
     return String(xml ?? "")
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+        .replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, "");
 }
 
 function hasBalancedTag(markup, tagPattern) {
@@ -207,8 +221,8 @@ function tagPattern(name, atomPrefix) {
 }
 
 function tagMatch(block, names, atomPrefix) {
-    for (const name of names) {
-        const p = tagPattern(name, atomPrefix);
+    // The plain name first: <media:title> may stand before the item's own <title>.
+    for (const p of names.flatMap(name => [escapeRegExp(name), tagPattern(name, atomPrefix)])) {
         const re = new RegExp("<(" + p + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "i");
         const m = re.exec(block);
         if (m) return {text: m[3], attrs: parseAttributes(m[2] ?? "")};
@@ -235,7 +249,7 @@ function parseRSS(xml, baseURL) {
     const channelHead = firstItem >= 0 ? xml.slice(0, firstItem) : xml;
     const channelMatch = /<channel\b([^>]*)>([\s\S]*)/i.exec(channelHead);
     const channelBase = channelMatch ? resolveXMLBase(parseAttributes(channelMatch[1] ?? ""), rootBase) : rootBase;
-    const feedTitle = channelMatch ? cleanText(tagText(channelMatch[2], ["title"]) ?? "") : "";
+    const feedTitle = channelMatch ? titleText(tagMatch(channelMatch[2], ["title"])) : "";
 
     const items = [];
     const itemRegex = /<item\b([^>]*)>([\s\S]*?)<\/item>/gi;
@@ -255,7 +269,7 @@ function parseRSS(xml, baseURL) {
             ? resolveURL(rawLink, linkBase)
             : resolveURL(permalinkCandidate, guidBase);
         if (!url) continue;
-        const title = cleanText(tagText(block, ["title"]) ?? "") || url;
+        const title = titleText(tagMatch(block, ["title"])) || url;
         const author = cleanText(tagText(block, ["dc:creator", "author"]) ?? "") || null;
         const createdAt = parseDate(tagText(block, ["pubDate", "dc:date"]));
         items.push({id: rawGuid || url, url, title, subtitle: author, createdAt});
@@ -286,7 +300,7 @@ function parseAtom(xml, baseURL) {
     const firstEntryRe = new RegExp("<" + entryTagPattern + "\\b", "i");
     const firstEntry = xml.search(firstEntryRe);
     const feedHead = firstEntry >= 0 ? xml.slice(0, firstEntry) : xml;
-    const feedTitle = cleanText(tagText(feedHead, ["title"], prefix) ?? "");
+    const feedTitle = titleText(tagMatch(feedHead, ["title"], prefix));
 
     const items = [];
     const entryRegex = new RegExp("<(" + entryTagPattern + ")(\\s[^>]*)?>([\\s\\S]*?)<\\/\\1>", "gi");
@@ -322,7 +336,7 @@ function parseAtom(xml, baseURL) {
             ? resolveURL(alternateHref, alternateBase)
             : (fallbackHref ? resolveURL(fallbackHref, fallbackBase) : resolveURL(rawId, idBase));
         if (!url) continue;
-        const title = cleanText(tagText(block, ["title"], prefix) ?? "") || url;
+        const title = titleText(tagMatch(block, ["title"], prefix)) || url;
         const authorBlock = tagText(block, ["author"], prefix);
         const author = cleanText((authorBlock ? tagText(authorBlock, ["name"], prefix) : null) ?? authorBlock ?? "") || null;
         const createdAt = parseDate(tagText(block, ["published"], prefix) ?? tagText(block, ["updated"], prefix));
