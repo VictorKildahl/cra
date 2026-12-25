@@ -1,0 +1,8 @@
+# promise: #2700
+# A page opened from disk shows its own favicon in the sidebar, and one without an icon doesn't borrow it.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=file://${FIXTURES}/Pages/blue-mark.html
+until-log cra://debug?rowLook=icon row look icon: .*Blue mark\{icon=favicon
+cra://open?url=file://${FIXTURES}/Pages/page.html
+until-log cra://debug?rowLook=plain row look plain: .*Fixture[^{|]*\{icon=(square|globe)
