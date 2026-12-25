@@ -378,13 +378,44 @@ struct LiveFolderPluginProcessTests {
         precondition(launches.map { String($0[1]) } == ["--worker", "single", "single"],
                      "Only Quick Actions reuse a process, even when plugins have no origins")
         precondition(Set(launches.map { $0[0] }).count == 3)
+
+        func resolve(_ script: String, timeout: TimeInterval = 30) -> String? {
+            let actions = QuickActions(scripts: ["qa": script])
+            return actions.invocation(for: "qa", currentURL: nil)!.resolve(executable: host, timeout: timeout)
+        }
+
+        // Fresh contexts must isolate both globals and prototypes within the same process.
+        precondition(resolve("globalThis.leaked = 42; Object.prototype.polluted = 1; return 'https://example.test/set';")
+                     == "https://example.test/set")
+        precondition(resolve("return 'https://example.test/' + typeof globalThis.leaked + '/' + typeof ({}).polluted;")
+                     == "https://example.test/undefined/undefined")
+        for bad in ["(syntax error", "throw new Error('boom');", "return Promise.resolve(1);"] {
+            precondition(resolve(bad) == nil)
+        }
+        precondition(action.resolve(executable: host, timeout: 30) == "https://example.test/")
+        let afterErrors = try String(contentsOf: host.appendingPathExtension("log"), encoding: .utf8)
+        precondition(afterErrors == log, "Isolation and error recovery must reuse the original worker")
+
+        precondition(resolve("while (true) {}", timeout: 0.2) == nil)
+        precondition(action.resolve(executable: host, timeout: 30) == "https://example.test/")
+        let afterTimeout = try String(contentsOf: host.appendingPathExtension("log"), encoding: .utf8)
+        let restarted = afterTimeout.split(separator: "\n")
+        precondition(restarted.count == 4 && restarted.last!.hasSuffix(" --worker"),
+                     "A timeout must start a replacement worker")
+
+        // Concurrent callers must receive their own arguments back.
+        let echo = QuickActions(scripts: ["qa": "return 'https://example.test/' + args[0];"])
+        DispatchQueue.concurrentPerform(iterations: 8) { i in
+            let invocation = echo.invocation(for: "qa reply-\(i)", currentURL: nil)!
+            precondition(invocation.resolve(executable: host, timeout: 30) == "https://example.test/reply-\(i)")
+        }
     }
 
     private static func persistentWorker(executable: URL) throws {
         defer { LiveFolderPluginProcess.shutdownWorkers() }
         let origin = try LiveFolderSessionOrigin("https://example.test")
 
-        // 1. Live worker is sandboxed before serving any request.
+        // Live worker is sandboxed before serving any request.
         do {
             let worker = Process()
             let input = Pipe(), output = Pipe()
@@ -418,31 +449,7 @@ struct LiveFolderPluginProcessTests {
             precondition(worker.terminationStatus == 0, "worker exits cleanly on stdin EOF")
         }
 
-        // 2. Global and prototype isolation across plugin runs.
-        LiveFolderPluginProcess.shutdownWorkers()
-        let pollute = "return {run() { globalThis.leaked = 42; Object.prototype.polluted = 1; return 'polluted'; }};"
-        let checkClean = "return {run() { return {leaked: typeof globalThis.leaked, polluted: typeof ({}).polluted}; }};"
-        _ = try LiveFolderPluginProcess.invoke(executable: executable, script: pollute, method: "run",
-                                               input: Data("{}".utf8), origins: [origin], fetch: { _ in fatalError() })
-        let cleanData = try LiveFolderPluginProcess.invoke(executable: executable, script: checkClean, method: "run",
-                                                           input: Data("{}".utf8), origins: [origin], fetch: { _ in fatalError() })
-        let clean = try JSONSerialization.jsonObject(with: cleanData) as! [String: String]
-        precondition(clean["leaked"] == "undefined" && clean["polluted"] == "undefined", "no state leaked across worker requests")
-
-        // 3. JS syntax error, runtime exception, and async rejection do not affect the next plugin.
-        for bad in ["(syntax error", "return {run() { throw new Error('boom'); }};", "return {run() { return Promise.resolve(1); }};"] {
-            do {
-                _ = try LiveFolderPluginProcess.invoke(executable: executable, script: bad, method: "run",
-                                                       input: Data("{}".utf8), origins: [origin], fetch: { _ in fatalError() })
-                fatalError("bad script succeeded")
-            } catch is LiveFolderPluginError {}
-        }
-        let afterErrors = try LiveFolderPluginProcess.invoke(executable: executable, script: "return {run() { return 'ok'; }};",
-                                                             method: "run", input: Data("{}".utf8), origins: [origin], fetch: { _ in fatalError() })
-        let afterErrorsValue = try JSONDecoder().decode(String.self, from: afterErrors)
-        precondition(afterErrorsValue == "ok")
-
-        // 4. A failed session.fetch does not affect the next plugin.
+        // A failed session.fetch does not affect the next plugin.
         do {
             _ = try LiveFolderPluginProcess.invoke(executable: executable,
                 script: "return {run() { return cra.session.fetch('https://example.test/fail'); }};",
@@ -456,45 +463,7 @@ struct LiveFolderPluginProcessTests {
         let afterFetchFailureValue = try JSONDecoder().decode(String.self, from: afterFetchFailure)
         precondition(afterFetchFailureValue == "recovered")
 
-        // 5. Runaway JS timeout kills the hung worker and the next call succeeds on a respawned worker.
-        do {
-            _ = try LiveFolderPluginProcess.invoke(executable: executable, script: "while(true) {}",
-                method: "run", input: Data("{}".utf8), origins: [], timeout: 0.2, fetch: { _ in fatalError() })
-            fatalError("timeout script succeeded")
-        } catch is LiveFolderPluginError {}
-        let afterTimeout = try LiveFolderPluginProcess.invoke(executable: executable,
-            script: "return {run() { return 'respawned'; }};", method: "run", input: Data("{}".utf8),
-            origins: [], fetch: { _ in fatalError() })
-        let afterTimeoutValue = try JSONDecoder().decode(String.self, from: afterTimeout)
-        precondition(afterTimeoutValue == "respawned")
-
-        // 6. Concurrent invocations never interleave stdin/stdout lines.
-        let group = DispatchGroup()
-        let lock = NSLock()
-        var failures: [String] = []
-        for i in 0..<8 {
-            group.enter()
-            DispatchQueue.global().async {
-                defer { group.leave() }
-                do {
-                    let data = try LiveFolderPluginProcess.invoke(executable: executable,
-                        script: "return {run({n}) { return cra.session.fetch('https://example.test/' + n).body; }};",
-                        method: "run", input: Data(#"{"n":\#(i)}"#.utf8), origins: [origin]) { request in
-                            LiveFolderPluginResponse(status: 200, url: request.url, body: "reply-\(i)")
-                        }
-                    let got = try JSONDecoder().decode(String.self, from: data)
-                    if got != "reply-\(i)" {
-                        lock.lock(); failures.append("expected reply-\(i), got \(got)"); lock.unlock()
-                    }
-                } catch {
-                    lock.lock(); failures.append("call \(i) failed: \(error)"); lock.unlock()
-                }
-            }
-        }
-        group.wait()
-        precondition(failures.isEmpty, "concurrent worker calls failed: \(failures)")
-
-        // 7. Zero-arg backward compatibility still works directly.
+        // Zero-arg backward compatibility still works directly.
         let cli = Process()
         let cliIn = Pipe(), cliOut = Pipe()
         cli.executableURL = executable
