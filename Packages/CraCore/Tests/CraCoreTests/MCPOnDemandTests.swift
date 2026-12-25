@@ -374,4 +374,15 @@ struct MCPOnDemandTests {
         let compactLiveObj = try #require(compactLiveInit.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
         #expect((compactLiveObj["result"] as? [String: Any])?["instructions"] as? String == MCPSession.instructions(allowsRepl: true, replOnly: true))
     }
+
+    /// Cra gives a cancelled request no answer when it runs out of time, so the bridge can't wait for one.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2715")) func aCancelledRequestIsNoLongerUnanswered() {
+        var unanswered = MCPUnanswered()
+        let first = Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"page_wait"}}"#.utf8)
+        let named = Data(#"{"jsonrpc":"2.0","id":"1","method":"tools/call","params":{"name":"tabs_list"}}"#.utf8)
+        unanswered.sent(first)
+        unanswered.sent(named)
+        unanswered.sent(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#.utf8))
+        #expect(unanswered.takeAll() == [named])
+    }
 }

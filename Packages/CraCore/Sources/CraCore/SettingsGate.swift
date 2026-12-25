@@ -11,7 +11,7 @@ public enum SettingsGate: CaseIterable, Sendable {
     case toolbarFullURL, toolbarSuggestions, toolbarAutoHide
     case sitesKeptLight
     case peekInEveryTab
-    case playerTint, playerArtwork
+    case playerTint, playerArtwork, playerGradient
     case agentScripts, agentRepl, agentHistory, agentApproves, agentLinger, agentGlow, agentShowsWork, agentPill, agentCard, agentMark
     case blockLists, yourLists
 
@@ -38,6 +38,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .peekInEveryTab: "Peek at links to other sites in every tab"
         case .playerTint: "Player in the space’s colour"
         case .playerArtwork: "Player with artwork"
+        case .playerGradient: "Artwork gradient"
         case .agentScripts: "Let agents run JavaScript in pages"
         case .agentRepl: "Let agents automate multiple browser actions"
         case .agentHistory: "Let agents read your history"
@@ -62,7 +63,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: "Address bar"
         case .sitesKeptLight: "Dark websites"
         case .peekInEveryTab: "Open a Peek window when clicking on links to other sites"
-        case .playerTint, .playerArtwork: "Sidebar player"
+        case .playerTint, .playerArtwork, .playerGradient: "Sidebar player"
         case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             "What agents may do"
         case .blockLists: "Ad blocker"
@@ -89,7 +90,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: return s.addressBarPlacement == .toolbar
         case .sitesKeptLight: return s.darkenWebsites
         case .peekInEveryTab: return s.peekLinksToOtherSites
-        case .playerTint, .playerArtwork: return s.sidebarPlayer
+        case .playerTint, .playerArtwork, .playerGradient: return s.sidebarPlayer
         case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             return state.localAgents
         case .blockLists: return s.adBlocker == .cra

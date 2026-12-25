@@ -1183,6 +1183,8 @@ public struct AppSettings: Codable, Equatable {
     public var nowPlayingTint: NowPlayingTint = .arc
     /// Discussion #761, not in Arc: the now-playing player's look (NowPlayingStyle). Arc's cards by default.
     public var nowPlayingStyle: NowPlayingStyle = .arc
+    /// Tint either expanded player with the cover colours, independently of Liquid Glass.
+    public var nowPlayingArtworkGradient: Bool = false
     /// GitHub #1317, not in Arc: the now-playing player at the bottom of the sidebar shows at all
     /// (SidebarPlayerCards). On by default, as Arc's always is.
     public var sidebarPlayer: Bool = true
@@ -1730,6 +1732,7 @@ extension AppSettings {
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
+        nowPlayingArtworkGradient = (try? c.decodeIfPresent(Bool.self, forKey: .nowPlayingArtworkGradient)) ?? false
         sidebarPlayer = (try? c.decodeIfPresent(Bool.self, forKey: .sidebarPlayer)) ?? true
         sidebarDensity = (try? c.decodeIfPresent(SidebarDensity.self, forKey: .sidebarDensity)) ?? .arc
         // Cra 0.1.60 saved only the switch: Compact tabs on loads as a 32 pt Tab height.

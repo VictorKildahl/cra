@@ -198,6 +198,14 @@ public final class MCPOnDemand {
         return key(id)
     }
 
+    /// The id of the request `line` cancels, in the form requestID gives; nil for any other line.
+    fileprivate nonisolated static func cancelledID(_ line: Data) -> String? {
+        guard let note = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              note["method"] as? String == "notifications/cancelled",
+              let id = (note["params"] as? [String: Any])?["requestId"], !(id is NSNull) else { return nil }
+        return key(id)
+    }
+
     private nonisolated static func key(_ id: Any) -> String? {
         (try? JSONSerialization.data(withJSONObject: id, options: [.fragmentsAllowed])).map { String(decoding: $0, as: UTF8.self) }
     }
@@ -208,9 +216,13 @@ public struct MCPUnanswered: Sendable {
     private var lines: [(id: String, line: Data)] = []
     public init() {}
 
-    /// The agent's `line` goes to Cra.
+    /// The agent's `line` goes to Cra. A request it cancels may get no answer, from Cra or from the bridge.
     public mutating func sent(_ line: Data) {
-        if let id = MCPOnDemand.requestID(line) { lines.append((id, line)) }
+        if let id = MCPOnDemand.requestID(line) {
+            lines.append((id, line))
+        } else if let id = MCPOnDemand.cancelledID(line) {
+            answered(id)
+        }
     }
 
     /// Cra answered the request `id` (MCPOnDemand.answerID).

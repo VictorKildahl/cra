@@ -70,6 +70,28 @@ public struct NowPlayingMedia: Equatable, Sendable {
     })
     """
 
+    /// Compact cards only need the cover. Bound the reply here, before a large inline
+    /// image crosses the browser bridge and is parsed on the main thread every two seconds.
+    public static let artworkScript = """
+    (() => {
+      const md = navigator.mediaSession ? navigator.mediaSession.metadata : null;
+      const items = md && md.artwork || [];
+      const artwork = [];
+      for (let i = 0; i < Math.min(items.length, 16); i++) {
+        const {src, sizes} = items[i];
+        if (src && src.length <= 4096) artwork.push({src, sizes: (sizes || '').slice(0, 128)});
+      }
+      if (!items.length) {
+        const og = document.querySelector('meta[property="og:image"]');
+        if (og && og.content && og.content.length <= 4096) {
+          const src = new URL(og.content, location.href).href;
+          if (src.length <= 4096) artwork.push({src, sizes: ''});
+        }
+      }
+      return JSON.stringify({artwork});
+    })()
+    """
+
     /// Run in the page's isolated world: the media session's metadata (DOM objects are shared between worlds)
     /// and the element `choose` picks among the document's and, in Safari's engine, those playing outside it
     /// (`window.__cra.outside()`, PageScript: their clocks, a length of -1 for a live one). A page whose media session names no
