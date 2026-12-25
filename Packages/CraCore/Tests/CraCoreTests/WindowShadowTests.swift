@@ -219,6 +219,19 @@ struct DrawnShadowLookTests {
         }
     }
 
+    /// #2688: in Light the active window had Dark's outline, 0.93 opaque, so a see-through window stood in a sharp black
+    /// line that went away when another app was in front (1.0.4, macOS 15). Light's is a faint one, active or not.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2688"))
+    func lightHasNoBlackLineRoundTheWindow() {
+        for scale in [1.0, 2.0] {
+            for active in [true, false] {
+                let light = DrawnShadowLook.look(active: active, dark: false, scale: scale)
+                #expect(light.ringOpacity <= 0.25, "active \(active), \(scale)x")
+            }
+            #expect(DrawnShadowLook.look(active: true, dark: true, scale: scale).ringOpacity > 0.9)
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theShadowReachesAsFarAsTheSystems() {
         // What screencapture -l adds round a 1400x900 window: 112 px each side, 76 above, 148 below on a 2x screen.
