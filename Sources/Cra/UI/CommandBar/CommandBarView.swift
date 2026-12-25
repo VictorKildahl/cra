@@ -777,14 +777,16 @@ final class CommandBarView: NSView {
     /// A spring toward 0.95 (damping ratio 0.9, response 0.7) cut off after 0.1 s and played
     /// back: the bar dips about 1% and returns within 0.2 s.
     private func bounce() {
-        guard let layer else { return }
-        layer.add(Self.bounceAnimation(layer), forKey: "arc_commandBarBounce")
+        // Let the spring return to full size. Restarting from its halfway scale shrinks the bar with each Tab or Esc.
+        let key = "arc_commandBarBounce"
+        guard let layer, layer.animation(forKey: key) == nil else { return }
+        layer.add(Self.bounceAnimation(layer), forKey: key)
         var moved = ["bar"]
         // Arc's shadow round the ⌘T bar is cut out under the bar at the bar's size: it dips with the bar, about the bar's
         // centre (its panel has the same room all round), or the cut-out's edge stays at the full size round the smaller
         // bar, a second frame of the bar (#1302).
         if shadowPanel != nil {
-            for l in [shadowLayer, shadowCut] { l.add(Self.bounceAnimation(l), forKey: "arc_commandBarBounce") }
+            for l in [shadowLayer, shadowCut] { l.add(Self.bounceAnimation(l), forKey: key) }
             moved.append("shadow")
         }
         // The window's own shadow is the shape the panel shows when it is asked for: asked each frame of the bounce,

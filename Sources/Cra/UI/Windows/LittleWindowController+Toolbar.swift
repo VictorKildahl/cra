@@ -267,6 +267,16 @@ extension LittleWindowController {
     /// cra://debug?littleCard=<step>: `go:<typed>` is Return on what was typed in the card's bar,
     /// `close` is Esc (#337).
     func debugCardStep(_ step: String) {
+        // Step the bar's own clock so a key can land halfway through a bounce on any machine.
+        if isCard, step.hasPrefix("bounce:"), let time = Double(step.dropFirst(7)), time.isFinite, let layer = commandHost?.layer {
+            layer.speed = 0
+            layer.timeOffset = time
+            return
+        }
+        if step == "scale", let scale = commandHost?.layer?.presentation()?.transform.m11 {
+            CraLog.note(String(format: "little card scope=%d scale=%.3f", commandBar.scope == nil ? 0 : 1, scale))
+            return
+        }
         if step == "close" { commandBar.close(); return }
         if step.hasPrefix("go:") { handleCommit(nil, typed: String(step.dropFirst(3)), mode: .newTab) }
     }

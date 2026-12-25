@@ -1,0 +1,22 @@
+# Tab into Actions and Esc back twice within one 200 ms bounce. Only the bar's animation
+# clock advances in 50 ms steps. The same spring should dip about 1% and return once.
+budget rss=800 stalls50=30
+env CRA_TEST_INPUT_WINDOW=front
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=empty little shown empty: windows=1 .* card=1 size=490x329
+cra://debug?littleCard=bounce:1
+cra://debug?key=%09,48,0&target=key
+cra://debug?littleCard=bounce:1.05
+until-log cra://debug?littleCard=scale little card scope=1 scale=0\.99[0-9]
+cra://debug?key=%1B,53,0&target=key
+cra://debug?littleCard=bounce:1.10
+until-log cra://debug?littleCard=scale little card scope=0 scale=0\.98[0-9]
+cra://debug?key=%09,48,0&target=key
+cra://debug?littleCard=bounce:1.15
+until-log cra://debug?littleCard=scale little card scope=1 scale=0\.99[0-9]
+cra://debug?key=%1B,53,0&target=key
+cra://debug?littleCard=bounce:1.21
+until-log cra://debug?littleCard=scale little card scope=0 scale=1\.000
