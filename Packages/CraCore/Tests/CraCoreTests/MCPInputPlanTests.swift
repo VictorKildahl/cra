@@ -191,4 +191,24 @@ struct MCPInputPlanTests {
         #expect(!MCPInputPlan.mouseConfirmed(counts: ["mousedown": 1, "mouseup": 1, "click": 1], button: "left", clickCount: 2))
         #expect(MCPInputPlan.mouseConfirmed(counts: ["mousedown": 1, "mouseup": 1, "click": 1, "dblclick": 1], button: "left", clickCount: 2))
     }
+
+    @Test func cleanupMouseReleaseMatchesHeldButton() {
+        #expect(MCPInputPlan.cleanupMouseRelease(button: nil) == nil)
+        let cases: [(String, String)] = [
+            ("left", "left"),
+            ("right", "right"),
+            ("middle", "middle"),
+            ("", "left"),
+            ("back", "left"),
+        ]
+        for (input, expectedButton) in cases {
+            let params = MCPInputPlan.cleanupMouseRelease(button: input)
+            #expect(params?["type"] as? String == "mouseReleased", "input \(input)")
+            #expect(params?["x"] as? Int == -1, "input \(input)")
+            #expect(params?["y"] as? Int == -1, "input \(input)")
+            #expect(params?["button"] as? String == expectedButton, "input \(input)")
+            #expect(params?["buttons"] as? Int == 0, "input \(input)")
+            #expect(params?["clickCount"] as? Int == 1, "input \(input)")
+        }
+    }
 }

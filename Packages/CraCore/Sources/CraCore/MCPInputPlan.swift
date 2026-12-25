@@ -229,4 +229,12 @@ public enum MCPInputPlan {
         guard pressed else { return false }
         return pressHandled || ((counts["pointerdown"] ?? 0) > 0 && (counts["pointerup"] ?? 0) > 0)
     }
+
+    /// CDP `Input.dispatchMouseEvent` parameters to release a held mouse button during cleanup.
+    /// Returns `nil` when no button is held; unrecognized button names normalize to `"left"`.
+    public static func cleanupMouseRelease(button: String?) -> [String: Any]? {
+        guard let button else { return nil }
+        let normalized = (button == "right" || button == "middle") ? button : "left"
+        return ["type": "mouseReleased", "x": -1, "y": -1, "button": normalized, "buttons": 0, "clickCount": 1]
+    }
 }
