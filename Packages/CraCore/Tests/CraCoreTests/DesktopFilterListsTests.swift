@@ -424,4 +424,24 @@ struct DesktopFilterListsTests {
         #expect(conditionalSlot.css(host: "news.example").contains(".ad-container{min-block-size:0!important"))
         #expect(conditionalSlot.css(host: "exempt.example") == ".sponsor{display:none!important}")
     }
+
+    /// Onboarding asks Standard, Strict or none, and Settings ▸ Privacy then shows the same.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2694")) func onboardingPicksOneBlockingLevelOrNone() {
+        var settings = AppSettings()
+        #expect(settings.adBlockingChoice == .standard)
+
+        settings.adBlockingChoice = .strict
+        #expect(settings.adBlockingLevel == .strict && settings.blocksAdsAndTrackers)
+        #expect((DesktopFilterList.strictAddresses + DesktopFilterList.strictPageAddresses).allSatisfy(settings.customBlocklists.contains))
+
+        settings.adBlockingChoice = nil
+        #expect(!settings.blocksAdsAndTrackers && settings.customBlocklists.isEmpty)
+        #expect(settings.adBlockingChoice == nil)
+
+        settings.adBlockingChoice = .strict
+        #expect(settings.adAwayEnabled && settings.anudeepEnabled && settings.adBlockingLevel == .strict)
+
+        settings.adBlockingChoice = .standard
+        #expect(settings.adAwayEnabled && settings.anudeepEnabled && settings.customBlocklists.isEmpty)
+    }
 }

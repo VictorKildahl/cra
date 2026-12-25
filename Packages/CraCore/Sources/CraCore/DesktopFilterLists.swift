@@ -184,6 +184,18 @@ public extension AppSettings {
         }
     }
 
+    /// Onboarding's one choice (#2694): Standard, Strict, or nil for no blocking, instead of the built-in lists' names.
+    /// Settings ▸ Privacy shows the same as its switch and its Blocking picker.
+    var adBlockingChoice: AdBlockingLevel? {
+        get { blocksAdsAndTrackers ? adBlockingLevel : nil }
+        set {
+            guard newValue != adBlockingChoice else { return }
+            guard let newValue else { blocksAdsAndTrackers = false; return }
+            if !blocksAdsAndTrackers { blocksAdsAndTrackers = true }
+            adBlockingLevel = newValue
+        }
+    }
+
     /// The pane's main switch. On while any of Cra's lists or Strict's are on; off turns all of them off,
     /// back on gives Standard. Lists added by hand and the user's own filters keep their own switches.
     var blocksAdsAndTrackers: Bool {

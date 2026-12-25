@@ -1052,6 +1052,14 @@ extension AppDelegate {
         // importPrivacy=<label>: the import window goes to its privacy step and logs the width each row wants on one
         // line, and the rows that take a second one.
         if let label = dict["importPrivacy"] { CraLog.note("import privacy \(label): \(main.debugImportPrivacy())"); return true }
+        // importPrivacyTick=standard|strict|sharing|read (#2694): a click on that row of the privacy step, then
+        // "import privacy tick <row>: ticked=… blocking=…", the second as Settings ▸ Privacy has it.
+        if let row = dict["importPrivacyTick"] {
+            let ticked = main.debugImportPrivacyTick(row)
+            let level = store.settings.adBlockingChoice.map { "\($0)" } ?? "off"
+            CraLog.note("import privacy tick \(row): \(ticked) blocking=\(level)")
+            return true
+        }
         // importDefaultBrowser=show|continue|read (#1962): the onboarding's default browser step, its Continue with
         // nothing ticked that asks macOS (the press that restarted the Dock before), then
         // "import default browser <action>: step=… applying=… error=…".
