@@ -286,4 +286,142 @@ struct DesktopFilterListsTests {
         #expect(hides.css(host: "host.example").contains("div[id^=\"ad_\"]{"))
         #expect(!hides.css(host: "host.example").contains("color:red"))
     }
+
+    @Test func precomputedGlobalCSSMatchesReferenceAcrossEdgeCases() {
+        struct SpecRule {
+            var hosts: [String]
+            var excluded: Set<String>
+            var selector: String
+            var exception: Bool
+
+            var line: String {
+                let scope = (hosts + excluded.sorted().map { "~\($0)" }).joined(separator: ",")
+                return scope + (exception ? "#@#" : "##") + selector
+            }
+        }
+
+        let spec: [SpecRule] = [
+            // Unconditional global rules, duplicates, and global slot rules
+            .init(hosts: [], excluded: [], selector: ".ad-container", exception: false),
+            .init(hosts: [], excluded: [], selector: ".dfp-slot", exception: false),
+            .init(hosts: [], excluded: [], selector: ".mid", exception: false),
+            .init(hosts: [], excluded: [], selector: ".mid", exception: false),
+            .init(hosts: [], excluded: [], selector: ".removed-global", exception: false),
+            .init(hosts: [], excluded: [], selector: ".cond-exc", exception: false),
+            // Unconditional global exception overrides both global and host-specific hiding
+            .init(hosts: [], excluded: [], selector: ".removed-global", exception: true),
+            .init(hosts: ["override.example"], excluded: [], selector: ".removed-global", exception: false),
+            // Conditional global exception applies everywhere except keep.example and its subdomains
+            .init(hosts: [], excluded: ["keep.example"], selector: ".cond-exc", exception: true),
+            // Conditional global rules: single and multiple exclusion sets on the same selector
+            .init(hosts: [], excluded: ["a.example"], selector: ".cond-single", exception: false),
+            .init(hosts: [], excluded: ["a.example", "b.example"], selector: ".cond-multi-domain", exception: false),
+            .init(hosts: [], excluded: ["sub.a.example"], selector: ".cond-two-rules", exception: false),
+            .init(hosts: [], excluded: ["a.example"], selector: ".cond-two-rules", exception: false),
+            .init(hosts: [], excluded: ["a.example"], selector: ".cond-either", exception: false),
+            .init(hosts: [], excluded: ["b.example"], selector: ".cond-either", exception: false),
+            // Mixed conditional and unconditional global rules in both orders
+            .init(hosts: [], excluded: ["a.example"], selector: ".mixed-cond-first", exception: false),
+            .init(hosts: [], excluded: [], selector: ".mixed-cond-first", exception: false),
+            .init(hosts: [], excluded: [], selector: ".mixed-uncond-first", exception: false),
+            .init(hosts: [], excluded: ["a.example"], selector: ".mixed-uncond-first", exception: false),
+            // Conditional global rule re-added on a subdomain, and another re-added then excepted
+            .init(hosts: [], excluded: ["a.example"], selector: ".readded", exception: false),
+            .init(hosts: ["sub.a.example"], excluded: [], selector: ".readded", exception: false),
+            .init(hosts: [], excluded: ["a.example"], selector: ".reexc", exception: false),
+            .init(hosts: ["sub.a.example"], excluded: [], selector: ".reexc", exception: false),
+            .init(hosts: ["sub.a.example"], excluded: [], selector: ".reexc", exception: true),
+            // Host-specific rules inserting before first, around removed indices, and after last global
+            .init(hosts: ["splice.example"], excluded: [], selector: "#aaa-first", exception: false),
+            .init(hosts: ["splice.example"], excluded: [], selector: ".mid-1", exception: false),
+            .init(hosts: ["splice.example"], excluded: [], selector: ".mid-2", exception: false),
+            .init(hosts: ["splice.example"], excluded: [], selector: "div.zzzz-last", exception: false),
+            .init(hosts: ["splice.example"], excluded: [], selector: ".mid", exception: true),
+            .init(hosts: ["splice.example"], excluded: [], selector: ".dfp-slot", exception: true),
+            // Host-specific rule duplicating an active global selector
+            .init(hosts: ["dup.example"], excluded: [], selector: ".mid", exception: false),
+            // Host-only slot selector and subdomain exclusion
+            .init(hosts: ["slot.example"], excluded: ["noslot.slot.example"], selector: #"[id^="div-gpt-ad"]"#, exception: false),
+            .init(hosts: ["slot.example"], excluded: ["noslot.slot.example"], selector: ".slot-extra", exception: false),
+        ]
+
+        func referenceCSS(host: String) -> String {
+            guard !host.isEmpty else { return "" }
+            var suffix = host.lowercased()[...]
+            var keys = [""]
+            while !suffix.isEmpty {
+                keys.append(String(suffix))
+                guard let dot = suffix.firstIndex(of: ".") else { break }
+                suffix = suffix[suffix.index(after: dot)...]
+            }
+            let scopes = Set(keys)
+            var hidden = Set<String>()
+            var exceptions = Set<String>()
+            for rule in spec where scopes.isDisjoint(with: rule.excluded) {
+                let targets = rule.hosts.isEmpty ? [""] : rule.hosts
+                if targets.contains(where: scopes.contains) {
+                    if rule.exception { exceptions.insert(rule.selector) } else { hidden.insert(rule.selector) }
+                }
+            }
+            hidden.subtract(exceptions)
+            var css = hidden.sorted().map { $0 + "{display:none!important}" }.joined(separator: "\n")
+            let slots = [".ad-container", ".dfp-slot", #"[id^="div-gpt-ad"]"#].filter(hidden.contains)
+            if !slots.isEmpty {
+                css += "\n" + slots.joined(separator: ",") + "{min-block-size:0!important;max-block-size:0!important;overflow:clip!important}"
+            }
+            return css
+        }
+
+        let rules = DesktopHidingRules(lines: spec.map(\.line))
+        #expect(rules.hasRules)
+        let hosts = [
+            "",
+            "localhost",
+            "plain.example",
+            "a.example",
+            "other.a.example",
+            "sub.a.example",
+            "SUB.A.EXAMPLE",
+            "b.example",
+            "keep.example",
+            "sub.keep.example",
+            "override.example",
+            "splice.example",
+            "sub.splice.example",
+            "dup.example",
+            "slot.example",
+            "noslot.slot.example",
+        ]
+        for host in hosts {
+            #expect(rules.css(host: host) == referenceCSS(host: host), "mismatch for host \(host)")
+        }
+    }
+
+    @Test func emptyExceptionOnlyHostOnlyAndFullyExceptedHidingRules() {
+        let empty = DesktopHidingRules(lines: [])
+        #expect(!empty.hasRules)
+        #expect(empty.css(host: "plain.example").isEmpty)
+
+        let exceptionOnly = DesktopHidingRules(lines: ["#@#.ad"])
+        #expect(exceptionOnly.hasRules)
+        #expect(exceptionOnly.css(host: "plain.example").isEmpty)
+
+        let cancelledGlobal = DesktopHidingRules(lines: ["##.ad", "#@#.ad"])
+        #expect(cancelledGlobal.hasRules)
+        #expect(cancelledGlobal.css(host: "plain.example").isEmpty)
+
+        let hostExceptedAll = DesktopHidingRules(lines: ["##.ad", "a.example#@#.ad"])
+        #expect(hostExceptedAll.css(host: "a.example").isEmpty)
+        #expect(hostExceptedAll.css(host: "b.example") == ".ad{display:none!important}")
+
+        let hostOnly = DesktopHidingRules(lines: ["slot.example##.dfp-slot", "slot.example##.banner"])
+        #expect(hostOnly.hasRules)
+        #expect(hostOnly.css(host: "plain.example").isEmpty)
+        #expect(hostOnly.css(host: "slot.example")
+                == ".banner{display:none!important}\n.dfp-slot{display:none!important}\n.dfp-slot{min-block-size:0!important;max-block-size:0!important;overflow:clip!important}")
+
+        let conditionalSlot = DesktopHidingRules(lines: ["~exempt.example##.ad-container", "##.sponsor"])
+        #expect(conditionalSlot.css(host: "news.example").contains(".ad-container{min-block-size:0!important"))
+        #expect(conditionalSlot.css(host: "exempt.example") == ".sponsor{display:none!important}")
+    }
 }
