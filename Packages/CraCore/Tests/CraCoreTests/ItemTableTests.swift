@@ -132,4 +132,44 @@ struct ItemTableTests {
         #expect(table.tabCount == 1, "a tab turned folder stops counting")
         #expect(table.tabCount == table.values.filter(\.isTab).count)
     }
+
+    /// Empty tab groups are tracked incrementally so SidebarStore.pruneEmptyGroups() avoids scanning every space's Today list.
+    @Test func emptyTabGroupIDsFollowWrites() {
+        let table = ItemTable()
+        var group = SidebarItem.tabGroup("Reading", parent: nil)
+        let folder = SidebarItem.folder("Plain", parent: nil)
+        let tab = SidebarItem.tab("https://example.com", parent: group.id)
+
+        table[folder.id] = folder
+        table[tab.id] = tab
+        #expect(table.emptyTabGroupIDs.isEmpty, "plain folders and tabs are not tracked")
+
+        table[group.id] = group
+        #expect(table.emptyTabGroupIDs == [group.id])
+
+        // Reading emptyTabGroupIDs must not register observation dependencies.
+        let fired = Fired()
+        withObservationTracking { _ = table.emptyTabGroupIDs } onChange: { fired.value = true }
+        group.children = [tab.id]
+        table[group.id] = group
+        #expect(!fired.value)
+        #expect(table.emptyTabGroupIDs.isEmpty, "non-empty tab group leaves emptyTabGroupIDs")
+
+        // Emptying it again tracks it again.
+        group.children = []
+        table[group.id] = group
+        #expect(table.emptyTabGroupIDs == [group.id])
+
+        // Turning a tab group into a plain folder removes it.
+        group.tabGroup = nil
+        table[group.id] = group
+        #expect(table.emptyTabGroupIDs.isEmpty)
+
+        // Turning it back into an empty tab group tracks it, and deleting removes it.
+        group.tabGroup = true
+        table[group.id] = group
+        #expect(table.emptyTabGroupIDs == [group.id])
+        table[group.id] = nil
+        #expect(table.emptyTabGroupIDs.isEmpty)
+    }
 }

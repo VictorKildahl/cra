@@ -1,3 +1,4 @@
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::aLinkClickedWithStageManagerOnIsStillALink  06a248b1801a
 #607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::aLinkIsKnownFromTheActivationBeforeItArrives  eb4518542441
 #607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::itGoesBackAsTheLinkArrivesThoughItIsKeyFromCraComingForward  61dbaf57cee0
 #607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::itGoesBackBehindTheNearestWindowOverIt  2a360059d1dc

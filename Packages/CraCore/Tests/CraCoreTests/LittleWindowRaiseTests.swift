@@ -57,6 +57,56 @@ struct LittleWindowRaiseTests {
         #expect(!LittleWindowRaise.comesForwardForLink(activationFlags: 0))
     }
 
+    /// Stage Manager on macOS 27.0.1 (25 Dec 2026, a 1024 × 768 display): the other app's window in the middle, and in the
+    /// strip Cra's own window as a thumbnail, under WindowManager's picture of it and the app's icon.
+    static let windowManager: Int32 = 512
+    static let thumbnail = CGRect(x: 16, y: 351, width: 79, height: 96)
+    static let realSizes = [10: CGSize(width: 904, height: 586)]
+    static func stage(other: CGRect = CGRect(x: 60, y: 59, width: 904, height: 589), otherInFront: Bool = false,
+                      thumbnail: CGRect = thumbnail) -> [StackedWindow] {
+        let app = StackedWindow(number: 30, pid: slack, bounds: other)
+        let strip = [StackedWindow(number: 40, pid: windowManager, bounds: CGRect(x: -7, y: 403, width: 66, height: 82)),
+                     StackedWindow(number: 41, pid: windowManager, bounds: thumbnail),
+                     StackedWindow(number: 10, pid: cra, bounds: thumbnail)]
+        return otherInFront ? [app] + strip : strip + [app]
+    }
+
+    /// A click on Cra in Stage Manager's strip carries the link's flag too. Cra put the window behind for a link, so it
+    /// flew back into the strip and came out again a quarter of a second later.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    func aClickInStageManagersStripIsNoLink() {
+        for otherInFront in [false, true] {
+            let stack = Self.stage(otherInFront: otherInFront)
+            // On the thumbnail, and on the icon below it.
+            #expect(LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 40, y: 380), stack: stack, realSizes: Self.realSizes, pid: Self.cra))
+            #expect(LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 10, y: 470), stack: stack, realSizes: Self.realSizes, pid: Self.cra))
+        }
+    }
+
+    /// The three clicks measured, as Cra began to come forward: the thumbnail grown under the pointer, at rest, and in a
+    /// strip that slid out from the display's edge and moved the app on the stage aside.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"), arguments: [
+        (CGPoint(x: 55, y: 399), CGRect(x: 10, y: 345, width: 89, height: 108), CGFloat(60)),
+        (CGPoint(x: 55, y: 399), CGRect(x: 16, y: 351, width: 79, height: 96), CGFloat(60)),
+        (CGPoint(x: 90, y: 389), CGRect(x: 17, y: 342, width: 146, height: 95), CGFloat(244)),
+    ])
+    func theClicksMeasuredInTheStripAreNoLink(pointer: CGPoint, thumbnail: CGRect, stageX: CGFloat) {
+        let stack = Self.stage(other: CGRect(x: stageX, y: 59, width: 904, height: 589), otherInFront: true, thumbnail: thumbnail)
+        #expect(LittleWindowRaise.pickedInStageManager(pointer: pointer, stack: stack, realSizes: Self.realSizes, pid: Self.cra))
+    }
+
+    /// A link clicked in the app on the stage: the pointer is in that app's window, also where it lies over the strip.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
+    func aLinkClickedWithStageManagerOnIsStillALink() {
+        #expect(!LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 500, y: 400), stack: Self.stage(), realSizes: Self.realSizes, pid: Self.cra))
+        #expect(!LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 80, y: 380), stack: Self.stage(otherInFront: true),
+                                                        realSizes: Self.realSizes, pid: Self.cra))
+        // Without Stage Manager Cra's window has its own size, and the pointer can be over a part of it that shows.
+        let behind = [StackedWindow(number: 30, pid: Self.slack, bounds: CGRect(x: 400, y: 59, width: 600, height: 589)),
+                      StackedWindow(number: 10, pid: Self.cra, bounds: CGRect(x: 60, y: 59, width: 904, height: 586))]
+        #expect(!LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 100, y: 100), stack: behind, realSizes: Self.realSizes, pid: Self.cra))
+    }
+
     /// Mission Control's pick carries the same flag as a link; the window the user picked stays in front.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
     func aWindowPickedInMissionControlIsNoLink() {

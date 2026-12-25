@@ -323,10 +323,10 @@ extension LittleWindowController {
         commandBar.attached = false
         commandBar.panelWidth = isCard ? window.frame.width - 2 * LittleMetrics.edgeInset
             : min(LittleMetrics.commandBarWidth, window.frame.width - 40)
-        // Little Arc's palette is dark whatever macOS uses, the card's bar with it.
-        commandPanel.appearance = isCard ? NSAppearance(named: .darkAqua) : nil
-        commandHost.applyBeforeShowing()
+        // Install the card and its appearance before the first draw.
+        commandPanel.appearance = isCard ? window.appearance : nil
         positionCommandPanel()
+        commandHost.applyBeforeShowing()
         if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
         commandBarOpenedAt = Date()
         commandPanel.makeKeyAndOrderFront(nil)
@@ -527,7 +527,8 @@ extension LittleWindowController {
             return window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
         }
         let strip = (shell.toolbarHost as? LittleToolbarView)?.debugReadout ?? ""
-        return "find=\(appearance(finder.panel)) frame=\(appearance(window)) \(strip)"
+        let card = isCard ? " panel=\(appearance(commandPanel)) bar=\(commandHost.debugPanel) row=\(commandHost.debugRowFill)" : ""
+        return "find=\(appearance(finder.panel)) frame=\(appearance(window)) \(strip)\(card)"
     }
     func debugClickBack() -> Bool { (shell.toolbarHost as? LittleToolbarView)?.debugClickBack() ?? false }
 

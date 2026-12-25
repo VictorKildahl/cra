@@ -208,6 +208,7 @@ enum StoreTests {
             { todaysArchiveTakesTheGroupsItEmpties() },
             { clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty() },
             { commandWOnAGroupsLastTabTakesTheGroup() },
+            { emptyTabGroupsPrunedByTrackedIDs() },
             { closeAndCommandWOnCardsReopenTheGroupWhole() },
             { aNameFromTidyGroupNamesIsNoRename() },
             { pickedTabsBecomeAGroupOnCards() },
@@ -278,6 +279,7 @@ enum StoreTests {
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { try repairImportedCookiesMarkerSkipsSubsequentScans() },
+            { try tableInserterMatchesSchemaAndFinalizesCleanly() },
             { try importedSignInBoxPasswordsKeepTheirKind() },
             { passwordFilesNameSignInBoxes() },
             { trimHistoryBatchesDownToTarget() },
@@ -12415,6 +12417,75 @@ enum StoreTests {
         expect(logins.map { SavedLoginScheme.forImport(source: $0.scheme, realm: $0.signonRealm) } == [1, 0, 0], "only the first is a sign-in box's")
     }
 
+    private static func tableInserterMatchesSchemaAndFinalizesCleanly() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-table-inserter-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let dbURL = dir.appendingPathComponent("Test.sqlite")
+        var db: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, "create test db")
+        let schema = """
+            CREATE TABLE cookies (
+                host_key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                req_int INTEGER NOT NULL,
+                req_blob BLOB NOT NULL,
+                req_text TEXT NOT NULL,
+                def_int INTEGER NOT NULL DEFAULT 42,
+                UNIQUE(host_key, name)
+            );
+            """
+        expect(sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK, "create cookies table")
+
+        // Unknown columns dropped, missing NOT NULL columns filled with 0 / Data() / "",
+        // columns with DEFAULT keep their schema default, varying key sets reuse/cache cleanly.
+        let inserter = CredentialImport.TableInserter(db: db, table: "cookies", orIgnore: true)
+        expect(inserter.insert(["host_key": "a.test", "name": "c1", "unknown_future_col": "ignored"]), "insert row 1 with unknown col")
+        expect(inserter.insert(["host_key": "b.test", "name": "c2", "req_int": Int64(7), "req_blob": Data([1, 2]), "req_text": "hi", "def_int": Int64(9)]),
+               "insert row 2 with explicit values")
+        // Duplicate with orIgnore: true is skipped without aborting the batch.
+        expect(inserter.insert(["host_key": "a.test", "name": "c1", "req_int": Int64(99)]), "duplicate skipped with orIgnore")
+        expect(inserter.insert(["host_key": "c.test", "name": "c3"]), "row after duplicate still inserted")
+        inserter.finish()
+
+        let rows = SQLite.rows(db, "SELECT host_key, name, req_int, req_blob, req_text, def_int FROM cookies ORDER BY host_key")
+        expect(rows.count == 3, "three distinct rows inserted: \(rows.count)")
+        expect((rows[0]["host_key"] as? String) == "a.test"
+               && (rows[0]["req_int"] as? Int64) == 0
+               && (rows[0]["req_blob"] as? Data) == Data()
+               && (rows[0]["req_text"] as? String) == ""
+               && (rows[0]["def_int"] as? Int64) == 42, "missing NOT NULL cols defaulted and DEFAULT preserved")
+        expect((rows[1]["host_key"] as? String) == "b.test"
+               && (rows[1]["req_int"] as? Int64) == 7
+               && (rows[1]["req_blob"] as? Data) == Data([1, 2])
+               && (rows[1]["req_text"] as? String) == "hi"
+               && (rows[1]["def_int"] as? Int64) == 9, "explicit values preserved")
+        expect((rows[2]["host_key"] as? String) == "c.test", "batch continued after ignored duplicate")
+
+        // orIgnore: false fails on constraint violation and rolls back cleanly.
+        expect(sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK, "begin strict tx")
+        do {
+            let strict = CredentialImport.TableInserter(db: db, table: "cookies", orIgnore: false)
+            let firstOK = strict.insert(["host_key": "d.test", "name": "c4"])
+            let dupOK = strict.insert(["host_key": "a.test", "name": "c1"])
+            strict.finish()
+            expect(firstOK && !dupOK, "orIgnore: false rejects duplicate")
+        }
+        expect(sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK, "rollback after constraint failure")
+        let afterRollback = SQLite.rows(db, "SELECT host_key FROM cookies WHERE host_key = 'd.test'")
+        expect(afterRollback.isEmpty, "rolled-back row is not persisted")
+
+        // deinit also finalizes statements even without explicit finish().
+        do {
+            let scoped = CredentialImport.TableInserter(db: db, table: "cookies", orIgnore: true)
+            expect(scoped.insert(["host_key": "e.test", "name": "c5"]), "scoped insert")
+        }
+
+        expect(sqlite3_close(db) == SQLITE_OK, "sqlite3_close returns SQLITE_OK (no leaked prepared statements)")
+    }
+
     private static func repairImportedCookiesMarkerSkipsSubsequentScans() throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("cra-cookie-repair-\(UUID().uuidString)", isDirectory: true)
@@ -13541,6 +13612,91 @@ enum StoreTests {
         expect(at(gone) == "home today", "a route to a space that is gone counts for nothing")
         expect(store.archive.allSatisfy { ![today, pinned, again, gone].contains($0.id) }, "none stays archived")
         expect(store.focusedSpaceID == home, "the window stays in its space")
+    }
+
+    /// Empty tab groups tracked by ItemTable are pruned across spaces without scanning Today lists;
+    /// closing or moving the last tab out, bulk archiving, repair, and reload keep tracking accurate,
+    /// while an empty tab group outside Today's children is left untouched.
+    @MainActor
+    private static func emptyTabGroupsPrunedByTrackedIDs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let s1 = store.createSpace(title: "Prune 1", emoji: "1️⃣").id
+        let s2 = store.createSpace(title: "Prune 2", emoji: "2️⃣").id
+        guard let today1 = store.space(s1)?.todayContainerID,
+              let today2 = store.space(s2)?.todayContainerID else {
+            return expect(false, "set up: two spaces")
+        }
+
+        // 0-group case across multiple spaces.
+        store.createTab(url: "https://loose1.example", in: s1, select: false)
+        store.createTab(url: "https://loose2.example", in: s2, select: false)
+        expect(store.items.emptyTabGroupIDs.isEmpty, "no empty tab groups initially")
+
+        // Create two tab groups in s1 and one in s2.
+        let g1Tab = store.createTab(url: "https://g1.example", in: s1, select: false)
+        let g2Tab = store.createTab(url: "https://g2.example", in: s1, select: false)
+        let g3Tab = store.createTab(url: "https://g3.example", in: s2, select: false)
+        let g4Tab = store.createTab(url: "https://g4.example", in: s2, select: false)
+        func makeGroup(_ title: String, in today: UUID, with tabs: [UUID]) -> UUID {
+            var g = SidebarItem.tabGroup(title, parent: today)
+            g.children = tabs
+            store.items[g.id] = g
+            for id in tabs { store.items[id]?.parentID = g.id }
+            store.items[today]?.children.removeAll { tabs.contains($0) }
+            store.items[today]?.children.insert(g.id, at: 0)
+            return g.id
+        }
+        let g1 = makeGroup("CloseLast", in: today1, with: [g1Tab.id])
+        let g2 = makeGroup("MoveLast", in: today1, with: [g2Tab.id])
+        let g3 = makeGroup("BulkArchive", in: today2, with: [g3Tab.id])
+        let g4 = makeGroup("KeepMe", in: today2, with: [g4Tab.id])
+        expect(store.items.emptyTabGroupIDs.isEmpty, "non-empty tab groups are not tracked as empty")
+
+        // Closing the last tab prunes its group.
+        store.archiveTab(g1Tab.id, reason: .manual)
+        expect(store.item(g1) == nil && store.items[today1]?.children.contains(g1) == false,
+               "closing the last tab prunes its tab group")
+        expect(store.items.emptyTabGroupIDs.isEmpty, "pruned group leaves emptyTabGroupIDs")
+
+        // Moving the last tab out prunes its group.
+        store.moveItem(g2Tab.id, to: today1, index: 0)
+        expect(store.item(g2) == nil && store.items[today1]?.children.contains(g2) == false,
+               "moving the last tab out prunes its tab group")
+
+        // Bulk archiveTabs prunes emptied groups while keeping non-empty groups intact.
+        store.archiveTabs([g3Tab.id], reason: .manual)
+        expect(store.item(g3) == nil && store.items[today2]?.children.contains(g3) == false,
+               "bulk archive prunes emptied tab group")
+        expect(store.item(g4) != nil && store.item(g4)?.children == [g4Tab.id],
+               "non-empty tab group in the same space stays")
+
+        // Direct empty tab group inserted before repair is tracked and pruned on next touch.
+        let orphanID = UUID()
+        let orphan = SidebarItem(id: orphanID, parentID: nil, title: "OrphanEmpty", children: [],
+                                 isUnread: false, createdAt: store.clock.now, data: .folder, tabGroup: true)
+        store.items[orphanID] = orphan
+        expect(store.items.emptyTabGroupIDs.contains(orphanID), "orphan empty group is tracked")
+        // Not listed in any Today container, so touching must leave it untouched.
+        // A new tab tidies the tree (touch()); a page's title doesn't.
+        store.createTab(url: "https://touch1.example", in: s1, select: false)
+        expect(store.item(orphanID) != nil, "empty tab group outside Today is left untouched by pruneEmptyGroups")
+        // Remove orphan cleanly so later tests see a clean store.
+        store.items[orphanID] = nil
+        expect(store.items.emptyTabGroupIDs.isEmpty, "removing orphan clears emptyTabGroupIDs")
+
+        // Save, reload, and repair keep tracking accurate.
+        var emptyInToday = SidebarItem.tabGroup("AfterReload", parent: today2)
+        emptyInToday.children = []
+        store.items[emptyInToday.id] = emptyInToday
+        store.items[today2]?.children.append(emptyInToday.id)
+        store.saveAll()
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        reloaded.repair()
+        expect(reloaded.items.emptyTabGroupIDs.contains(emptyInToday.id),
+               "reload + repair keeps empty tab group tracked")
+        reloaded.createTab(url: "https://touch2.example", in: s2, select: false)
+        expect(reloaded.item(emptyInToday.id) == nil, "touch after reload+repair prunes empty tab group")
+        expect(reloaded.items.emptyTabGroupIDs.isEmpty, "emptyTabGroupIDs is empty after pruning")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

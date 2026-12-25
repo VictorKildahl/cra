@@ -1,3 +1,4 @@
+import Foundation
 import CraCore
 import Testing
 
@@ -74,5 +75,92 @@ struct CommandBarDedupeTests {
         let rows = [Row(keys: ["a"], score: 50, isOpenTab: false), Row(keys: ["b"], score: 70, isOpenTab: true), Row(keys: ["c"], score: 50, isOpenTab: false)]
         #expect(CommandBarDedupe.kept(rows).map(\.index) == [1, 0, 2])
         #expect(CommandBarDedupe.kept([]).isEmpty)
+    }
+
+    private static func refComparableURL(_ url: String) -> String {
+        guard var c = URLComponents(string: url), let host = c.host?.lowercased() else { return url }
+        c.host = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        if c.path.hasSuffix("/") { c.path.removeLast() }
+        return c.string ?? url
+    }
+
+    private static func refCompletionAddress(_ url: String) -> String {
+        var s = refComparableURL(url)
+        if let r = s.range(of: "://") { s = String(s[r.upperBound...]) }
+        return s
+    }
+
+    private static func refKeys(id: String, url: String?, title: String) -> [String] {
+        guard let url, let host = URL(string: url)?.host?.lowercased() else { return [id] }
+        let page = refComparableURL(url)
+        return CommandBarDedupe.titleAndHostHosts.contains(host) ? [page, "\(host)|\(title.lowercased())"] : [page]
+    }
+
+    /// Fast UTF-8 parser matches Foundation URLComponents/URL across edge cases and 1,200+ fuzzed URLs.
+    @Test func fastParserMatchesFoundationParity() {
+        let edgeCases = [
+            "", "a", "://", "https://", "https:///path", "not a url", "/relative/path/",
+            "HTTPS://WWW.Example.COM:8080/Path/?a=1&b=2#Frag",
+            "http://www./path/",
+            "http://www.",
+            "https://example.com/",
+            "https://example.com/a/b/",
+            "https://example.com/a/b//",
+            "https://example.com:0/x/",
+            "https://example.com:65535/x",
+            "https://example.com:080/x/",
+            "https://example.com:99999/x/",
+            "https://example.com:/x/",
+            "https://example.com:abc/x/",
+            "https://user:pass@www.example.com/path/",
+            "https://[::1]:8080/path/",
+            "https://www.example.com/a%2Fb/",
+            "https://www.example.com/a%2Fb",
+            "https://www.example.com/bad%ZZescape/",
+            "https://www.example.com/a%20b?q=1%262#h%233",
+            "https://münchen.de/über/",
+            "https://www.xn--mnchen-3ya.de/path/",
+            "https://WWW.YOUTUBE.COM/watch?v=abc",
+            "https://GITHUB.com/org/repo/",
+            "https://example.com/path with spaces/",
+            "https://example.com/\tctrl\n",
+            "chrome://settings/searchEngines",
+            "file:///Users/test/file.html",
+            "mailto:user@example.com",
+            "custom+scheme-1.0://SUB.Example.ORG:443/p/?k=v#f",
+            "https://example.com?only=query",
+            "https://example.com#onlyfrag",
+        ]
+        for url in edgeCases {
+            #expect(CommandBarDedupe.comparableURL(url) == Self.refComparableURL(url), "comparableURL mismatch for \(url)")
+            #expect(CommandBarDedupe.completionAddress(url) == Self.refCompletionAddress(url), "completionAddress mismatch for \(url)")
+            #expect(CommandBarDedupe.keys(id: "id", url: url, title: "Title") == Self.refKeys(id: "id", url: url, title: "Title"), "keys mismatch for \(url)")
+        }
+
+        // Deterministic LCG fuzzer covering 1,200 mixed ASCII/IDN/edge URLs.
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next() -> Int {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Int((state >> 33) & 0x7FFF_FFFF)
+        }
+        let schemes = ["https://", "http://", "HTTPS://", "chrome://", "custom+app://", "ftp://", ""]
+        let hosts = ["example.com", "www.example.com", "WWW.Example.COM", "www.youtube.com", "github.com",
+                     "sub.domain.org", "münchen.de", "www.", "[::1]", "user:p@example.com", "localhost", ""]
+        let ports = ["", ":80", ":443", ":8080", ":0", ":65535", ":080", ":99999", ":"]
+        let paths = ["", "/", "/a", "/a/", "/a/b/c/", "/a%20b", "/a%2Fb/", "/%ZZ/", "/café/", "/a//"]
+        let queries = ["", "?a=1", "?q=hello%20world&x=2", "?k=v&m=n", "?bad=%ZZ"]
+        let frags = ["", "#top", "#s%201", "#a/b?c"]
+        for i in 0..<1200 {
+            let url = schemes[next() % schemes.count]
+                + hosts[next() % hosts.count]
+                + ports[next() % ports.count]
+                + paths[next() % paths.count]
+                + queries[next() % queries.count]
+                + frags[next() % frags.count]
+            let title = i % 3 == 0 ? "YouTube" : "Page \(i)"
+            #expect(CommandBarDedupe.comparableURL(url) == Self.refComparableURL(url), "fuzz comparableURL[\(i)] mismatch for \(url)")
+            #expect(CommandBarDedupe.completionAddress(url) == Self.refCompletionAddress(url), "fuzz completionAddress[\(i)] mismatch for \(url)")
+            #expect(CommandBarDedupe.keys(id: "id:\(i)", url: url, title: title) == Self.refKeys(id: "id:\(i)", url: url, title: title), "fuzz keys[\(i)] mismatch for \(url)")
+        }
     }
 }
