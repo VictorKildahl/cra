@@ -1,0 +1,14 @@
+# A Boost tint keeps using a ColorFilter on text draws so color emoji shift colour under the tint,
+# while solid shapes still pre-filter their colour on CPU to the exact same purple.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed boosts.json [{"id":"7B1E0D2C-6A43-4F0A-9E3B-60202D000603","host":"127.0.0.1","name":"TintEmoji","enabled":true,"hue":0.7,"strength":0.6,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""}]
+cra://open?url=${ORIGIN}/boost-tint-emoji.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+# Let the Boost tint paint settle on the page and emoji glyph.
+wait 2
+cra://debug?pagePixel=solid&x=380&y=100
+expect-log Cra page pixel solid: 14[5-9]/(3[8-9]|4[0-4])/2(2[4-9]|30)$
+# Untinted red circle emoji has B < 90 and tinted white background has G ~ 237; tinted emoji is purple.
+cra://debug?pagePixel=emoji&x=160&y=160
+expect-log Cra page pixel emoji: 1[2-8][0-9]/([2-9][0-9]|1[0-1][0-9])/(1[8-9][0-9]|2[0-5][0-9])$

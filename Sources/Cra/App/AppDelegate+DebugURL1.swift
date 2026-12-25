@@ -161,6 +161,12 @@ extension AppDelegate {
             CraLog.note("action state \(id): title=\(state.title) badge=\(state.badgeText) icon=\(state.icon == nil ? "manifest" : "set")")
             return true
         }
+        if let id = dict["actionUpdates"] {
+            let count = ExtensionActions.shared.actionUpdateCounts[id, default: 0]
+            let state = ExtensionStore.shared.actions.state(extensionID: id, profile: "Default", tab: nil)
+            CraLog.note("action updates \(id): count=\(count) title=\(state.title) badge=\(state.badgeText) icon=\(state.icon == nil ? "manifest" : "set")")
+            return true
+        }
         // httpsOnly=1|0: Settings ▸ Privacy's HTTPS-only switch, flipped while pages are open: Chromium takes the
         // change at once (#36: it crashed doing so once onboarding ended).
         // chromePref=<name>: the Default profile's Chrome pref as Chromium holds it now, as JSON (#625).

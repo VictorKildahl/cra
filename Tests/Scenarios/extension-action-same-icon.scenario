@@ -1,0 +1,13 @@
+# Repeated chrome.action.setIcon calls with identical pixels on a timer must not emit duplicate actionUpdated events.
+budget rss=800 stalls50=10
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+until-log cra://debug?actionUpdates=${TABS_CREATE_EXTENSION_ID} action updates \S+: count=1 title=Cra Tabs Create Fixture badge= icon=manifest$
+cra://open?url=${PAGE}?n=same-icon-twice
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+expect-log "GET /page\.html\?n=same-icon-done HTTP
+# Wait briefly so any stray duplicate actionUpdated events would arrive before reading the count.
+wait 1
+cra://debug?actionUpdates=${TABS_CREATE_EXTENSION_ID}
+expect-log action updates \S+: count=2 title=Cra Tabs Create Fixture badge= icon=set$
+reject-log action updates \S+: count=[3-9]

@@ -782,3 +782,15 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `cra-tab-indexes-extensions.patch` counts them all the same way (`ExtensionTabUtil::CraShownIndex`, and
     `CraStripIndex` for the way back), `onAttached` and `onDetached` as well, and `chrome.windows` no longer lists the
     blank page among a window's tabs. Scenario `extension-tab-moves-index`.
+- 25 Dec 2026: **engine-159.0.8154.113-28**: Zingzy's cheaper checks for dark websites, Boost colours and extension
+  buttons (#2665).
+  - `cra-dark-site-own-theme.patch`: whether a dark page is dark of its own is checked after restyles as before, at first
+    every 250 ms, then slower, 1500 ms at most, while nothing changes. A new background, size or element at the five
+    points starts over. The page's size comes from its view, so a style update no longer lays the page out.
+    `cra-dark-page-frames.patch` tells the frames only when the answer changed. Scenario
+    `dark-websites-delayed-light-app`.
+  - `cra-boost-tint.patch`: the tint is parsed once per page and change. Plain shapes get their colour worked out on the
+    CPU, with the same result as the filter; text keeps the filter, as colour emoji ignore a colour. Scenario
+    `boost-tint-emoji`.
+  - `extensions-action-updates.patch`: an extension's icon is encoded once, and setting the same icon again sends nothing.
+    Scenario `extension-action-same-icon`.
