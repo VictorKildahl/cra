@@ -81,6 +81,17 @@ import Testing
         #expect(!WindowCoverage.missionControlShowing(Self.onMacOS27([], cra: full)))
     }
 
+    /// Stage Manager is WindowManager's as well: its strip is on layer 0 and its backdrop under the desktop. Taken for
+    /// Mission Control, every link from another app would bring the browser window up with the Little Window (#607).
+    /// macOS 27.0.1's list as a link arrives with Stage Manager on (25 Dec 2026).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
+    func stageManagerOnMacOS27IsNotMissionControl() {
+        let inStrip = CGRect(x: 16, y: 351, width: 79, height: 96)
+        let list = Self.onMacOS27([(0, CGRect(x: -7, y: 403, width: 66, height: 82)), (0, inStrip),
+                                   (Int(Int32.min) + 45, Self.small)], cra: inStrip)
+        #expect(!WindowCoverage.missionControlShowing(list))
+    }
+
     /// The windows WindowManager lays over the display on macOS 27 cover nothing: a window in the grid is in sight, and
     /// its video stays in the page.
     @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
