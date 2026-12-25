@@ -13,6 +13,30 @@ import Foundation
 /// the window to its full size in one frame, keeping the card's top-right corner. Esc, ⌘W and losing
 /// focus fade the card out in 190 ms. Cra's frames are AppKit's (y up).
 public enum LittleCard {
+    /// In Light the card uses the Little Window menu's opaque surface and badge. The Space's
+    /// pale highlight needs dark text and a deeper shade of the Space on white favicon and arrow tiles.
+    public struct LightTones: Equatable, Sendable {
+        public let bar, border, close, secondary, tileGlyph: RGB
+        public var selectedText = RGB.black
+
+        public init(theme: SpaceTheme) {
+            let chrome = LittleChromeTones(openedDark: false, target: theme)
+            bar = chrome.button
+            border = chrome.buttonBorder
+            close = chrome.badge
+            tileGlyph = theme.shadedDark
+            // The close tile is the darker of the two surfaces this ink has to read on.
+            let badge = chrome.badgeText
+            let ink = AskOnPageTone.readable((badge.r, badge.g, badge.b), on: (close.r, close.g, close.b), lighter: false)
+            secondary = RGB(ink.r, ink.g, ink.b)
+        }
+
+        /// A site's colour fills its scope pill and the selected query. X's, for example, is black.
+        public static func siteText(on fill: AskOnPageTone.RGB) -> RGB {
+            AskOnPageTone.contrast((0, 0, 0), fill) >= AskOnPageTone.minimumContrast ? .black : .white
+        }
+    }
+
     public static let size = CGSize(width: 490, height: 329)
     /// From the visible area's right edge and its top (the menu bar's bottom) to the card's.
     public static let margin: CGFloat = 20

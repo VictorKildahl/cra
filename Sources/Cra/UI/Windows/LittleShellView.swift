@@ -114,6 +114,12 @@ final class LittleShellView: NSView {
         }
     }
     /// ⌥⌘N's card (#337): no page, Little Arc's own background where the bar doesn't reach.
+    func showCard(dark: Bool) {
+        cardBackground.colors = dark ? [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
+            : [NSColor(LittleChromeTones.lightStripLeft).cgColor, NSColor(LittleChromeTones.lightStripRight).cgColor]
+        isCard = true
+    }
+
     var isCard = false {
         didSet {
             cardBackground.isHidden = !isCard
@@ -131,7 +137,6 @@ final class LittleShellView: NSView {
         wantsLayer = true
         layer?.backgroundColor = stripColor.cgColor
         // Top left to bottom right (the layer's y runs up).
-        cardBackground.colors = [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
         cardBackground.startPoint = CGPoint(x: 0, y: 1)
         cardBackground.endPoint = CGPoint(x: 1, y: 0)
         cardBackground.isHidden = true
