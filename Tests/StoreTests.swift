@@ -13628,8 +13628,8 @@ enum StoreTests {
         }
 
         // 0-group case across multiple spaces.
-        let loose1 = store.createTab(url: "https://loose1.example", in: s1, select: false)
-        let loose2 = store.createTab(url: "https://loose2.example", in: s2, select: false)
+        store.createTab(url: "https://loose1.example", in: s1, select: false)
+        store.createTab(url: "https://loose2.example", in: s2, select: false)
         expect(store.items.emptyTabGroupIDs.isEmpty, "no empty tab groups initially")
 
         // Create two tab groups in s1 and one in s2.
@@ -13677,7 +13677,8 @@ enum StoreTests {
         store.items[orphanID] = orphan
         expect(store.items.emptyTabGroupIDs.contains(orphanID), "orphan empty group is tracked")
         // Not listed in any Today container, so touching must leave it untouched.
-        store.updateTab(loose1.id, title: "Retitled")
+        // A new tab tidies the tree (touch()); a page's title doesn't.
+        store.createTab(url: "https://touch1.example", in: s1, select: false)
         expect(store.item(orphanID) != nil, "empty tab group outside Today is left untouched by pruneEmptyGroups")
         // Remove orphan cleanly so later tests see a clean store.
         store.items[orphanID] = nil
@@ -13693,7 +13694,7 @@ enum StoreTests {
         reloaded.repair()
         expect(reloaded.items.emptyTabGroupIDs.contains(emptyInToday.id),
                "reload + repair keeps empty tab group tracked")
-        reloaded.updateTab(loose2.id, title: "TriggerTouch")
+        reloaded.createTab(url: "https://touch2.example", in: s2, select: false)
         expect(reloaded.item(emptyInToday.id) == nil, "touch after reload+repair prunes empty tab group")
         expect(reloaded.items.emptyTabGroupIDs.isEmpty, "emptyTabGroupIDs is empty after pruning")
     }
