@@ -420,7 +420,7 @@ public struct MCPConsoleLog {
     public func first(in window: MCPEventWait.Window, level: String, match: String?) -> (id: Int, entry: [String: Any])? {
         let wanted = Self.levels(level), seen = window.excluded(.console)
         return entries.first {
-            $0.at >= window.since && !seen.contains($0.id) && (wanted.isEmpty || wanted.contains($0.level))
+            $0.at.isAtOrAfter(window.since) && !seen.contains($0.id) && (wanted.isEmpty || wanted.contains($0.level))
                 && MCPEventWait.matches($0.detailText, match)
         }.map { ($0.id, Self.listed($0)) }
     }

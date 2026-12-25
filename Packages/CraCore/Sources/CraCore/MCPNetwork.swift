@@ -633,7 +633,7 @@ public struct MCPNetworkLog: Sendable {
     public func firstResponse(in window: MCPEventWait.Window, match: String?) -> (id: Int, entry: [String: Any])? {
         let seen = window.excluded(.response)
         return entries.compactMap { entry -> (at: Date, entry: Entry)? in
-            guard let at = entry.settledAt, at >= window.since, entry.state != .canceled, !seen.contains(entry.id),
+            guard let at = entry.settledAt, at.isAtOrAfter(window.since), entry.state != .canceled, !seen.contains(entry.id),
                   MCPEventWait.matches(entry.url, match) else { return nil }
             return (at, entry)
         }.min { ($0.at, $0.entry.id) < ($1.at, $1.entry.id) }

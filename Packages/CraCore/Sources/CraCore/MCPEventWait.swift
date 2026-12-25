@@ -129,6 +129,6 @@ public struct MCPDownloadEndings: Equatable, Sendable {
 
     public func first(in window: MCPEventWait.Window) -> Ending? {
         let seen = window.excluded(.download)
-        return endings.first { $0.at >= window.since && !seen.contains($0.id) }
+        return endings.first { $0.at.isAtOrAfter(window.since) && !seen.contains($0.id) }
     }
 }

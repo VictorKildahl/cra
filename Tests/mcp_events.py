@@ -27,6 +27,8 @@ folder = Path(tempfile.mkdtemp(prefix="cra-mcp-ev-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
 (profile / "settings.json").write_text(json.dumps({"hasSeenImportPrompt": True, "toolbarDefaultMigrated": True}))
+downloads = folder / "downloads"
+downloads.mkdir()
 commands = folder / "commands"
 commands.touch()
 socket_path = profile / "mcp.sock"
@@ -125,7 +127,7 @@ class Client:
 
 
 environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1",
-                   CRA_AGENT_CONFIG_HOME=str(folder / "home"))
+                   CRA_AGENT_CONFIG_HOME=str(folder / "home"), CRA_TEST_DOWNLOADS_DIR=str(downloads))
 environment.pop("CRA_SESSION", None)
 log = (folder / "browser.log").open("ab")
 process = subprocess.Popen([str(executable), "-mcpEnabled", "YES", "-mcpAllowsScripts", "YES"], env=environment, stdout=log, stderr=log)
@@ -166,15 +168,26 @@ try:
     check("waiting for something else behind a dialog says so at once", "page_dialog" in blocked["content"][0]["text"], blocked)
     agent.value("page_dialog", tabId=tab, action="dismiss")
 
-    batch = agent.value("page_batch", tabId=tab, compact=True, steps=[
+    batch = agent.tool("page_batch", tabId=tab, steps=[
         {"tool": "page_click", "arguments": {"selector": "#log"}},
         {"tool": "page_wait", "arguments": {"event": "console", "match": "saved"}}])
-    check("a click and its wait work in one page_batch", "saved now" in json.dumps(batch), batch)
+    check("a click and its wait work in one page_batch", not batch["isError"] and "saved now" in json.dumps(batch["content"]), batch)
 
     agent.value("page_click", tabId=tab, selector="#file")
-    saved = agent.value("page_wait", tabId=tab, event="download")
+    saved = agent.value("page_wait", tabId=tab, event="download", timeoutMs=20000)
     check("a sidebar tab's download tells only how it ended",
           saved["download"] == {"status": "completed"} and "private-name" not in json.dumps(saved), saved)
+
+    # Under load Chromium's own "finished" comes late, and the window ends the download from its file (#1948): that
+    # report comes from no tab, and the agent waiting on the tab was never told.
+    with commands.open("a") as file:
+        file.write("cra://debug?downloadFinishLate=60\n")
+    time.sleep(0.5)
+    agent.value("page_click", tabId=tab, selector="#file")
+    late = agent.value("page_wait", tabId=tab, event="download", timeoutMs=25000)
+    check("a download Chromium reports late still ends the wait", late["download"] == {"status": "completed"}, late)
+    with commands.open("a") as file:
+        file.write("cra://debug?downloadFinishLate=0\n")
 
     hidden = agent.value("tab_open", url=url + "/?hidden", windowless=True)["tabId"]
     none = agent.failure("page_wait", tabId=hidden, event="download", timeoutMs=300)
