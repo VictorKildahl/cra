@@ -772,7 +772,48 @@ struct MCPCommandLineTests {
         #expect(MCPCommandLine.parse(["-h", "tools"]) == .success(.usage("tools")))
         #expect(MCPCommandLine.parse(["--help", "install"]) == .success(.usage("install")))
         #expect(MCPCommandLine.parse(["help", "--help"]) == .success(.usage("help")))
+        #expect(MCPCommandLine.parse(["help", "-h"]) == .success(.usage("help")))
         #expect(failure(["help", "not_a_tool"])?.hasPrefix("Cra has no tool not_a_tool.") == true)
+
+        // Every built-in subcommand supports exact `<subcommand> -h` / `<subcommand> --help` (including with `--json`).
+        let allBuiltIns = builtIns + ["open"]
+        for name in allBuiltIns {
+            for flag in ["-h", "--help"] {
+                #expect(MCPCommandLine.parse([name, flag]) == .success(.usage(name)), "parse failed for \(name) \(flag)")
+                let plain = try? MCPCommandLine.invocation([name, flag], environment: [:]).get()
+                #expect(plain?.command == .usage(name) && plain?.json == false, "invocation failed for \(name) \(flag)")
+                let asJSON = try? MCPCommandLine.invocation(["--json", name, flag], environment: [:]).get()
+                #expect(asJSON?.command == .usage(name) && asJSON?.json == true, "--json invocation failed for \(name) \(flag)")
+            }
+            #expect(MCPCommandLine.requests(for: .usage(name)).isEmpty)
+        }
+
+        // Trailing/extra arguments and `--` keep strict validation (matching `open`).
+        let strictSubcommandHelpCases: [[String]] = [
+            ["open", "--", "-h"],
+            ["open", "-h", "https://example.com"],
+            ["tools", "--schema", "-h"],
+            ["tools", "-h", "extra"],
+            ["schema", "page_read", "-h"],
+            ["doctor", "--mcp", "-h"],
+            ["sessions", "-h", "extra"],
+            ["close", "research", "-h"],
+            ["keepalive", "research", "-h"],
+            ["skill", "-h", "extra"],
+            ["install", "--help", "extra"],
+        ]
+        for words in strictSubcommandHelpCases {
+            if case .success = MCPCommandLine.parse(words) {
+                Issue.record("unexpectedly accepted \(words)")
+            }
+        }
+
+        // Tool invocations stay strict and do not treat `-h` / `--help` as a help flag.
+        for tool in ["tabs_list", "page_read"] {
+            for flag in ["-h", "--help"] {
+                #expect(failure([tool, flag])?.hasPrefix("\(flag): arguments are name=value.") == true)
+            }
+        }
     }
 
     @Test func versionTrailingArgsAndJSONFailurePropagation() throws {
