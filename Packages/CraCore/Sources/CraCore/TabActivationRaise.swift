@@ -19,9 +19,11 @@ public enum TabActivationRaise {
     /// panels) has the keyboard. `anotherBrowserWindowIsKey`: a different browser window has it.
     /// In headless mode (`--headless` / `--headless=*`), CDP `Target.activateTarget` and
     /// `Page.bringToFront` must never show a window or activate the app.
+    /// `agentKeepsBehind`: an agent is working in this tab out of the user's sight with agent
+    /// tabs kept behind, so neither its window nor Cra comes forward.
     public static func outcome(byPage: Bool, appActive: Bool, windowIsKey: Bool, anotherBrowserWindowIsKey: Bool,
-                               headless: Bool = false) -> Outcome {
-        if headless { return .none }
+                               headless: Bool = false, agentKeepsBehind: Bool = false) -> Outcome {
+        if headless || agentKeepsBehind { return .none }
         if byPage { return .windowAndApp }
         // Another browser window in use keeps its place in front (#239): a window behind it, on
         // another monitor under someone else's app, came up on every tab switch.

@@ -25,4 +25,6 @@ expect-log GET /page\.html\?n=popup
 wait 1
 cra://debug?selectedTab=popup
 expect-log selected tab popup: \S+n=mine$
+cra://debug?activations=popup
+expect-log activations popup: active=0 background=0
 reject-log fault:

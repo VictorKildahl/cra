@@ -248,6 +248,23 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 b'<script src="/pre-capture-sub.js?token=nav2_sub_secret"></script>'
             )
             return
+        if path == "/popup-launcher":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Popup launcher</title>'
+                b'<button id="btn-open" onclick="window.open(\'/popup-target?from=open\',\'_blank\')">Open</button>'
+                b'<button id="btn-popup" onclick="window.open(\'/popup-target?from=popup\',\'_blank\',\'width=600,height=400\')">Popup</button>'
+                b'<a id="link-blank" href="/popup-target?from=blank" target="_blank">Blank</a>'
+            )
+            return
+        if path == "/popup-target":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b'<!doctype html><meta charset="utf-8"><title>Popup target</title><p>Target</p>')
+            return
         if path == "/pre-capture-nav-3":
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -2160,6 +2177,50 @@ try:
     woken = client.tool("page_read", tabId=sleepy)
     check("a sleeping tab wakes for the request that needs it", "MCP" in value(woken)["text"] and next(t for t in value(client.tool("tabs_list")) if t["id"] == sleepy)["loaded"])
     value(client.tool("tab_close", tabId=sleepy))
+
+    # Clicking window.open / target=_blank in windowless or background agent tabs must never ask macOS
+    # to bring Cra to the foreground (nor spawn stray sidebar tabs from a windowless page).
+    def set_shows_work(mode):
+        marker = "mcp shows work: " + mode
+        before_count = (folder / "browser.log").read_text(errors="replace").count(marker)
+        command("cra://debug?mcpShowsWork=" + mode)
+        eventually(lambda: (folder / "browser.log").read_text(errors="replace").count(marker) > before_count)
+
+    popup_triggers = [
+        ("#btn-open", "window.open"),
+        ("#btn-popup", "window.open with features"),
+        ("#link-blank", "target=_blank"),
+    ]
+    for clean_mode, mode_label in ((False, "windowless"), (True, "clean windowless")):
+        wl_popup = value(client.tool("tab_open", url=url + "/popup-launcher", windowless=True, clean=clean_mode))["tabId"]
+        value(client.tool("page_wait", tabId=wl_popup, selector="#btn-open"))
+        tabs_before = {t["id"] for t in value(client.tool("tabs_list"))}
+        for selector, trigger_label in popup_triggers:
+            before = activations()
+            value(client.tool("page_click", tabId=wl_popup, selector=selector))
+            time.sleep(.3)
+            activation_check(f"{mode_label} {trigger_label} never asks to bring Cra forward", lambda b, a: a == b, before)
+        check(f"{mode_label} popup clicks create no sidebar tabs",
+              {t["id"] for t in value(client.tool("tabs_list"))} == tabs_before)
+        value(client.tool("tab_close", tabId=wl_popup))
+
+    value(client.tool("tab_show", tabId=user_tab))
+    set_shows_work("behind")
+    bg_popup = value(client.tool("tab_open", url=url + "/popup-launcher", select=False))["tabId"]
+    value(client.tool("page_wait", tabId=bg_popup, selector="#btn-open"))
+    tabs_before_bg = {t["id"] for t in value(client.tool("tabs_list"))}
+    for selector, trigger_label in popup_triggers:
+        before = activations()
+        value(client.tool("page_click", tabId=bg_popup, selector=selector))
+        time.sleep(.3)
+        activation_check(f"background agent tab {trigger_label} never asks to bring Cra forward", lambda b, a: a == b, before)
+    bg_spawned = [t["id"] for t in value(client.tool("tabs_list")) if t["id"] not in tabs_before_bg]
+    check("background agent tab popups keep the user's tab selected",
+          next(t for t in value(client.tool("tabs_list")) if t["id"] == user_tab).get("selected"))
+    for spawned_id in bg_spawned:
+        value(client.tool("tab_close", tabId=spawned_id))
+    value(client.tool("tab_close", tabId=bg_popup))
+    set_shows_work("off")
 
     before = activations()
     value(client.tool("tab_show", tabId=tab))

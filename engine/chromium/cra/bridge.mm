@@ -1069,9 +1069,20 @@ void CountChromeWindowsShown() {
   }
 }
 
+// NativeWidgetMacNSWindow's switch for acting as a non-activating panel (Widget::SetActivationIndependence).
+}  // namespace
+
+@protocol CraActivationIndependentWindow
+- (void)setActivationIndependence:(BOOL)independence;
+@end
+
+namespace {
+
 // A Chrome window nobody sees never becomes key or main: keys would go to a window with nothing in it on screen.
 // Nor is it a row of the Window menu, which the Dock icon's menu lists too: it stays ordered in at alpha 0, titled
 // after its active page, and one browser window showed there twice (scenario dock-menu-windows).
+// Activation independence stops Chromium's SetVisibilityState(kShowAndActivateWindow) from calling
+// [NSApp activateIgnoringOtherApps:YES] when a background or windowless page triggers window.open / target=_blank.
 void NeverKeyOrMain(NSWindow* window) {
   if (!window) {
     return;
@@ -1099,6 +1110,10 @@ void NeverKeyOrMain(NSWindow* window) {
   }
   [g_host_windows addObject:window];
   window.excludedFromWindowsMenu = YES;
+  if ([window respondsToSelector:@selector(setActivationIndependence:)]) {
+    [(id<CraActivationIndependentWindow>)window setActivationIndependence:YES];
+    window.canHide = YES;
+  }
 }
 
 void MakeHostWindow(NSWindow* window) {
@@ -2327,15 +2342,6 @@ PageHost* HostFor(Profile* profile) {
   return host;
 }
 
-// NativeWidgetMacNSWindow's switch for acting as a non-activating panel (Widget::SetActivationIndependence).
-}  // namespace
-
-@protocol CraActivationIndependentWindow
-- (void)setActivationIndependence:(BOOL)independence;
-@end
-
-namespace {
-
 // Chromium makes a Picture in Picture window (a video's, or Document PiP's) an ordinary window that
 // joins every desktop Space, so it went missing over another app's full-screen Space (GitHub #206).
 // Only a non-activating panel joins that Space (#186); Arc's PiP is one (an NSPanel, AXSystemDialog).
@@ -2461,6 +2467,9 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       NSWindow* window = browser->GetWindow()->GetNativeWindow().GetNativeNSWindow();
       [g_host_windows removeObject:window];
       window.excludedFromWindowsMenu = NO;
+      if ([window respondsToSelector:@selector(setActivationIndependence:)]) {
+        [(id<CraActivationIndependentWindow>)window setActivationIndependence:NO];
+      }
       window.sharingType = NSWindowSharingReadOnly;
       // Through the widget, not the window: a worker's DevTools (chrome://extensions ▸ Inspect views ▸ service worker)
       // can't dock, so Chrome showed it while it was still made (DevToolsWindow::ScheduleShow), before this, at the
@@ -3059,6 +3068,11 @@ bool LinkOpen(content::WebContents* source,
   }
   // A link or window.open: the page that asked is the origin that started it.
   if (AskAppLink(page, source, gurl, user_gesture, source->GetPrimaryMainFrame()->GetLastCommittedOrigin())) {
+    return true;
+  }
+  // A windowless agent page has no tab host to adopt a pop-up or new tab; drop it here so Chromium neither spins up
+  // a throwaway page for PageHost::Adopt to close nor leaks a new window into StrayWindows.
+  if (page.isAgent && !page.delegate) {
     return true;
   }
   if (!initiator_origin && made.url == gurl) {

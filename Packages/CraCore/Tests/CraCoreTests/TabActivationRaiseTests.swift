@@ -34,4 +34,14 @@ struct TabActivationRaiseTests {
         #expect(TabActivationRaise.outcome(byPage: true, appActive: false, windowIsKey: false, anotherBrowserWindowIsKey: otherKey) == .windowAndApp)
         #expect(TabActivationRaise.outcome(byPage: true, appActive: true, windowIsKey: false, anotherBrowserWindowIsKey: otherKey) == .windowAndApp)
     }
+
+    /// A background agent tab kept behind the user's work never raises its window or Cra, even
+    /// when its page calls window.focus() with user activation from an agent click.
+    @Test(arguments: [false, true])
+    func aBackgroundAgentTabNeverBringsItsWindowOrCraForward(byPage: Bool) {
+        #expect(TabActivationRaise.outcome(byPage: byPage, appActive: false, windowIsKey: false,
+                                           anotherBrowserWindowIsKey: false, agentKeepsBehind: true) == .none)
+        #expect(TabActivationRaise.outcome(byPage: byPage, appActive: true, windowIsKey: false,
+                                           anotherBrowserWindowIsKey: false, agentKeepsBehind: true) == .none)
+    }
 }
