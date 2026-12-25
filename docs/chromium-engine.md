@@ -803,3 +803,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     `--remote-debugging-pipe` someone started the everyday profile with (`ChromiumArguments`, #2658). What follows a
     `--` now goes after Cra's own switches, which Chromium otherwise took as addresses. Scenario
     `remote-debugging-everyday-profile`.
+- 25 Dec 2026: **engine-159.0.8154.113-29**: an agent's hidden tab no longer brings Cra in front of the app in use (#2714,
+  gwsbhqt's #2713). `bridge.mm` only, no patch.
+  - Chromium shows a new tab's window with `activateIgnoringOtherApps:`, and Cra's window for it is one nobody sees. That
+    window now has activation independence, as a panel that doesn't activate, until DevTools take it over.
+  - A pop-up from an agent's page that has no tab is dropped in `LinkOpen`: nothing in Cra could take it.
+  - A tab a user's page or an extension opens in front still brings Cra forward, asked for by the app
+    (`TabActivationRaise.newTabBringsCraForward`). Scenarios `agent-tabs-behind` and `new-tab-brings-cra-forward`.

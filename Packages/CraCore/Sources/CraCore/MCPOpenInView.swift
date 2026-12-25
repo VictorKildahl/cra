@@ -33,6 +33,28 @@ public enum MCPOpenInView {
         showsWork && behind && agentWorksInPage && !pageOnScreen
     }
 
+    /// Whether an activation request (`window.focus()`, `popup.focus()`, `chrome.tabs.update(active: true)`) for `tab`
+    /// stays behind instead of selecting the tab or bringing Cra forward: true when `tab` is off screen and either `tab`
+    /// itself or a live off-screen opener in its opener chain is being worked in by an agent, unless Show what agents do
+    /// is explicitly set to In front (`showsWork && !behind`).
+    public static func keepsActivationBehind<ID: Hashable>(
+        for tab: ID,
+        showsWork: Bool,
+        behind: Bool,
+        agentWorksInPage: (ID) -> Bool,
+        pageOnScreen: (ID) -> Bool,
+        opener: (ID) -> ID?
+    ) -> Bool {
+        guard !showsWork || behind, !pageOnScreen(tab) else { return false }
+        var current: ID? = tab
+        var visited: Set<ID> = []
+        while let id = current, visited.insert(id).inserted {
+            if agentWorksInPage(id) && !pageOnScreen(id) { return true }
+            current = opener(id)
+        }
+        return false
+    }
+
     /// tab_open's `shownToUser`: why the page isn't where the agent asked.
     public static func note(behind: Bool) -> String {
         let setting = "The user's setting (Settings ▸ AI ▸ Agents ▸ Show what agents do)"
