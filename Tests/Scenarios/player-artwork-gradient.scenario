@@ -1,0 +1,48 @@
+# Both player styles can use the cover independently of Liquid Glass, including on older systems.
+budget rss=900 stalls50=35
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"nowPlayingStyle":"arc","liquidGlassSidebarControls":false,"translucentSidebar":false}
+arg --mute-audio
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+until-log cra://debug?nowPlaying=state&label=compact card arc h=33 cover=full$
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=default card arc h=66 cover=full$
+cra://debug?nowPlayingArtworkGradient=on
+until-log cra://debug?nowPlaying=state&label=tinted card arc h=66 cover=full artworkGradient=#F07814@28$
+# A second poll must leave the playback clock alone. Only the island retains a thumbnail.
+wait 2.2
+cra://debug?nowPlaying=state&label=poll
+expect-log compact artwork\[poll\] requested=1 images=0 clocks=0
+cra://debug?nowPlaying=fold
+until-log cra://debug?nowPlaying=state&label=rest card arc h=33 cover=full$
+expect-log compact artwork\[rest\] requested=0 images=0 clocks=0
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=reopened card arc h=66 cover=full artworkGradient=#F07814@28$
+cra://debug?nowPlaying=fold
+cra://debug?nowPlayingStyle=island
+until-log cra://debug?nowPlaying=state&label=island card island h=30 open=0 .*cover=full$
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=tinted-island card island h=144 open=1 .*cover=full artworkGradient=#F07814@28$
+cra://debug?nowPlayingArtworkGradient=off
+until-log cra://debug?nowPlaying=state&label=untinted card island h=144 open=1 .*art=32x32 .*cover=full$
+# An SVG cover must still display on the island with gradients disabled.
+cra://action/closeTab
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"navigator.mediaSession.metadata=new MediaMetadata({title:'Vector',artwork:[{src:'data:image/svg+xml;base64,'+btoa('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\"><rect width=\"64\" height=\"64\" fill=\"rgb(240,120,20)\"/></svg>'),type:'image/svg+xml'}]});'vector'"}
+expect-log "value":"vector"
+cra://open?url=${PAGE}?n=vector
+until-log cra://debug?nowPlaying=state&label=vector card island .*line="Vector" art=64x64 .*cover=full$
+cra://debug?nowPlayingArtworkGradient=on
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=vector-gradient card island .*art=64x64 .*artworkGradient=#F07814@28$
+cra://action/settings
+wait 1
+cra://debug?settingsPane=design/sidebar
+wait 1
+cra://debug?settingsRows=player&find=Sidebar player|Player with artwork|Artwork gradient
+expect-log settings rows player: Sidebar player=shown, Player with artwork=shown, Artwork gradient=shown$
+cra://debug?settingsLayout=design/sidebar
+expect-log settings layout design/sidebar: ok
