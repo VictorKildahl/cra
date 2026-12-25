@@ -344,6 +344,8 @@ extension AppDelegate {
             return true
         }
         // mcpScripts=on|off: Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
+        // mcpUploadsWrite=1|0: page_upload writes its copies out instead of cloning them, as for a file on another disk.
+        if let on = dict["mcpUploadsWrite"] { MCPTransfers.writesUploads = on == "1"; return true }
         if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return true }
         // mcpApprovesAgents=on|off: Settings ▸ AI ▸ Agents ▸ Approve local agents without asking.
         if let approve = dict["mcpApprovesAgents"] { MCPServer.shared.approvesAgents = approve == "on"; return true }

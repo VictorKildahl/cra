@@ -1432,14 +1432,14 @@ extension MCPServer {
                         targetReference = try await page.resolve(targetRef, cdp: cdp)
                     } else { targetReference = nil }
                     resolvingRef = nil
-                    let input = MCPInput(browser: browser, position: pointerPositions[id] ?? CGPoint(x: 8, y: 8), reference: reference, targetReference: targetReference, screenshotScale: page.screenshotScale, stageUploads: { [weak server = self] paths in
+                    let input = MCPInput(browser: browser, position: pointerPositions[id] ?? CGPoint(x: 8, y: 8), reference: reference, targetReference: targetReference, screenshotScale: page.screenshotScale, stageUploads: { [weak server = self] paths, canContinue in
                         guard let self = server else { throw MCPCDP.Failure(message: "Upload staging is unavailable.") }
                         if self.transfers[id] == nil {
                             guard self.transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached.") }
                             self.transfers[id] = MCPTransfers(browser)
                         }
                         let transfer = self.transfers[id]!
-                        do { return try await transfer.stage(paths) }
+                        do { return try await transfer.stage(paths, canContinue: canContinue) }
                         catch { if transfer.isEmpty, self.transfers[id] === transfer { self.transfers.removeValue(forKey: id) }; throw error }
                     }, discardUploads: { [weak server = self] paths in
                         server?.transfers[id]?.discard(paths)
