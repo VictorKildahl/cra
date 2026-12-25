@@ -120,6 +120,7 @@ enum EaselCanvasTests {
         reopenCaptureEditor()
         makeSpace()
         imageEncoding()
+        addedPictures()
         window.close()
         print("Easel canvas: selection, movement, editing and deletion passed")
     }
@@ -1439,6 +1440,47 @@ enum EaselCanvasTests {
         print("Easel canvas: undo, copy and paste, layering, colours, links, guides and live captures passed")
     }
 
+    /// A picture goes on the easel once its file is written, in the order added; none on an easel deleted meanwhile.
+    @MainActor
+    static func addedPictures() {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cra-easel-add-\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func svg(_ width: Int) -> URL {
+            let url = dir.appendingPathComponent("\(width).svg")
+            try! Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="\#(width)" height="40"><rect width="9" height="9"/></svg>"#.utf8).write(to: url)
+            return url
+        }
+        var files: [URL] = []
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
+        let sheet = EaselSheetView(document: Easel())
+        sheet.onChange = { easel in
+            for case .image(let file) in easel.items.map(\.kind) {
+                let url = EaselFiles.pictures(easel.id).appendingPathComponent(file)
+                precondition(FileManager.default.fileExists(atPath: url.path), "a picture on the easel has its file")
+                files.append(url)
+            }
+        }
+        func wait(for count: Int, _ seconds: TimeInterval = 10) {
+            let end = Date(timeIntervalSinceNow: seconds)
+            while sheet.document.items.count < count, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        let pasted = NSImage(size: NSSize(width: 300, height: 200), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+        sheet.addPicture(pasted, at: nil)
+        sheet.addPictures(from: [svg(80), dir.appendingPathComponent("missing.png"), svg(60)], at: nil)
+        precondition(sheet.document.items.isEmpty, "nothing is on the easel before its file is written")
+        wait(for: 3)
+        precondition(sheet.document.items.map(\.frame.width) == [300, 80, 60], "in the order added: \(sheet.document.items.map(\.frame.width))")
+
+        let id = sheet.document.id
+        EaselFiles.deleted.insert(id)
+        defer { EaselFiles.deleted.remove(id) }
+        sheet.addPictures(from: [svg(50)], at: nil)
+        wait(for: 4, 0.5)
+        precondition(sheet.document.items.count == 3, "an easel deleted meanwhile gets no picture")
+        print("Easel canvas: added pictures land after their files, in order, passed")
+    }
+
     @MainActor
     static func imageEncoding() {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cra-easel-img-\(UUID().uuidString)", isDirectory: true)
@@ -1462,7 +1504,7 @@ enum EaselCanvasTests {
         let png = EaselImageEncoding.pngData(from: cg, pointSize: retinaImage.size)!
         precondition(png.starts(with: [0x89, 0x50, 0x4E, 0x47]), "encoded bytes are a valid PNG")
         let pngURL = dir.appendingPathComponent("retina.png")
-        precondition(EaselImageEncoding.writePNGData(png, to: pngURL), "writePNGData writes valid PNG atomically")
+        try! png.write(to: pngURL)
         let reloaded = NSImage(contentsOf: pngURL)!
         precondition(abs(reloaded.size.width - 40) < 0.5 && abs(reloaded.size.height - 20) < 0.5,
                      "Retina 2x point size is preserved through PNG DPI metadata: \(reloaded.size)")
@@ -1473,52 +1515,46 @@ enum EaselCanvasTests {
         precondition(abs(pixel.redComponent - 0.2) < 0.05 && abs(pixel.greenComponent - 0.6) < 0.05 && abs(pixel.blueComponent - 0.9) < 0.05,
                      "PNG pixel colour matches original: \(pixel)")
 
-        // 2. Deleted-easel guard prevents creating directory or writing file.
-        let deletedDir = dir.appendingPathComponent("deleted-easel", isDirectory: true)
-        let deletedFile = deletedDir.appendingPathComponent("shot.png")
-        precondition(!EaselImageEncoding.writePNGData(png, to: deletedFile, canWrite: { false }),
-                     "writePNGData refuses to write when canWrite is false")
-        precondition(!FileManager.default.fileExists(atPath: deletedDir.path),
-                     "deleted-easel guard does not recreate the easel folder")
-
-        // 3. loadImage copies valid PNG files directly without re-encoding.
+        // 2. loadImage copies valid PNG files directly without re-encoding.
         let loadedPNG = EaselImageEncoding.loadImage(from: pngURL)!
-        precondition(loadedPNG.copySourceURL == pngURL && loadedPNG.pngData == nil,
+        precondition(loadedPNG.copySourceURL == pngURL,
                      "valid PNG takes the direct copy path without re-encoding")
         let copiedURL = dir.appendingPathComponent("copied.png")
         precondition(EaselImageEncoding.persist(loadedPNG, to: copiedURL), "persist copies PNG atomically")
         precondition((try? Data(contentsOf: copiedURL)) == png, "copied PNG bytes match source verbatim")
+        let linkURL = dir.appendingPathComponent("link.png"), fromLinkURL = dir.appendingPathComponent("from-link.png")
+        try! FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: pngURL)
+        precondition(EaselImageEncoding.persist(EaselImageEncoding.loadImage(from: linkURL)!, to: fromLinkURL)
+                     && (try? FileManager.default.destinationOfSymbolicLink(atPath: fromLinkURL.path)) == nil,
+                     "a linked PNG becomes a file of its own")
 
-        // 4. loadImage encodes non-PNG (JPEG) to PNG data.
+        // 3. loadImage encodes non-PNG (JPEG) to PNG data.
         let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])!
         let jpegURL = dir.appendingPathComponent("photo.jpg")
         try! jpeg.write(to: jpegURL)
         let loadedJPEG = EaselImageEncoding.loadImage(from: jpegURL)!
-        precondition(loadedJPEG.copySourceURL == nil && loadedJPEG.pngData != nil,
+        precondition(loadedJPEG.copySourceURL == nil,
                      "non-PNG image encodes to PNG data instead of raw copy")
         let convertedURL = dir.appendingPathComponent("photo.png")
         precondition(EaselImageEncoding.persist(loadedJPEG, to: convertedURL), "persist writes converted PNG atomically")
         let convertedData = try! Data(contentsOf: convertedURL)
         precondition(convertedData.starts(with: [0x89, 0x50, 0x4E, 0x47]), "converted file is a valid PNG")
 
-        // 5. Corrupt and missing files return nil cleanly.
+        // 4. Corrupt and missing files return nil cleanly.
         let corruptURL = dir.appendingPathComponent("corrupt.png")
         try! Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02]).write(to: corruptURL)
         precondition(EaselImageEncoding.loadImage(from: corruptURL) == nil, "corrupt image fails gracefully")
         precondition(EaselImageEncoding.loadImage(from: dir.appendingPathComponent("missing.png")) == nil,
                      "missing image fails gracefully")
 
-        // 6. Fallback pngData(from: NSImage) handles a drawing-handler NSImage with no direct CGImage.
-        let drawn = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { rect in
-            NSColor.red.setFill()
-            rect.fill()
-            return true
-        }
-        let fallbackPNG = EaselImageEncoding.pngData(from: drawn)
-        precondition(fallbackPNG?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true,
-                     "fallback encoding handles drawing-handler NSImage")
+        // 5. ImageIO doesn't read SVG; AppKit does.
+        let svgURL = dir.appendingPathComponent("drawing.svg")
+        try! Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="teal"/></svg>"#.utf8)
+            .write(to: svgURL)
+        let loadedSVG = EaselImageEncoding.loadImage(from: svgURL)
+        precondition(loadedSVG?.pointSize == CGSize(width: 80, height: 40) && loadedSVG?.copySourceURL == nil, "an SVG file is drawn")
 
-        print("Easel canvas: direct ImageIO PNG encoding, Retina 2x DPI, copy path, deleted guard and corrupt inputs passed")
+        print("Easel canvas: direct ImageIO PNG encoding, Retina 2x DPI, copy path, SVG and corrupt inputs passed")
     }
 }
 

@@ -68,40 +68,11 @@ enum EaselImageEncoding {
         return data as Data
     }
 
-    /// Encodes an NSImage to PNG data, preferring direct CGImage encoding over TIFF round-trip.
-    static func pngData(from image: NSImage) -> Data? {
-        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            return pngData(from: cgImage, pointSize: image.size)
-        }
-        if let rep = image.representations.compactMap({ $0 as? NSBitmapImageRep }).first,
-           let data = rep.representation(using: .png, properties: [:]) {
-            return data
-        }
-        guard let tiff = image.tiffRepresentation else { return nil }
-        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-    }
-
-    /// Writes PNG data atomically into `url`'s directory, creating the directory only if `canWrite()` returns true.
-    @discardableResult
-    static func writePNGData(_ data: Data, to url: URL, canWrite: () -> Bool = { true }) -> Bool {
-        guard canWrite() else { return false }
-        let fm = FileManager.default
-        let dir = url.deletingLastPathComponent()
-        do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// Prepared image payload loaded off the main thread for `addPictureFromFile` / drag-drop.
+    /// A picture read off the main thread, or taken from the pasteboard. `copySourceURL`: its file is a PNG already.
     struct ImportedImage: @unchecked Sendable {
         let cgImage: CGImage
         let pointSize: CGSize
-        let pngData: Data?
-        let copySourceURL: URL?
+        var copySourceURL: URL?
     }
 
     /// Decodes an image file off the main thread. Valid PNGs are flagged for direct copy without re-encoding.
@@ -109,7 +80,10 @@ enum EaselImageEncoding {
         guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
               CGImageSourceGetCount(source) > 0,
               let sourceType = CGImageSourceGetType(source) as String? else {
-            return nil
+            // ImageIO doesn't read every image AppKit does (SVG).
+            guard let image = NSImage(contentsOf: sourceURL),
+                  let drawn = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            return ImportedImage(cgImage: drawn, pointSize: image.size)
         }
         let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         guard let rawImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
@@ -129,36 +103,16 @@ enum EaselImageEncoding {
             cgImage = rawImage
         }
         let size = pointSize(for: cgImage, properties: props, orientation: orientation)
-        if sourceType == UTType.png.identifier {
-            return ImportedImage(cgImage: cgImage, pointSize: size, pngData: nil, copySourceURL: sourceURL)
-        }
-        guard let data = pngData(from: cgImage, pointSize: size) else { return nil }
-        return ImportedImage(cgImage: cgImage, pointSize: size, pngData: data, copySourceURL: nil)
+        return ImportedImage(cgImage: cgImage, pointSize: size,
+                             copySourceURL: sourceType == UTType.png.identifier ? sourceURL : nil)
     }
 
-    /// Atomically persists an `ImportedImage` to `destinationURL` (direct file copy for PNGs, atomic write otherwise).
-    @discardableResult
+    /// Writes a picture's file: a PNG's own bytes (read, not copied, so a link or a locked file works too), else encoded.
     static func persist(_ imported: ImportedImage, to destinationURL: URL) -> Bool {
-        let fm = FileManager.default
-        let dir = destinationURL.deletingLastPathComponent()
+        guard let data = imported.copySourceURL.flatMap({ try? Data(contentsOf: $0) })
+                ?? pngData(from: imported.cgImage, pointSize: imported.pointSize) else { return false }
         do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            if let sourceURL = imported.copySourceURL {
-                let temp = dir.appendingPathComponent(".\(destinationURL.lastPathComponent).\(UUID().uuidString).tmp")
-                do {
-                    try fm.copyItem(at: sourceURL, to: temp)
-                    if fm.fileExists(atPath: destinationURL.path) {
-                        _ = try fm.replaceItemAt(destinationURL, withItemAt: temp)
-                    } else {
-                        try fm.moveItem(at: temp, to: destinationURL)
-                    }
-                    return true
-                } catch {
-                    try? fm.removeItem(at: temp)
-                    return false
-                }
-            }
-            guard let data = imported.pngData else { return false }
+            try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: destinationURL, options: .atomic)
             return true
         } catch {
@@ -467,7 +421,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private var preview: Easel.Item?
     private var stroke: [Easel.Point] = []
     private var images: [String: NSImage] = [:]
-    private var pendingWrites: [String: Task<Void, Never>] = [:]
+    /// The pictures being added, one after another, so they land in the order they were added.
+    private var adding: Task<Void, Never>?
     /// Undo and Redo (Edit ▸ Undo ⌘Z): the easel before each change.
     private(set) var history = EaselHistory()
     /// The easel before a drag that moves or resizes, recorded once the drag really moves.
@@ -1447,8 +1402,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         if items.count == 1 {
             switch item.kind {
             case .link(let l): other[.string] = Data(l.url.utf8); other[.URL] = Data(l.url.utf8)
-            case .capture(let c): other[.png] = pictureData(c.image)
-            case .image(let f): other[.png] = pictureData(f)
+            case .capture(let c): other[.png] = try? Data(contentsOf: picturesURL(c.image))
+            case .image(let f): other[.png] = try? Data(contentsOf: picturesURL(f))
             case .text(let s, _): other[.string] = Data(s.utf8)
             default: break
             }
@@ -1467,11 +1422,6 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     @objc func delete(_ sender: Any?) { deleteSelected() }
 
     private func picturesURL(_ file: String) -> URL { EaselFiles.pictures(document.id).appendingPathComponent(file) }
-
-    private func pictureData(_ file: String) -> Data? {
-        if let data = try? Data(contentsOf: picturesURL(file)) { return data }
-        return images[file].flatMap(EaselImageEncoding.pngData(from:))
-    }
 
     /// Paste: easel items copied in Cra, else a web address as a link card, else a picture.
     @objc func paste(_ sender: Any?) {
@@ -1527,26 +1477,10 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func duplicateSelected() {
         let items = document.items.filter { picked.contains($0.id) }
         guard !items.isEmpty else { return }
-        let easelID = document.id
-        let folder = EaselFiles.picturesFolder(easelID)
+        let pics = EaselFiles.pictures(document.id)
         func clone(_ file: String) -> String {
             let name = UUID().uuidString + "." + (file as NSString).pathExtension
-            if let cached = images[file] { images[name] = cached }
-            if let pending = pendingWrites[file] {
-                let sourceURL = folder.appendingPathComponent(file)
-                let destinationURL = folder.appendingPathComponent(name)
-                let task = Task.detached(priority: .userInitiated) { [weak self] in
-                    await pending.value
-                    guard await MainActor.run(body: { !EaselFiles.deleted.contains(easelID) }) else { return }
-                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    try? FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-                    await MainActor.run { [weak self] in self?.pendingWrites[name] = nil }
-                }
-                pendingWrites[name] = task
-            } else {
-                let pics = EaselFiles.pictures(easelID)
-                try? FileManager.default.copyItem(at: pics.appendingPathComponent(file), to: pics.appendingPathComponent(name))
-            }
+            try? FileManager.default.copyItem(at: pics.appendingPathComponent(file), to: pics.appendingPathComponent(name))
             return name
         }
         let copies = items.map { item in
@@ -1574,49 +1508,37 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
     }
 
-    private func addPictures(from urls: [URL], at point: NSPoint?) {
-        guard !urls.isEmpty else { return }
-        let easelID = document.id
-        let folder = EaselFiles.picturesFolder(easelID)
-        Task.detached(priority: .userInitiated) { [weak self] in
-            for url in urls {
-                guard let imported = EaselImageEncoding.loadImage(from: url) else { continue }
-                guard await MainActor.run(body: { !EaselFiles.deleted.contains(easelID) }) else { return }
-                let name = UUID().uuidString + ".png"
-                let destination = folder.appendingPathComponent(name)
-                guard EaselImageEncoding.persist(imported, to: destination) else { continue }
-                await MainActor.run { [weak self] in
-                    guard let self, self.document.id == easelID, !EaselFiles.deleted.contains(easelID) else { return }
-                    let image = NSImage(cgImage: imported.cgImage, size: imported.pointSize)
-                    self.placePicture(image, name: name, at: point)
-                }
-            }
-        }
+    func addPictures(from urls: [URL], at point: NSPoint?) {
+        add(urls.map { url in { EaselImageEncoding.loadImage(from: url) } }, at: point)
     }
 
-    private func addPicture(_ image: NSImage, at point: NSPoint?) {
-        guard !EaselFiles.deleted.contains(document.id) else { return }
-        let name = UUID().uuidString + ".png"
-        let easelID = document.id
-        let folder = EaselFiles.picturesFolder(easelID)
-        let destination = folder.appendingPathComponent(name)
-        let pointSize = image.size
-        let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        let fallbackData: Data? = cgImage == nil ? EaselImageEncoding.pngData(from: image) : nil
-        guard cgImage != nil || fallbackData != nil else { return }
-        placePicture(image, name: name, at: point)
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
-            let data = cgImage.flatMap { EaselImageEncoding.pngData(from: $0, pointSize: pointSize) } ?? fallbackData
-            if let data {
-                guard await MainActor.run(body: { !EaselFiles.deleted.contains(easelID) }) else {
-                    await MainActor.run { [weak self] in self?.pendingWrites[name] = nil }
-                    return
+    func addPicture(_ image: NSImage, at point: NSPoint?) {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let picture = EaselImageEncoding.ImportedImage(cgImage: cgImage, pointSize: image.size)
+        add([{ picture }], at: point)
+    }
+
+    /// Reads, encodes and writes pictures off the main thread (770 ms for a 4K one). A picture goes on the easel once
+    /// its file is there: Library's thumbnail, Share, a paste on another easel and the next launch read the file.
+    private func add(_ pictures: [@Sendable () -> EaselImageEncoding.ImportedImage?], at point: NSPoint?) {
+        let easel = document.id
+        let folder = EaselFiles.picturesFolder(easel)
+        let before = adding
+        // Holds the sheet: a tab closed meanwhile still gets its picture.
+        adding = Task.detached(priority: .userInitiated) { [self] in
+            await before?.value
+            for read in pictures {
+                guard let picture = read() else { continue }
+                // Deleted meanwhile: writing the picture would make the easel's folder again.
+                guard await MainActor.run(body: { !EaselFiles.deleted.contains(easel) }) else { return }
+                let name = UUID().uuidString + ".png"
+                guard EaselImageEncoding.persist(picture, to: folder.appendingPathComponent(name)) else { continue }
+                await MainActor.run {
+                    guard document.id == easel, !EaselFiles.deleted.contains(easel) else { return }
+                    placePicture(NSImage(cgImage: picture.cgImage, size: picture.pointSize), name: name, at: point)
                 }
-                _ = EaselImageEncoding.writePNGData(data, to: destination)
             }
-            await MainActor.run { [weak self] in self?.pendingWrites[name] = nil }
         }
-        pendingWrites[name] = task
     }
 
     private func placePicture(_ image: NSImage, name: String, at point: NSPoint?) {
