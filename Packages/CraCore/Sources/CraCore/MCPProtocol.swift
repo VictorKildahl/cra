@@ -339,8 +339,12 @@ public enum MCPProtocol {
             if type == "string" {
                 guard let text = value as? String else { return "\(key) must be a string." }
                 guard text.utf8.count <= stringLimit else { return "\(key) is over 100 KB, more than Cra takes in one argument." }
-                if let options = property["enum"] as? [String], !options.contains(text) {
-                    return "\(key) must be one of " + options.joined(separator: ", ") + "."
+                if let options = property["enum"] as? [String] {
+                    // `MCPMock` normalizes HTTP methods with `.uppercased()`, so match case-insensitively here too.
+                    let candidate = (name == "page_mock" && key == "method") ? text.uppercased() : text
+                    if !options.contains(candidate) {
+                        return "\(key) must be one of " + options.joined(separator: ", ") + "."
+                    }
                 }
             } else if type == "array" && key == "steps" {
                 guard let steps = value as? [[String: Any]], (1...50).contains(steps.count),
