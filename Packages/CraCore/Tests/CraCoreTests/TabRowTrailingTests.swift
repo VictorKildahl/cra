@@ -105,6 +105,19 @@ struct TabRowTrailingTests {
         #expect(Self.textX + l.textWidth == l.controlX[0] - TabRowTrailing.nameGap)
     }
 
+    @Test func peekAgentTitleStaysPutWhenFaceHides() {
+        let leading: [TabRowTrailing.Control] = [.init(width: 20, slot: 24)]
+        let resting = TabRowTrailing.peekLayout(rowWidth: 228.5, textX: Self.textX,
+            leading: leading, peekWidth: 16, unreadWidth: 6, shareWidth: nil,
+            closeWidth: nil, reservesShare: false, closeSlot: 24)
+        let hovered = TabRowTrailing.peekLayout(rowWidth: 228.5, textX: Self.textX,
+            leading: leading, peekWidth: 16, unreadWidth: nil, shareWidth: nil,
+            closeWidth: 24, reservesShare: false, closeSlot: 24, showsLeading: false)
+        #expect(resting.controlX[1] == hovered.controlX[0])
+        #expect(resting.textWidth == hovered.textWidth)
+        #expect(hovered.controlX.count == 2)
+    }
+
     /// A row too narrow for its name gives it no width rather than a negative one.
     @Test func narrowRowGivesNoWidth() {
         let l = TabRowTrailing.layout(rowWidth: 60, textX: Self.textX, controls: [Self.close])

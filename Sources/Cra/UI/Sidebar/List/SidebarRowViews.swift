@@ -2956,12 +2956,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         // Otherwise moving across its row makes the badge and title jump between two positions.
         let trailing: TabRowTrailing.Layout
         if let peekIndex = accessories.firstIndex(where: { $0 === peekBadge }) {
-            let leading = accessories[..<peekIndex].map { TabRowTrailing.Control(width: $0.frame.width, slot: Self.closeSize) }
+            let leading: [TabRowTrailing.Control] = m.agent ? [.init(width: agentFace.frame.width, slot: Self.closeSize)] : []
             trailing = TabRowTrailing.peekLayout(rowWidth: bounds.width, textX: x, leading: leading, peekWidth: peekBadge.frame.width,
                 unreadWidth: accessories.contains(where: { $0 === unreadDot }) ? unreadDot.frame.width : nil,
                 shareWidth: showsShareInsteadButton ? shareInsteadButton.frame.width : nil,
                 closeWidth: accessories.contains(where: { $0 === closeButton }) ? closeButton.frame.width : nil,
-                reservesShare: m.canShareInstead && !m.shared, closeSlot: Self.closeSize)
+                reservesShare: m.canShareInstead && !m.shared, closeSlot: Self.closeSize, showsLeading: peekIndex > 0)
         } else {
             // The unread dot is centred where the close button shows on hover, which is also under a live folder's refresh button.
             trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
