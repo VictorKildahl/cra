@@ -2806,6 +2806,11 @@
 "Let a tool on this Mac control Cra?" = "このMacのツールにCraの操作を許可しますか?";
 "It will see and control everything open in Cra, including the sites you’re signed in to. Allow it only if you just started the tool yourself. You can turn this off at chrome://inspect." = "許可すると、ログイン中のサイトも含めて、Craで開いているすべてのものを見たり操作したりできるようになります。自分でこのツールを起動した直後の場合だけ、許可してください。この機能はchrome://inspectでオフにできます。";
 
+/* Chromium draws on the CPU until Cra restarts */
+"Graphics are running slowly." = "グラフィックスの動作が遅くなっています。";
+"Relaunch Cra to fix it." = "解決するには、Craを再起動してください。";
+"Relaunch" = "再起動";
+
 /* Help ▸ Export Diagnostics */
 "Export Diagnostics" = "診断情報を書き出す";
 "Cra's logs, its performance record, the state of the pages on screen and recent crash reports. Site names only: no addresses, history, cookies or passwords." = "Craのログ、パフォーマンスの記録、表示中のページの状態、最近のクラッシュレポートが含まれます。サイトはサイト名だけが記録され、アドレス、履歴、Cookie、パスワードは含まれません。";
@@ -3392,7 +3397,7 @@
 /* iPhone: Settings ▸ Block Lists */
 "Block Lists" = "ブロックリスト";
 "Add List" = "リストを追加";
-"Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, with their path and element-hiding rules, where Block Ads is on, and fetches each list again every day. Rules the iPhone’s blocker can’t run, like scriptlets, are left out and counted." = "リストを追加すると、お住まいの国の広告など、さらに多くのものをブロックできます。hostsファイル、ドメインの一覧、EasyListなどのAdblock Plus形式のリスト（パスのルールと、要素を非表示にするルールを含む）を使えます。リストは“広告をブロック”がオンのサイトに適用され、毎日更新されます。スクリプトレットなど、iPhoneのブロック機能で実行できないルールは除外し、その件数を表示します。";
+"Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, scriptlets included, where Block Ads is on, and fetches each list again every day. Rules Cra can’t use are left out and counted." = "リストを追加すると、お住まいの国の広告など、さらに多くのものをブロックできます。hostsファイル、ドメインの一覧、EasyListなどのAdblock Plus形式のリスト（スクリプトレットを含む）を使えます。リストは“広告をブロック”がオンのサイトに適用され、毎日更新されます。Craで使えないルールは除外し、その件数を表示します。";
 "Add Block List" = "ブロックリストを追加";
 "The address of a hosts file, a list of domains or an Adblock Plus list." = "hostsファイル、ドメインの一覧、またはAdblock Plus形式のリストのアドレスを入力してください。";
 "That isn’t a list address" = "リストのアドレスではありません";
