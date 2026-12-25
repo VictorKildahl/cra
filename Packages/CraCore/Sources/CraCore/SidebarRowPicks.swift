@@ -73,6 +73,16 @@ public enum SidebarRowPicks {
         order.filter { id in picks.contains(id) && !folders(id).contains(where: picks.contains) }
     }
 
+    /// What an action on row `id` takes: every picked row (`acted`) when it is one of several picks, else the row alone.
+    /// It never leaves the row itself out, or its folder when that is picked. A pick can still be drawn while no longer
+    /// among the rows a click picks: the open tab stays under its folder when the folder closes. With every pick in
+    /// there, a right-click on it found nothing to act on, and its menu asked for the first of none
+    /// (crash-picked-row-not-listed, 1.0.4).
+    public static func acted(on id: UUID, picks: Set<UUID>, order: [UUID], folders: (UUID) -> [UUID]) -> [UUID] {
+        guard picks.count > 1, picks.contains(id) else { return [id] }
+        let rows = acted(picks, order: order, folders: folders)
+        return rows.contains(id) || folders(id).contains(where: rows.contains) ? rows : rows + [id]
+    }
 
     /// How a row draws while rows are picked.
     public enum Look: Equatable, Sendable {
