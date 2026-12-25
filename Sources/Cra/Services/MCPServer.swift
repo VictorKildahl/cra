@@ -1254,7 +1254,7 @@ extension MCPServer {
     private func perform(_ name: String, arguments: [String: Any], owner: UUID, agentName: String? = nil,
                          clientID: Int32 = -1, reply: MCPReply? = nil, finishOnEOF: (() -> Void)? = nil,
                          canContinue: @escaping () -> Bool, peerIsOpen: @escaping () -> Bool = { true }, woke: Bool = false,
-                         completion: @escaping ([String: Any]) -> Void) {
+                         heldLease: UUID? = nil, completion: @escaping ([String: Any]) -> Void) {
         func reject(_ code: MCPInputOutcome.Failure, _ message: String, setting: String? = nil, reason: MCPError.Reason? = nil) {
             completion(MCPInputOutcome.rejected(MCPProtocol.content(message, failed: true), for: name, code: code, setting: setting, reason: reason))
         }
@@ -1306,7 +1306,8 @@ extension MCPServer {
             name == "tab_move" ? tabMove(id, arguments, completion: completion) : tabUpdate(id, arguments, completion: completion)
             return
         }
-        guard busyTabs[id] == nil else {
+        let holdsLease = heldLease != nil && busyTabs[id] == heldLease
+        guard busyTabs[id] == nil || holdsLease else {
             reject(.tabBusy, "Tab is busy with another MCP action. Inspect its result before continuing."); return
         }
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
@@ -1357,7 +1358,8 @@ extension MCPServer {
                     reject(.pageUnavailable, "The tab was asleep and is still loading. Try again in a moment."); return
                 }
                 self.perform(name, arguments: arguments, owner: owner, clientID: clientID, reply: reply,
-                             finishOnEOF: finishOnEOF, canContinue: canContinue, peerIsOpen: peerIsOpen, woke: true, completion: completion)
+                             finishOnEOF: finishOnEOF, canContinue: canContinue, peerIsOpen: peerIsOpen, woke: true,
+                             heldLease: heldLease, completion: completion)
             }
             return
         }
@@ -1380,13 +1382,19 @@ extension MCPServer {
         }
         let page = page(for: id, browser: browser)
         if agentTabs[id] == nil { app.mainWindows.first { $0.browsers.runtime(for: id) != nil }?.browsers.touchedByAgent(id) }
-        let lease = UUID()
-        busyTabs[id] = lease
+        let lease: UUID?
+        if holdsLease {
+            lease = nil
+        } else {
+            let newLease = UUID()
+            busyTabs[id] = newLease
+            lease = newLease
+        }
         let newlyAttachedForHeaders = attachTabForHeaders(id, owner: owner)
         let cdp = makeCDP(id: id, browser: browser, page: page, owner: owner, app: app, canContinue: canContinue)
         Task { @MainActor in
             defer {
-                if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) }
+                if let lease, busyTabs[id] == lease { busyTabs.removeValue(forKey: id) }
                 if agentTabs[id] != nil { touchAgentTab(id) }
             }
             await page.attach(cdp)
@@ -2728,18 +2736,29 @@ extension MCPServer {
         completion((try? MCPCDP.content(["status": done.joined(separator: ", ")])) ?? MCPProtocol.content("{}"))
     }
 
-    /// page_batch: the steps one after another on this tab, each through perform() as if called
-    /// alone (its own checks and lease); the first failure stops the rest.
+    /// page_batch: the steps one after another on this tab under one batch-level busy lease;
+    /// each step runs its own permission checks through perform(), and the first failure stops the rest.
     private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool,
                        peerIsOpen: @escaping () -> Bool = { true }, completion: @escaping ([String: Any]) -> Void) {
+        guard busyTabs[id] == nil else {
+            completion(MCPInputOutcome.rejected(
+                MCPProtocol.content("Tab is busy with another MCP action. Inspect its result before continuing.", failed: true),
+                for: "page_batch", code: .tabBusy
+            ))
+            return
+        }
         let steps = arguments["steps"] as? [[String: Any]] ?? []
+        let lease = UUID()
+        busyTabs[id] = lease
         batchTabs[id, default: 0] += 1
         if agentTabs[id] != nil { touchAgentTab(id) }
         Task { @MainActor in
             defer {
+                if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) }
                 if let count = batchTabs[id] {
                     if count <= 1 { batchTabs.removeValue(forKey: id) } else { batchTabs[id] = count - 1 }
                 }
+                if agentTabs[id] != nil { touchAgentTab(id) }
             }
             let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.effectiveDisabledTools }, canContinue: canContinue) { tool, stepArguments in
                 if let agent = self.workingState.agentName(for: owner) {
@@ -2749,7 +2768,7 @@ extension MCPServer {
                     canContinue() && (!MCPProtocol.requiresOpenPeer(tool) || peerIsOpen())
                 }
                 return await withCheckedContinuation { continuation in
-                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: stepCanContinue, peerIsOpen: peerIsOpen) { continuation.resume(returning: $0) }
+                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: stepCanContinue, peerIsOpen: peerIsOpen, heldLease: lease) { continuation.resume(returning: $0) }
                 }
             }
             completion(result)

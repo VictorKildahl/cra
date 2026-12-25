@@ -49,6 +49,11 @@ slow_download_release = threading.Event()
 slow_download_finished = threading.Event()
 other_tab_in_window = threading.Event()
 other_tab_release = threading.Event()
+batch_step_started = threading.Event()
+batch_step_release = threading.Event()
+batch_wake_armed = threading.Event()
+batch_wake_started = threading.Event()
+batch_wake_release = threading.Event()
 
 def check(name, condition, detail=None):
     assert condition, name if detail is None else f"{name}: {detail}"
@@ -335,6 +340,25 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"done")
             return
+        if self.path == "/batch-hold":
+            batch_step_started.set()
+            batch_step_release.wait(timeout=15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"batch-hold-done")
+            return
+        if self.path == "/batch-wake":
+            if batch_wake_armed.is_set():
+                batch_wake_started.set()
+                batch_wake_release.wait(timeout=15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"<!doctype html><title>Batch Wake</title><h1>batch-wake-done</h1>")
+            return
         if self.path == "/download/sample.txt":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -604,6 +628,133 @@ try:
     check("batch keeps the first unmet wait condition and skips the click", batch["isError"] and
           [step["status"] for step in steps] == ["failed", "not_run"] and
           steps[0]["structuredContent"]["wait"]["unmet"] == "url", batch)
+    # page_batch must hold one tab-level busy lease across all steps (including waking a sleeping tab).
+    batch_tab = value(client.tool("tab_open", {"url": url + "/batch-wake"}))["tabId"]
+    value(client.tool("page_wait", {"tabId": batch_tab, "url": url + "/batch-wake"}))
+    batch_peer = Client()
+    batch_step_started.clear()
+    batch_step_release.clear()
+    holder_reply = {}
+    def run_holder():
+        holder_reply["res"] = evaluate(client, batch_tab, "fetch('/batch-hold').then(r => r.text())")
+    holder_thread = threading.Thread(target=run_holder)
+    holder_thread.start()
+    check("standalone tool enters /batch-hold barrier", batch_step_started.wait(timeout=15))
+    busy_batch = batch_peer.tool("page_batch", {"tabId": batch_tab, "steps": [{"tool": "page_read"}]})["result"]
+    check("page_batch fails upfront with tab_busy while another tool holds the tab",
+          busy_batch.get("isError") is True
+          and busy_batch.get("structuredContent") == {"error": {"code": "tab_busy"}},
+          busy_batch)
+    batch_step_release.set()
+    holder_thread.join(timeout=15)
+    check("standalone holder completes after releasing barrier",
+          not holder_thread.is_alive()
+          and value(holder_reply["res"])["result"]["value"] == "batch-hold-done",
+          holder_reply.get("res"))
+    handoff_batch_tab = value(client.tool("tab_open", {"url": url + "/batch-wake", "windowless": True, "handoffCapable": True}))["tabId"]
+    value(client.tool("page_wait", {"tabId": handoff_batch_tab, "url": url + "/batch-wake"}))
+    batch_step_started.clear()
+    batch_step_release.clear()
+    def send_tool_async(cli, name, arguments):
+        cli.next_id += 1
+        req_id = cli.next_id
+        cli.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": req_id, "method": "tools/call",
+                                         "params": {"name": name, "arguments": arguments}}).encode() + b"\n")
+        cli.proc.stdin.flush()
+        return req_id
+    def read_one_reply(cli, timeout=15):
+        assert select.select([cli.proc.stdout], [], [], timeout)[0], "MCP response timeout"
+        line = cli.proc.stdout.readline()
+        assert line, "MCP connection closed"
+        return json.loads(line)
+    in_flight_batch_id = send_tool_async(client, "page_batch", {"tabId": handoff_batch_tab, "steps": [
+        {"tool": "page_evaluate", "arguments": {"expression": "fetch('/batch-hold').then(r => r.text())"}},
+        {"tool": "page_read"},
+    ]})
+    check("multi-step page_batch enters /batch-hold barrier", batch_step_started.wait(timeout=15))
+    conc_batch_id = send_tool_async(client, "page_batch", {"tabId": handoff_batch_tab, "steps": [{"tool": "page_read"}]})
+    conc_read_id = send_tool_async(client, "page_read", {"tabId": handoff_batch_tab})
+    conc_handoff_id = send_tool_async(client, "tab_handoff", {"tabId": handoff_batch_tab, "action": "start"})
+    immediate_replies = {}
+    for _ in range(3):
+        msg = read_one_reply(client)
+        immediate_replies[msg["id"]] = msg["result"]
+    check("concurrent page_batch during page_batch fails upfront with tab_busy",
+          immediate_replies[conc_batch_id].get("isError") is True
+          and immediate_replies[conc_batch_id].get("structuredContent") == {"error": {"code": "tab_busy"}},
+          immediate_replies[conc_batch_id])
+    check("concurrent page_read during page_batch fails with tab_busy",
+          immediate_replies[conc_read_id].get("isError") is True
+          and immediate_replies[conc_read_id].get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          immediate_replies[conc_read_id])
+    check("concurrent tab_handoff during page_batch fails with tab_busy",
+          immediate_replies[conc_handoff_id].get("isError") is True
+          and immediate_replies[conc_handoff_id].get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          immediate_replies[conc_handoff_id])
+    batch_step_release.set()
+    finished_batch = read_one_reply(client)
+    check("in-flight multi-step page_batch succeeds across all steps",
+          finished_batch["id"] == in_flight_batch_id
+          and finished_batch["result"].get("isError") is False
+          and [s["status"] for s in finished_batch["result"]["structuredContent"]["steps"]] == ["succeeded", "succeeded"],
+          finished_batch)
+    check("page_read succeeds once page_batch releases its lease",
+          "batch-wake-done" in value(client.tool("page_read", {"tabId": handoff_batch_tab}))["text"])
+    value(client.tool("tab_close", {"tabId": handoff_batch_tab}))
+    value(client.tool("tab_update", {"tabId": batch_tab, "sleep": True}))
+    batch_wake_started.clear()
+    batch_wake_release.clear()
+    batch_wake_armed.set()
+    wake_batch_reply = {}
+    def run_wake_batch():
+        wake_batch_reply["res"] = client.tool("page_batch", {"tabId": batch_tab, "steps": [
+            {"tool": "page_read"},
+            {"tool": "page_read"},
+        ]})
+    wake_thread = threading.Thread(target=run_wake_batch)
+    wake_thread.start()
+    check("sleeping-tab page_batch enters /batch-wake barrier", batch_wake_started.wait(timeout=15))
+    wake_busy_batch = batch_peer.tool("page_batch", {"tabId": batch_tab, "steps": [{"tool": "page_read"}]})["result"]
+    wake_busy_read = batch_peer.tool("page_read", {"tabId": batch_tab})["result"]
+    wake_busy_close = batch_peer.tool("tab_close", {"tabId": batch_tab})["result"]
+    wake_busy_handoff = batch_peer.tool("tab_handoff", {"tabId": batch_tab, "action": "start"})["result"]
+    check("concurrent page_batch fails with tab_busy while batch wakes sleeping tab",
+          wake_busy_batch.get("isError") is True
+          and wake_busy_batch.get("structuredContent") == {"error": {"code": "tab_busy"}},
+          wake_busy_batch)
+    check("concurrent page_read fails with tab_busy while batch wakes sleeping tab",
+          wake_busy_read.get("isError") is True
+          and wake_busy_read.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          wake_busy_read)
+    check("concurrent tab_close fails with tab_busy while batch wakes sleeping tab",
+          wake_busy_close.get("isError") is True
+          and wake_busy_close.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          wake_busy_close)
+    check("concurrent tab_handoff fails with tab_busy while batch wakes sleeping tab",
+          wake_busy_handoff.get("isError") is True
+          and wake_busy_handoff.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          wake_busy_handoff)
+    batch_wake_release.set()
+    wake_thread.join(timeout=15)
+    batch_wake_armed.clear()
+    check("sleeping-tab multi-step page_batch finished", not wake_thread.is_alive())
+    wake_res = wake_batch_reply["res"]["result"]
+    check("sleeping-tab multi-step page_batch forwards heldLease and succeeds",
+          wake_res.get("isError") is False
+          and [s["status"] for s in wake_res["structuredContent"]["steps"]] == ["succeeded", "succeeded"],
+          wake_res)
+    check("page_read succeeds after sleeping-tab page_batch completes",
+          "batch-wake-done" in value(batch_peer.tool("page_read", {"tabId": batch_tab}))["text"])
+    failed_batch = client.tool("page_batch", {"tabId": batch_tab, "steps": [
+        {"tool": "page_wait", "arguments": {"selector": "#absent", "timeoutMs": 0}},
+        {"tool": "page_read"},
+    ]})["result"]
+    check("failed page_batch releases its lease for subsequent calls",
+          failed_batch.get("isError") is True
+          and "batch-wake-done" in value(batch_peer.tool("page_read", {"tabId": batch_tab}))["text"],
+          failed_batch)
+    batch_peer.close()
+    value(client.tool("tab_close", {"tabId": batch_tab}))
     shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     image_data = base64.b64decode(shot["content"][0]["data"])
     (folder / "screenshot.jpg").write_bytes(image_data)
@@ -1536,6 +1687,8 @@ except Exception:
 finally:
     slow_download_release.set()
     other_tab_release.set()
+    batch_step_release.set()
+    batch_wake_release.set()
     for client in clients:
         if client.proc.poll() is None:
             client.proc.terminate()
