@@ -25,6 +25,7 @@ struct MCPHandoffServiceTests {
         await run("start_existing_handoff_window_during_sync_fails_cleanly") { try await testStartExistingWindowDuringSync() }
         await run("start_app_deallocated_during_sync_revokes_and_skips_mount") { try await testStartAppDeallocatedDuringSync() }
         await run("start_sync_updates_waiter_and_cleans_waiter_on_failure") { try await testStartWaiterClearedOnFailure() }
+        await run("start_waits_while_a_header_change_is_in_flight") { try await testStartWaitsForChangeInFlight() }
         await run("start_returns_error_when_already_waiting") { try await testStartDuplicateRejected() }
         await run("resume_waits_for_header_rule_sync_before_returning_background") { try await testResumeWaitsForSync() }
         await run("resume_fast_path_without_active_rules_is_synchronous") { try await testResumeFastPath() }
@@ -137,6 +138,22 @@ struct MCPHandoffServiceTests {
         try check(server.handoffWindows[tab] != nil, "Little Window must mount after sync applies")
         try check(server.handoffWindows[tab]?.handoff?.waiterState == .connectedNotWaiting, "expected connectedNotWaiting banner state")
         try check(server.handoffCardTexts[tab] != nil, "sidebar card must be set after sync applies")
+    }
+
+    /// An aborted or first header change: the store is empty, but Chromium may still hold rules for the tab.
+    @MainActor
+    static func testStartWaitsForChangeInFlight() async throws {
+        let (server, app, owner, tab, _, _) = makeFixture(activeRules: false)
+        BrowserHeadersService.shared.hasChangeInFlight = true
+        BrowserHeadersService.shared.immediateOutcome = nil
+        let startResult = ResultSignal()
+        server.handleTabHandoff(tab, arguments: ["action": "start"], owner: owner, app: app) { startResult.complete($0) }
+        try check(server.handoffWindows[tab] == nil, "Little Window MUST NOT mount while a header change is in flight")
+        await BrowserHeadersService.shared.waitForSyncStart()
+        try check(startResult.value == nil, "start MUST NOT answer while a header change is in flight")
+        BrowserHeadersService.shared.finishNextSync(.applied)
+        let payload = try decodePayload(await startResult.wait())
+        try check(!payload.isError && server.handoffWindows[tab] != nil, "Little Window must mount once the change is confirmed, got: \(payload.text)")
     }
 
     @MainActor

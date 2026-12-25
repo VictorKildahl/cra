@@ -228,7 +228,7 @@ extension MCPServer {
             ]
             completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not resume tab.", code: .failed))
         }
-        guard BrowserHeadersService.shared.hasActiveRules else {
+        guard BrowserHeadersService.shared.handoffNeedsSync else {
             finishReply(agent.browser)
             return
         }
@@ -290,7 +290,7 @@ extension MCPServer {
             completion(Self.handoffErrorContent(error)); return
         }
         pages[id]?.clearAndPauseObservation()
-        guard BrowserHeadersService.shared.hasActiveRules else {
+        guard BrowserHeadersService.shared.handoffNeedsSync else {
             mountHandoffWindow(id: id, handoffID: handoffID, reason: sanitizedReason, owner: owner,
                                browser: agent.browser, app: app, completion: completion)
             return

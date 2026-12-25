@@ -23,6 +23,9 @@ final class BrowserHeadersService {
     static let shared = BrowserHeadersService()
 
     var hasActiveRules = false
+    /// A header change Chromium hasn't confirmed, while the store is empty.
+    var hasChangeInFlight = false
+    var handoffNeedsSync: Bool { hasActiveRules || hasChangeInFlight }
     private(set) var noteTabAttachmentsChangedCalls = 0
     private(set) var syncCalls = 0
     private var queuedSyncs: [CheckedContinuation<ChromiumFilterLists.HeaderApplyOutcome, Never>] = []
@@ -31,6 +34,7 @@ final class BrowserHeadersService {
 
     func reset() {
         hasActiveRules = false
+        hasChangeInFlight = false
         noteTabAttachmentsChangedCalls = 0
         syncCalls = 0
         let stale = queuedSyncs

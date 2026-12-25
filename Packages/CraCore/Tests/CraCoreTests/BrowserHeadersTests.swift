@@ -3,6 +3,15 @@ import Foundation
 import Testing
 
 struct BrowserHeadersTests {
+    @Test func handoffWaitsWhileHeaderRulesAreOnTheirWay() {
+        #expect(!BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: false))
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: true, hasPushedRules: true, isSyncing: false))
+        // Cleared or aborted: the store is empty, Chromium still has the rules.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: true, isSyncing: false))
+        // The first `set`: Chromium is getting the rules, the store has none yet.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: true))
+    }
+
     @Test func domainNormalizationAllowsGlobalWildcardsTLDsAndExactHosts() {
         if case .failure = BrowserHeaders.normalizeDomains(nil) {} else { Issue.record("Expected nil domains rejection") }
         if case .failure = BrowserHeaders.normalizeDomains([]) {} else { Issue.record("Expected empty domains rejection") }
