@@ -1554,8 +1554,15 @@ try:
 
     process.kill()
     process.wait(timeout=10)
-    eventually(lambda: client.proc.poll() is not None)
-    check("browser crash disconnects client", True)
+    # The bridge outlives Cra (#2567): it says that Cra is gone and waits for the agent's next tool call.
+    said = b""
+    while b"Cra closed the connection" not in said:
+        assert select.select([client.proc.stderr], [], [], 15)[0], f"the bridge didn't notice the crash: {said}"
+        piece = os.read(client.proc.stderr.fileno(), 65536)
+        assert piece, f"the bridge ended with Cra: {said}"
+        said += piece
+    check("browser crash leaves the client's bridge running", client.proc.poll() is None)
+    client.close()
     pids_after_crash = cra_pids()
     doc_stale = doctor("doctor", "--mcp")
     check("doctor --mcp leaves stale socket untouched and never launches Cra",
