@@ -722,7 +722,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
     takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
     Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
-    app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.
+    app (`EngineTabGroups`) checks `respondsToSelector:` first. Scenario `tab-group-edits-reach-extension`.
 - 24 Dec 2026: **engine-159.0.8154.113-22**: Zingzy's three speed changes (#2231, #2635, #2636), and the app hears when
   graphics fall back to the CPU (#2637).
   - `cra-hidden-compositor-cap.patch`: at most two hidden pages keep a compositor, the ones hidden last. The others give

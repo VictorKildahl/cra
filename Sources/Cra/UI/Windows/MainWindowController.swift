@@ -1543,6 +1543,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     // MARK: BrowserManagerDelegate
 
     func browserManagerDidUpdate(_ tabID: UUID) {
+        EngineTabGroups.shared.pageUpdated(tabID)
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         syncSidebarUI()
         let colors = browsers.runtimes.compactMapValues { $0.backgroundColor.isEmpty ? nil : $0.backgroundColor }

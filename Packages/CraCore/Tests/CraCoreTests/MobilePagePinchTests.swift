@@ -5,11 +5,20 @@ import Testing
 /// What a pinch in on an iPhone page does (GitHub #2652).
 struct MobilePagePinchTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/2652"))
-    func aPinchOpensTheTabRowOnlyWithPinchToSummarizeOff() {
-        #expect(MobilePagePinch.action(pinchToSummarize: true, canSummarize: true) == .summarize)
-        #expect(MobilePagePinch.action(pinchToSummarize: false, canSummarize: true) == .tabRow)
-        #expect(MobilePagePinch.action(pinchToSummarize: false, canSummarize: false) == .tabRow)
-        #expect(MobilePagePinch.action(pinchToSummarize: true, canSummarize: false) == nil, "nobody switched it off there")
+    func aPinchOpensTheTabRowWithPinchToSummarizeOff() {
+        #expect(MobilePagePinch.action(pinchToSummarize: true, ai: .ready) == .summarize)
+        for ai: MobileAIState in [.ready, .turnedOff, .preparing, .unsupported] {
+            #expect(MobilePagePinch.action(pinchToSummarize: false, ai: ai) == .tabRow)
+        }
+    }
+
+    /// The switch is on from the start and isn't shown on a phone that can't summarize (Victor, 25 Dec 2026).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2652"))
+    func aPinchOpensTheTabRowOnAPhoneThatCantSummarize() {
+        #expect(MobilePagePinch.action(pinchToSummarize: true, ai: .unsupported) == .tabRow)
+        for ai: MobileAIState in [.turnedOff, .preparing] {
+            #expect(MobilePagePinch.action(pinchToSummarize: true, ai: ai) == nil, "the switch shows there, and says summarize")
+        }
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/2652"))

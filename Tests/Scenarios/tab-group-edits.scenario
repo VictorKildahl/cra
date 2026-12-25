@@ -1,0 +1,73 @@
+# promise: #2622
+# What the person changes in the sidebar group of an extension's tab group goes to the engine (Settings ▸ Tabs ▸ "Open
+# folders on cards"). cra://debug?engineGroup= with edits=1 makes a group that takes changes as an engine with editTabGroup
+# does, so this runs on one without it; tab-group-edits-reach-extension has a real extension. Made, nothing is sent. A
+# rename, a custom color, a tab dragged in and one dragged out are one edit each, the group's own word of them sends
+# nothing more, and the custom color stays. A change from the extension is not sent back. The last tab dragged out closes
+# the group.
+budget rss=900 stalls50=20
+port 47161
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=overview","savedTitle":"Fixture overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=alpha","savedTitle":"Fixture alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=beta","savedTitle":"Fixture beta"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=gamma","savedTitle":"Fixture gamma"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=delta","savedTitle":"Fixture delta"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+
+# Every page loads: a tab with no page neither joins nor leaves.
+cra://debug?selectTab=n=gamma
+wait 2
+expect-log GET /page\.html\?n=gamma
+cra://debug?selectTab=n=beta
+wait 2
+expect-log GET /page\.html\?n=beta
+cra://debug?selectTab=n=delta
+wait 2
+expect-log GET /page\.html\?n=delta
+cra://debug?selectTab=n=alpha
+wait 2
+expect-log GET /page\.html\?n=alpha
+
+cra://debug?engineGroup=g1&edits=1&title=Research&color=8&tabs=n=gamma,n=beta
+until-log cra://debug?engineGroups=made engine groups made: handler=(yes|no) Research color=orange in=today\[1\] tabs=Fixture gamma,Fixture beta$
+wait 1   # nothing may be sent
+cra://debug?engineGroupEdits=made
+expect-log engine group edits made: 0$
+
+cra://debug?renameGroup=Research&to=Mine
+until-log cra://debug?engineGroupEdits=renamed engine group edits renamed: 1 g1 title=Mine color=- in=0 out=0 tabs=2$
+
+# A teal: the extension gets cyan (7), and the group keeps the teal.
+cra://debug?folderMenu=2&label=ring&run=Color custom
+wait 1   # the picker opens
+cra://debug?groupColorPicker=teal&enter=12A5A8
+until-log cra://debug?engineGroupEdits=teal engine group edits teal: 2 g1 title=- color=7 in=0 out=0 tabs=2$
+wait 1   # nothing may change or be sent
+cra://debug?engineGroups=teal
+expect-log engine groups teal: handler=(yes|no) Mine color=#12A5A8 in=today\[1\] tabs=Fixture gamma,Fixture beta$
+
+# Alpha dragged under Gamma, in the group; Beta dragged under Delta, out of it.
+cra://debug?reorder=in&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000004:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=in engine group edits in: 3 g1 title=- color=- in=1 out=0 tabs=3$
+cra://debug?reorder=out&drag=E0000000-0000-0000-0000-000000000003&path=E0000000-0000-0000-0000-000000000005:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=out engine group edits out: 4 g1 title=- color=- in=0 out=1 tabs=2$
+
+# The extension renames it, makes it red and takes Delta in: shown, and not sent back.
+cra://debug?engineGroup=g1&title=Done&color=2&tabs=n=gamma,n=alpha,n=delta
+until-log cra://debug?engineGroups=done engine groups done: handler=(yes|no) Done color=red in=today\[0\] tabs=Fixture gamma,Fixture alpha,Fixture delta$
+wait 1   # nothing may be sent
+cra://debug?engineGroupEdits=done
+expect-log engine group edits done: 4 g1 title=- color=- in=0 out=1 tabs=2$
+
+# Out one after another, each under Beta: the last one closes the group. Each edit is waited for, as two drags in one
+# turn are one edit.
+cra://debug?reorder=delta&drag=E0000000-0000-0000-0000-000000000005&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=delta engine group edits delta: 5 g1 title=- color=- in=0 out=1 tabs=2$
+cra://debug?reorder=gamma&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=gamma engine group edits gamma: 6 g1 title=- color=- in=0 out=1 tabs=1$
+cra://debug?reorder=alpha&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000003:0.9&hold=0&apply=1
+until-log cra://debug?engineGroupEdits=empty engine group edits empty: 7 g1 title=- color=- in=0 out=1 tabs=0$
+until-log cra://debug?engineGroups=closed engine groups closed: handler=(yes|no) none$
+cra://debug?groupRows=closed
+expect-log group rows closed: Project d0, Fixture overview d1, Fixture beta d0, Fixture alpha d0, Fixture gamma d0, Fixture delta d0$
+cra://debug?checkStore=1
+reject-log fault:

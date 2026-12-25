@@ -1,15 +1,16 @@
 import CoreGraphics
 
 /// Pinching in on a page that isn't zoomed. With the site's Pinch to Summarize on it summarizes the page, as in Arc
-/// Search. Switched off, the pinch opens the tab row, as Safari's opens its tab overview (#2652, not in Arc Search).
+/// Search. Switched off, or on a phone that can't summarize, it opens the tab row, as Safari's opens its tab overview
+/// (#2652, not in Arc Search).
 public enum MobilePagePinch {
     public enum Action: Equatable, Sendable { case summarize, tabRow }
 
-    /// What a pinch does on this page. Nothing where Pinch to Summarize is on but the phone can't summarize: such a phone
-    /// doesn't show the switch, so nobody chose the tab row there.
-    public static func action(pinchToSummarize: Bool, canSummarize: Bool) -> Action? {
-        guard pinchToSummarize else { return .tabRow }
-        return canSummarize ? .summarize : nil
+    /// What a pinch does on this page. A phone without the AI features doesn't show the switch, so there it doesn't count.
+    /// Nothing while the switch says summarize and Apple Intelligence is off or still getting ready.
+    public static func action(pinchToSummarize: Bool, ai: MobileAIState) -> Action? {
+        guard pinchToSummarize, ai.offersFeatures else { return .tabRow }
+        return ai.canRun ? .summarize : nil
     }
 
     /// Whether a pinch on this page may be ours: there is nothing to zoom out of. Which way the fingers go isn't known
