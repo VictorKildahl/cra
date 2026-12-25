@@ -186,8 +186,11 @@ extension MainWindowController {
         commandBarLostTheKeys()
     }
 
-    private static let usesCustomEntry = FullScreenEntry.needsCustomTransition(
+    private static let macOSNeedsCustomEntry = FullScreenEntry.needsCustomTransition(
         macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    /// Scenarios on macOS 26: ⌘N's window goes into full screen as on macOS 27 (cra://debug?customFullScreenEntry=1).
+    static var customEntryForTests = false
+    private static var usesCustomEntry: Bool { macOSNeedsCustomEntry || customEntryForTests }
 
     // A retry, a restored window and a page going full screen keep AppKit's transition.
     private var opensBarDuringEntry: Bool { Self.usesCustomEntry && afterFullScreen != nil }
@@ -221,6 +224,7 @@ extension MainWindowController {
     func windowWillEnterFullScreen(_ notification: Notification) {
         CraLog.note("full screen: entering")
         fullScreenTransitioning = true
+        enteringFullScreen = true
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
         refreshShadow()
@@ -260,6 +264,7 @@ extension MainWindowController {
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
         fullScreenTransitioning = false
+        enteringFullScreen = false
         updateTitleBarFill()
         windowFullscreenEscape.reset()
         let restored = restoringFullScreen
@@ -276,6 +281,24 @@ extension MainWindowController {
         }
         runAfterFullScreen()
         holdSidebarOpenIfEmpty()
+        if leavesFullScreenOnceIn {
+            leavesFullScreenOnceIn = false
+            // After AppKit has finished with the way in.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isTornDown, let window = self.window, window.styleMask.contains(.fullScreen) else { return }
+                window.toggleFullScreen(nil)
+            }
+        }
+    }
+
+    /// A full-screen toggle asked for while the window is still on its way in (CraWindow.toggleFullScreen): true when it
+    /// waits (FullScreenEntry.holdsToggle). It then leaves as soon as it is in; a second one meanwhile takes that back,
+    /// unless the window is on its way to close or into the menu bar.
+    func holdsFullScreenToggle(_ window: NSWindow) -> Bool {
+        guard FullScreenEntry.holdsToggle(entering: enteringFullScreen, styleSaysFullScreen: window.styleMask.contains(.fullScreen)) else { return false }
+        leavesFullScreenOnceIn = !leavesFullScreenOnceIn || leavingFullScreenToClose || isPutAway
+        CraLog.note("full screen: asked to \(leavesFullScreenOnceIn ? "leave" : "stay") while entering, waits until it is in")
+        return true
     }
     // AppKit can announce an entry and then fail it, as when the window goes back into full screen at launch (#426)
     // behind a locked screen: the toggle and the lights go back to the window's places, and a video that took the
@@ -283,6 +306,8 @@ extension MainWindowController {
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to enter")
         fullScreenTransitioning = false
+        enteringFullScreen = false
+        leavesFullScreenOnceIn = false
         restoringFullScreen = false
         refreshShadow()
         updateFullscreenLayout(.didFailToEnter)
@@ -291,6 +316,9 @@ extension MainWindowController {
         if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
             browsers.runtime(for: id)?.browser.exitFullscreen()
         }
+        // Asked to close or to go into the menu bar on its way in: there is no full screen to leave first.
+        if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
+        if isPutAway { orderOutPutAway() }
         entryFailed()
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {

@@ -102,6 +102,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var windowFullscreenEscape = WindowFullscreenEscape()
     /// Between AppKit's will- and did-callbacks of entering or leaving full screen: Esc does nothing then (#1398).
     var fullScreenTransitioning = false
+    /// Between AppKit's will- and did-callbacks of entering full screen, and whether a way out asked for meanwhile waits
+    /// for the end of it (holdsFullScreenToggle).
+    var enteringFullScreen = false
+    var leavesFullScreenOnceIn = false
     /// From the window starting for the Dock until it has landed again: its shadow is the system's (refreshShadow, #2673).
     var dockTrip = WindowDockTrip()
     /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
