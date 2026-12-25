@@ -4509,13 +4509,18 @@ extension SidebarStore {
 
     /// A group whose last tab closed or moved out goes too (Arc never shows an empty header).
     private func pruneEmptyGroups() {
-        for space in spaces.values {
-            guard var t = items[space.todayContainerID] else { continue }
-            let empty = t.children.filter { items[$0].map { $0.isTabGroup && $0.children.isEmpty } ?? false }
-            guard !empty.isEmpty else { continue }
-            t.children.removeAll { empty.contains($0) }
-            items[t.id] = t
-            for g in empty { items[g] = nil }
+        guard !items.emptyTabGroupIDs.isEmpty else { return }
+        let ids = items.emptyTabGroupIDs
+        for id in ids {
+            guard let g = items[id], g.isTabGroup, g.children.isEmpty,
+                  let p = g.parentID, var parent = items[p],
+                  case .today(let sid) = parent.container,
+                  spaces[sid]?.todayContainerID == p else { continue }
+            let before = parent.children.count
+            parent.children.removeAll { $0 == id }
+            guard parent.children.count < before else { continue }
+            items[p] = parent
+            items[id] = nil
         }
     }
 

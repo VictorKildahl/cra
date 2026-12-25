@@ -208,6 +208,7 @@ enum StoreTests {
             { todaysArchiveTakesTheGroupsItEmpties() },
             { clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty() },
             { commandWOnAGroupsLastTabTakesTheGroup() },
+            { emptyTabGroupsPrunedByTrackedIDs() },
             { closeAndCommandWOnCardsReopenTheGroupWhole() },
             { aNameFromTidyGroupNamesIsNoRename() },
             { pickedTabsBecomeAGroupOnCards() },
@@ -13541,6 +13542,90 @@ enum StoreTests {
         expect(at(gone) == "home today", "a route to a space that is gone counts for nothing")
         expect(store.archive.allSatisfy { ![today, pinned, again, gone].contains($0.id) }, "none stays archived")
         expect(store.focusedSpaceID == home, "the window stays in its space")
+    }
+
+    /// Empty tab groups tracked by ItemTable are pruned across spaces without scanning Today lists;
+    /// closing or moving the last tab out, bulk archiving, repair, and reload keep tracking accurate,
+    /// while an empty tab group outside Today's children is left untouched.
+    @MainActor
+    private static func emptyTabGroupsPrunedByTrackedIDs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let s1 = store.createSpace(title: "Prune 1", emoji: "1️⃣").id
+        let s2 = store.createSpace(title: "Prune 2", emoji: "2️⃣").id
+        guard let today1 = store.space(s1)?.todayContainerID,
+              let today2 = store.space(s2)?.todayContainerID else {
+            return expect(false, "set up: two spaces")
+        }
+
+        // 0-group case across multiple spaces.
+        let loose1 = store.createTab(url: "https://loose1.example", in: s1, select: false)
+        let loose2 = store.createTab(url: "https://loose2.example", in: s2, select: false)
+        expect(store.items.emptyTabGroupIDs.isEmpty, "no empty tab groups initially")
+
+        // Create two tab groups in s1 and one in s2.
+        let g1Tab = store.createTab(url: "https://g1.example", in: s1, select: false)
+        let g2Tab = store.createTab(url: "https://g2.example", in: s1, select: false)
+        let g3Tab = store.createTab(url: "https://g3.example", in: s2, select: false)
+        let g4Tab = store.createTab(url: "https://g4.example", in: s2, select: false)
+        func makeGroup(_ title: String, in today: UUID, with tabs: [UUID]) -> UUID {
+            var g = SidebarItem.tabGroup(title, parent: today)
+            g.children = tabs
+            store.items[g.id] = g
+            for id in tabs { store.items[id]?.parentID = g.id }
+            store.items[today]?.children.removeAll { tabs.contains($0) }
+            store.items[today]?.children.insert(g.id, at: 0)
+            return g.id
+        }
+        let g1 = makeGroup("CloseLast", in: today1, with: [g1Tab.id])
+        let g2 = makeGroup("MoveLast", in: today1, with: [g2Tab.id])
+        let g3 = makeGroup("BulkArchive", in: today2, with: [g3Tab.id])
+        let g4 = makeGroup("KeepMe", in: today2, with: [g4Tab.id])
+        expect(store.items.emptyTabGroupIDs.isEmpty, "non-empty tab groups are not tracked as empty")
+
+        // Closing the last tab prunes its group.
+        store.archiveTab(g1Tab.id, reason: .manual)
+        expect(store.item(g1) == nil && store.items[today1]?.children.contains(g1) == false,
+               "closing the last tab prunes its tab group")
+        expect(store.items.emptyTabGroupIDs.isEmpty, "pruned group leaves emptyTabGroupIDs")
+
+        // Moving the last tab out prunes its group.
+        store.moveItem(g2Tab.id, to: today1, index: 0)
+        expect(store.item(g2) == nil && store.items[today1]?.children.contains(g2) == false,
+               "moving the last tab out prunes its tab group")
+
+        // Bulk archiveTabs prunes emptied groups while keeping non-empty groups intact.
+        store.archiveTabs([g3Tab.id], reason: .manual)
+        expect(store.item(g3) == nil && store.items[today2]?.children.contains(g3) == false,
+               "bulk archive prunes emptied tab group")
+        expect(store.item(g4) != nil && store.item(g4)?.children == [g4Tab.id],
+               "non-empty tab group in the same space stays")
+
+        // Direct empty tab group inserted before repair is tracked and pruned on next touch.
+        let orphanID = UUID()
+        let orphan = SidebarItem(id: orphanID, parentID: nil, title: "OrphanEmpty", children: [],
+                                 isUnread: false, createdAt: store.clock.now, data: .folder, tabGroup: true)
+        store.items[orphanID] = orphan
+        expect(store.items.emptyTabGroupIDs.contains(orphanID), "orphan empty group is tracked")
+        // Not listed in any Today container, so touching must leave it untouched.
+        store.updateTab(loose1.id, title: "Retitled")
+        expect(store.item(orphanID) != nil, "empty tab group outside Today is left untouched by pruneEmptyGroups")
+        // Remove orphan cleanly so later tests see a clean store.
+        store.items[orphanID] = nil
+        expect(store.items.emptyTabGroupIDs.isEmpty, "removing orphan clears emptyTabGroupIDs")
+
+        // Save, reload, and repair keep tracking accurate.
+        var emptyInToday = SidebarItem.tabGroup("AfterReload", parent: today2)
+        emptyInToday.children = []
+        store.items[emptyInToday.id] = emptyInToday
+        store.items[today2]?.children.append(emptyInToday.id)
+        store.saveAll()
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        reloaded.repair()
+        expect(reloaded.items.emptyTabGroupIDs.contains(emptyInToday.id),
+               "reload + repair keeps empty tab group tracked")
+        reloaded.updateTab(loose2.id, title: "TriggerTouch")
+        expect(reloaded.item(emptyInToday.id) == nil, "touch after reload+repair prunes empty tab group")
+        expect(reloaded.items.emptyTabGroupIDs.isEmpty, "emptyTabGroupIDs is empty after pruning")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
