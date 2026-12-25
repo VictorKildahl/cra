@@ -91,4 +91,49 @@ struct BlockListCountsTests {
             #expect(BlockListCount.total(builtIn: [], builtInHiding: [], lists: [list], networkRules: networkRules) == 1)
         }
     }
+
+    @Test func pageRulesClassifyScriptletsAndStyleByTrust() {
+        let hiding = [
+            "##.ad-banner",
+            "youtube.com##+js(json-prune, adSlots)",
+            "youtube.com##+js(trusted-set-constant, ad, false)",
+            "youtube.com##+js(unknown-scriptlet, x)",
+            "youtube.com#@#+js(json-prune, adSlots)",
+            "example.com##article:style(display:none)",
+            "example.com#?#article:style(display:none)",
+            "example.com#@#article:style(display:none)",
+            "example.com#@?#article:style(display:none)",
+            "example.com#%#article:style(display:none)",
+            "bad:style(,example.com##div:has-text(Ad)",
+            "bad#x:style(,example.com##div:has-text(Ad)",
+            "example.com#x",
+        ]
+        let untrusted = CachedBlocklist(
+            url: "https://lists.example/untrusted.txt",
+            fetched: .distantPast,
+            hidingRules: hiding
+        )
+        let trusted = CachedBlocklist(
+            url: DesktopFilterList.ublockFiltersAddress,
+            fetched: .distantPast,
+            hidingRules: hiding
+        )
+
+        let untrustedPage = BlockListCount.pageRules(untrusted)
+        let trustedPage = BlockListCount.pageRules(trusted)
+        // Untrusted keeps plain CSS, non-trusted scriptlet, scriptlet exception, bad:style( in domains + valid procedural,
+        // bad#x:style( in domains + valid procedural, and plain non-style line.
+        #expect(untrustedPage.used.count == 6)
+        #expect(untrustedPage.unused == hiding.count - 6)
+        #expect(BlockListCount(untrusted, networkRules: true) == BlockListCount(applied: untrustedPage.used.count, skipped: untrustedPage.unused))
+
+        // Trusted additionally runs trusted-set-constant and the 4 valid :style() cosmetic markers.
+        #expect(trustedPage.used.count == 11)
+        #expect(trustedPage.unused == hiding.count - 11)
+        #expect(BlockListCount(trusted, networkRules: true) == BlockListCount(applied: trustedPage.used.count, skipped: trustedPage.unused))
+
+        // Total deduplicates shared rules across lists.
+        let total = BlockListCount.total(builtIn: [["a.example"]], builtInHiding: ["##.ad-banner"], lists: [untrusted, trusted], networkRules: true)
+        #expect(total == 1 + trustedPage.used.count)
+    }
 }

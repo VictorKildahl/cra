@@ -84,43 +84,113 @@ public enum Scriptlets {
 
     /// The canonical name for `name` (trimmed, `.js` and list aliases resolved).
     public static func canonical(_ name: String) -> String {
-        var n = name.trimmingCharacters(in: .whitespaces)
+        var n = trimASCIIOrFallback(name)
         if let a = aliases[n] { return a }
         if n.hasSuffix(".js") { n.removeLast(3) }
         return aliases[n] ?? n
     }
 
+    private enum MarkerKind: Int {
+        case uboException = 0     // #@#+js(
+        case ubo = 1              // ##+js(
+        case adguardException = 2 // #@%#//scriptlet(
+        case adguard = 3          // #%#//scriptlet(
+        case abp = 4              // #$#
+    }
+
+    private static let uboExceptionMarker: [UInt8] = Array("#@#+js(".utf8)
+    private static let uboMarker: [UInt8] = Array("##+js(".utf8)
+    private static let adguardExceptionMarker: [UInt8] = Array("#@%#//scriptlet(".utf8)
+    private static let adguardMarker: [UInt8] = Array("#%#//scriptlet(".utf8)
+
     /// One filter line, nil when it isn't a scriptlet line.
     public static func parse(_ line: String) -> Rule? {
         guard line.utf8.count <= 16384 else { return nil }
-        // uBlock Origin: `hosts##+js(name, args)` and `hosts#@#+js(...)`.
-        for (marker, exception) in [("#@#+js(", true), ("##+js(", false)] {
-            guard let at = line.range(of: marker) else { continue }
-            guard line.hasSuffix(")") else { return nil }
-            let domains = String(line[..<at.lowerBound])
-            let inner = String(line[at.upperBound..<line.index(before: line.endIndex)])
-            return rule(domains: domains, call: arguments(inner), exception: exception)
+        return withUTF8Bytes(line) { bytes in
+            guard let found = findMarker(in: bytes) else { return nil }
+            switch found.kind {
+            case .uboException, .ubo:
+                guard bytes.last == UInt8(ascii: ")") else { return nil }
+                let call = parseArguments(bytes[found.end..<(bytes.count - 1)])
+                return rule(domains: bytes[0..<found.start], call: call, exception: found.kind == .uboException)
+            case .adguardException, .adguard:
+                guard bytes.last == UInt8(ascii: ")") else { return nil }
+                let call = parseArguments(bytes[found.end..<(bytes.count - 1)]).map(unquote)
+                return rule(domains: bytes[0..<found.start], call: call, exception: found.kind == .adguardException)
+            case .abp:
+                let bodyText = String(decoding: bytes[found.end..<bytes.count], as: UTF8.self)
+                let body = bodyText.split(separator: ";").first.map(String.init) ?? ""
+                let words = body.split(separator: " ").map(String.init).map(unquote)
+                guard !words.isEmpty else { return nil }
+                return rule(domains: bytes[0..<found.start], call: words, exception: false)
+            }
         }
-        // AdGuard: `hosts#%#//scriptlet('name', 'arg')`, `hosts#@%#//scriptlet(...)`.
-        for (marker, exception) in [("#@%#//scriptlet(", true), ("#%#//scriptlet(", false)] {
-            guard let at = line.range(of: marker) else { continue }
-            guard line.hasSuffix(")") else { return nil }
-            let domains = String(line[..<at.lowerBound])
-            let inner = String(line[at.upperBound..<line.index(before: line.endIndex)])
-            return rule(domains: domains, call: arguments(inner).map(unquote), exception: exception)
-        }
-        // Adblock Plus: `hosts#$#name arg arg; name2 arg`; only the first call (lists rarely chain).
-        if let at = line.range(of: "#$#") {
-            let domains = String(line[..<at.lowerBound])
-            let body = line[at.upperBound...].split(separator: ";").first.map(String.init) ?? ""
-            let words = body.split(separator: " ").map(String.init).map(unquote)
-            guard !words.isEmpty else { return nil }
-            return rule(domains: domains, call: words, exception: false)
-        }
-        return nil
     }
 
-    private static func rule(domains: String, call raw: [String], exception: Bool) -> Rule? {
+    private static func findMarker(in bytes: UnsafeBufferPointer<UInt8>) -> (kind: MarkerKind, start: Int, end: Int)? {
+        let count = bytes.count
+        guard count >= 3 else { return nil }
+        var bestKind = 5
+        var bestStart = 0
+        var bestEnd = 0
+        var i = 0
+        let limit = count - 2
+        while i < limit {
+            if bytes[i] == UInt8(ascii: "#") {
+                let next = bytes[i + 1]
+                if next == UInt8(ascii: "@") {
+                    if bestKind > 0, matches(uboExceptionMarker, in: bytes, at: i) {
+                        return (.uboException, i, i + uboExceptionMarker.count)
+                    }
+                    if bestKind > 2, matches(adguardExceptionMarker, in: bytes, at: i) {
+                        bestKind = 2
+                        bestStart = i
+                        bestEnd = i + adguardExceptionMarker.count
+                    }
+                } else if next == UInt8(ascii: "#") {
+                    if bestKind > 1, matches(uboMarker, in: bytes, at: i) {
+                        bestKind = 1
+                        bestStart = i
+                        bestEnd = i + uboMarker.count
+                    }
+                } else if next == UInt8(ascii: "%") {
+                    if bestKind > 3, matches(adguardMarker, in: bytes, at: i) {
+                        bestKind = 3
+                        bestStart = i
+                        bestEnd = i + adguardMarker.count
+                    }
+                } else if next == UInt8(ascii: "$") {
+                    if bestKind > 4, bytes[i + 2] == UInt8(ascii: "#") {
+                        bestKind = 4
+                        bestStart = i
+                        bestEnd = i + 3
+                    }
+                }
+            }
+            i += 1
+        }
+        guard let kind = MarkerKind(rawValue: bestKind) else { return nil }
+        return (kind, bestStart, bestEnd)
+    }
+
+    @inline(__always)
+    private static func matches(_ marker: [UInt8], in bytes: UnsafeBufferPointer<UInt8>, at offset: Int) -> Bool {
+        let len = marker.count
+        guard offset + len <= bytes.count else { return false }
+        for j in 2..<len where bytes[offset + j] != marker[j] { return false }
+        return true
+    }
+
+    @inline(__always)
+    static func withUTF8Bytes<R>(_ string: String, _ body: (UnsafeBufferPointer<UInt8>) -> R) -> R {
+        if let result = string.utf8.withContiguousStorageIfAvailable(body) {
+            return result
+        }
+        let copy = Array(string.utf8)
+        return copy.withUnsafeBufferPointer(body)
+    }
+
+    private static func rule(domains: Slice<UnsafeBufferPointer<UInt8>>, call raw: [String], exception: Bool) -> Rule? {
         var call = raw
         if let name = call.first { call[0] = canonical(name) }
         if call == [""] { call = [] }
@@ -129,7 +199,7 @@ public enum Scriptlets {
             // A scriptlet on every site: uBlock Origin allows it, and lists use it sparingly.
             return Rule(hosts: [""], excluded: [], call: call, exception: exception)
         }
-        guard let scopes = PageRuleDomains.parse(domains) else { return nil }
+        guard let scopes = PageRuleDomains.parseUTF8(domains) else { return nil }
         return Rule(hosts: scopes.only.isEmpty ? [""] : scopes.only, excluded: scopes.unless, call: call, exception: exception)
     }
 
@@ -137,6 +207,109 @@ public enum Scriptlets {
     /// argument in '…', "…" or `…` keeps its commas and loses the quotes, `\'` inside it a quote, but only when the
     /// closing quote ends the argument: `"features":[…` is plain text, quotes and all (#1549).
     public static func arguments(_ inner: String) -> [String] {
+        withUTF8Bytes(inner) { bytes in
+            parseArguments(bytes[0..<bytes.count])
+        }
+    }
+
+    private static func parseArguments(_ slice: Slice<UnsafeBufferPointer<UInt8>>) -> [String] {
+        for b in slice where b >= 0x80 {
+            return argumentsUnicode(String(decoding: slice, as: UTF8.self))
+        }
+        let base = slice.base
+        let startBound = slice.startIndex
+        let endBound = slice.endIndex
+        var out: [String] = []
+        out.reserveCapacity(4)
+        var i = startBound
+        while true {
+            while i < endBound, isASCIIWhitespace(base[i]) { i += 1 }
+            if i < endBound,
+               base[i] == UInt8(ascii: "'") || base[i] == UInt8(ascii: "\"") || base[i] == UInt8(ascii: "`"),
+               let close = unescapedASCII(base[i], in: base, from: i + 1, end: endBound) {
+                var after = close + 1
+                while after < endBound, isASCIIWhitespace(base[after]) { after += 1 }
+                if after == endBound || base[after] == UInt8(ascii: ",") {
+                    out.append(unescapingASCII(base[i], in: base, start: i + 1, end: close, trim: false))
+                    if after == endBound { return out }
+                    i = after + 1
+                    continue
+                }
+            }
+            let end = unescapedASCII(UInt8(ascii: ","), in: base, from: i, end: endBound) ?? endBound
+            out.append(unescapingASCII(UInt8(ascii: ","), in: base, start: i, end: end, trim: true))
+            if end == endBound { return out }
+            i = end + 1
+        }
+    }
+
+    @inline(__always)
+    private static func isASCIIWhitespace(_ b: UInt8) -> Bool {
+        b == 0x20 || (b >= 0x09 && b <= 0x0D)
+    }
+
+    @inline(__always)
+    private static func isASCIITrimSpace(_ b: UInt8) -> Bool {
+        b == 0x20 || b == 0x09
+    }
+
+    private static func trimASCIIOrFallback(_ s: String) -> String {
+        guard let first = s.utf8.first, let last = s.utf8.last else { return s }
+        if first < 0x80 && last < 0x80 && !isASCIITrimSpace(first) && !isASCIITrimSpace(last) {
+            return s
+        }
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func unescapedASCII(_ c: UInt8, in s: UnsafeBufferPointer<UInt8>, from start: Int, end: Int) -> Int? {
+        var k = start
+        while k < end {
+            if s[k] == UInt8(ascii: "\\") { k += 2; continue }
+            if s[k] == c { return k }
+            k += 1
+        }
+        return nil
+    }
+
+    private static func unescapingASCII(_ c: UInt8, in s: UnsafeBufferPointer<UInt8>, start: Int, end: Int, trim: Bool) -> String {
+        var hasBackslash = false
+        var k = start
+        while k < end {
+            if s[k] == UInt8(ascii: "\\") { hasBackslash = true; break }
+            k += 1
+        }
+        if !hasBackslash {
+            var lo = start
+            var hi = end
+            if trim {
+                while lo < hi, isASCIITrimSpace(s[lo]) { lo += 1 }
+                while hi > lo, isASCIITrimSpace(s[hi - 1]) { hi -= 1 }
+            }
+            return lo == hi ? "" : String(decoding: s[lo..<hi], as: UTF8.self)
+        }
+        var buf: [UInt8] = []
+        buf.reserveCapacity(end - start)
+        k = start
+        while k < end {
+            if s[k] == UInt8(ascii: "\\"), k + 1 < end {
+                if s[k + 1] != c { buf.append(UInt8(ascii: "\\")) }
+                buf.append(s[k + 1])
+                k += 2
+                continue
+            }
+            buf.append(s[k])
+            k += 1
+        }
+        var lo = 0
+        var hi = buf.count
+        if trim {
+            while lo < hi, isASCIITrimSpace(buf[lo]) { lo += 1 }
+            while hi > lo, isASCIITrimSpace(buf[hi - 1]) { hi -= 1 }
+        }
+        return lo == hi ? "" : String(decoding: buf[lo..<hi], as: UTF8.self)
+    }
+
+    private static func argumentsUnicode(_ inner: String) -> [String] {
         let s = Array(inner)
         var out: [String] = []
         var i = 0
@@ -188,9 +361,14 @@ public enum Scriptlets {
     }
 
     private static func unquote(_ s: String) -> String {
-        let t = s.trimmingCharacters(in: .whitespaces)
-        for q in ["'", "\""] where t.count >= 2 && t.hasPrefix(q) && t.hasSuffix(q) {
-            return String(t.dropFirst().dropLast())
+        let t = trimASCIIOrFallback(s)
+        if t.utf8.count >= 2 {
+            let first = t.utf8.first
+            let last = t.utf8.last
+            if (first == UInt8(ascii: "'") && last == UInt8(ascii: "'"))
+                || (first == UInt8(ascii: "\"") && last == UInt8(ascii: "\"")) {
+                return String(t.dropFirst().dropLast())
+            }
         }
         return t
     }
@@ -213,6 +391,82 @@ public enum Scriptlets {
 /// line left with no host it can read is dropped (it would otherwise apply everywhere).
 public enum PageRuleDomains {
     public static func parse(_ text: String) -> (only: [String], unless: [String])? {
+        Scriptlets.withUTF8Bytes(text) { bytes in
+            parseUTF8(bytes[0..<bytes.count])
+        }
+    }
+
+    static func parseUTF8(_ slice: Slice<UnsafeBufferPointer<UInt8>>) -> (only: [String], unless: [String])? {
+        for b in slice where b >= 0x80 {
+            return parseUnicode(String(decoding: slice, as: UTF8.self))
+        }
+        let base = slice.base
+        let endBound = slice.endIndex
+        var only: [String] = []
+        var unless: [String] = []
+        var unreadable = 0
+        var i = slice.startIndex
+        while i < endBound {
+            while i < endBound, base[i] == UInt8(ascii: ",") { i += 1 }
+            if i == endBound { break }
+            var segEnd = i
+            while segEnd < endBound, base[segEnd] != UInt8(ascii: ",") { segEnd += 1 }
+            var lo = i
+            var hi = segEnd
+            i = segEnd + 1
+            while lo < hi, base[lo] == 0x20 || base[lo] == 0x09 { lo += 1 }
+            while hi > lo, base[hi - 1] == 0x20 || base[hi - 1] == 0x09 { hi -= 1 }
+            let negated = lo < hi && base[lo] == UInt8(ascii: "~")
+            if negated { lo += 1 }
+            let entity = hi - lo >= 2 && base[hi - 2] == UInt8(ascii: ".") && base[hi - 1] == UInt8(ascii: "*")
+            let nameEnd = entity ? hi - 2 : hi
+            guard lo < nameEnd, base[lo] != UInt8(ascii: "."), base[nameEnd - 1] != UInt8(ascii: ".") else {
+                unreadable += 1
+                continue
+            }
+            var valid = true
+            var hasUpper = false
+            var prevDot = false
+            var k = lo
+            while k < nameEnd {
+                let b = base[k]
+                if b == UInt8(ascii: ".") {
+                    if prevDot { valid = false; break }
+                    prevDot = true
+                } else {
+                    prevDot = false
+                    if (b >= UInt8(ascii: "a") && b <= UInt8(ascii: "z"))
+                        || (b >= UInt8(ascii: "0") && b <= UInt8(ascii: "9"))
+                        || b == UInt8(ascii: "-") || b == UInt8(ascii: "_") {
+                    } else if b >= UInt8(ascii: "A") && b <= UInt8(ascii: "Z") {
+                        hasUpper = true
+                    } else {
+                        valid = false
+                        break
+                    }
+                }
+                k += 1
+            }
+            guard valid else { unreadable += 1; continue }
+            let domain: String
+            if !hasUpper {
+                domain = String(decoding: base[lo..<hi], as: UTF8.self)
+            } else {
+                var lowered: [UInt8] = []
+                lowered.reserveCapacity(hi - lo)
+                for idx in lo..<hi {
+                    let b = base[idx]
+                    lowered.append((b >= UInt8(ascii: "A") && b <= UInt8(ascii: "Z")) ? b + 32 : b)
+                }
+                domain = String(decoding: lowered, as: UTF8.self)
+            }
+            if negated { unless.append(domain) } else { only.append(domain) }
+        }
+        if only.isEmpty && unreadable > 0 { return nil }
+        return (only, unless)
+    }
+
+    private static func parseUnicode(_ text: String) -> (only: [String], unless: [String])? {
         var only: [String] = []
         var unless: [String] = []
         var unreadable = 0
@@ -245,17 +499,49 @@ public struct ScriptletTable: Equatable, Sendable {
 
     /// Adds `lines` of one list; `trusted` lets its `trusted-` scriptlets run.
     public mutating func add(lines: [String], trusted: Bool) {
+        var seenCalls: [String: Set<[String]>] = [:]
+        var seenExceptions: [String: Set<String>] = [:]
         for line in lines {
             guard let rule = Scriptlets.parse(line) else { continue }
             if rule.exception {
                 let key = rule.call.joined(separator: "\u{1F}")
-                for host in rule.hosts where !(exceptions[host]?.contains(key) ?? false) { exceptions[host, default: []].append(key) }
+                for host in rule.hosts {
+                    if let existing = exceptions[host] {
+                        if seenExceptions[host] != nil {
+                            guard seenExceptions[host]!.insert(key).inserted else { continue }
+                        } else if existing.count >= 8 {
+                            var set = Set(existing)
+                            let inserted = set.insert(key).inserted
+                            seenExceptions[host] = set
+                            guard inserted else { continue }
+                        } else if existing.contains(key) {
+                            continue
+                        }
+                        exceptions[host]!.append(key)
+                    } else {
+                        exceptions[host] = [key]
+                    }
+                }
                 continue
             }
             guard Scriptlets.runs(rule.call, trusted: trusted) else { continue }
             var added = false
-            for host in rule.hosts where !(calls[host]?.contains(rule.call) ?? false) {
-                calls[host, default: []].append(rule.call)
+            for host in rule.hosts {
+                if let existing = calls[host] {
+                    if seenCalls[host] != nil {
+                        guard seenCalls[host]!.insert(rule.call).inserted else { continue }
+                    } else if existing.count >= 8 {
+                        var set = Set(existing)
+                        let inserted = set.insert(rule.call).inserted
+                        seenCalls[host] = set
+                        guard inserted else { continue }
+                    } else if existing.contains(rule.call) {
+                        continue
+                    }
+                    calls[host]!.append(rule.call)
+                } else {
+                    calls[host] = [rule.call]
+                }
                 if !rule.excluded.isEmpty { excludedBy[host, default: [:]][rule.call] = rule.excluded }
                 added = true
             }
@@ -309,26 +595,130 @@ public struct ScriptletTable: Equatable, Sendable {
     public func json(paused: [String]) -> String {
         guard !calls.isEmpty else { return "" }
         var index: [[String]: Int] = [:]
-        var r = "\n", h = "\n", x = "\n", e = "\n"
-        func encode(_ value: Any) -> String {
-            (try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        }
+        var r: [UInt8] = [UInt8(ascii: "\n")]
+        var h: [UInt8] = [UInt8(ascii: "\n")]
+        var x: [UInt8] = [UInt8(ascii: "\n")]
+        var e: [UInt8] = [UInt8(ascii: "\n")]
+        h.reserveCapacity(calls.count * 24)
+        r.reserveCapacity(count * 48)
         for host in calls.keys.sorted() {
-            var numbers: [Int] = []
+            h.append(contentsOf: host.utf8)
+            h.append(UInt8(ascii: "\t"))
+            let hostExcluded = excludedBy[host]
+            var first = true
             for call in calls[host] ?? [] {
                 let i: Int
-                if let known = index[call] { i = known } else {
+                if let known = index[call] {
+                    i = known
+                } else {
                     i = index.count
                     index[call] = i
-                    r += "\(i)\t" + encode(call) + "\n"
+                    Self.appendDecimal(i, to: &r)
+                    r.append(UInt8(ascii: "\t"))
+                    Self.appendJSONStringArray(call, to: &r)
+                    r.append(UInt8(ascii: "\n"))
                 }
-                numbers.append(i)
-                if let excluded = excludedBy[host]?[call] { e += "\(host)\t\(i)\t" + encode(excluded) + "\n" }
+                if !first { h.append(UInt8(ascii: ",")) }
+                first = false
+                Self.appendDecimal(i, to: &h)
+                if let excluded = hostExcluded?[call] {
+                    e.append(contentsOf: host.utf8)
+                    e.append(UInt8(ascii: "\t"))
+                    Self.appendDecimal(i, to: &e)
+                    e.append(UInt8(ascii: "\t"))
+                    Self.appendJSONStringArray(excluded, to: &e)
+                    e.append(UInt8(ascii: "\n"))
+                }
             }
-            h += host + "\t" + numbers.map(String.init).joined(separator: ",") + "\n"
+            h.append(UInt8(ascii: "\n"))
         }
-        for host in exceptions.keys.sorted() { x += host + "\t" + encode(exceptions[host] ?? []) + "\n" }
-        return encode(["h": h, "r": r, "x": x, "e": e, "p": paused] as [String: Any])
+        for host in exceptions.keys.sorted() {
+            x.append(contentsOf: host.utf8)
+            x.append(UInt8(ascii: "\t"))
+            Self.appendJSONStringArray(exceptions[host] ?? [], to: &x)
+            x.append(UInt8(ascii: "\n"))
+        }
+        var out: [UInt8] = []
+        out.reserveCapacity(h.count + r.count + x.count + e.count + 128)
+        out.append(contentsOf: #"{"e":"#.utf8)
+        Self.appendJSONStringBytes(e, to: &out)
+        out.append(contentsOf: #","h":"#.utf8)
+        Self.appendJSONStringBytes(h, to: &out)
+        out.append(contentsOf: #","p":"#.utf8)
+        Self.appendJSONStringArray(paused, to: &out)
+        out.append(contentsOf: #","r":"#.utf8)
+        Self.appendJSONStringBytes(r, to: &out)
+        out.append(contentsOf: #","x":"#.utf8)
+        Self.appendJSONStringBytes(x, to: &out)
+        out.append(UInt8(ascii: "}"))
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
+    private static func appendDecimal(_ value: Int, to out: inout [UInt8]) {
+        if value < 10 {
+            out.append(UInt8(ascii: "0") + UInt8(value))
+            return
+        }
+        var digits: [UInt8] = []
+        var n = value
+        while n > 0 {
+            digits.append(UInt8(ascii: "0") + UInt8(n % 10))
+            n /= 10
+        }
+        for b in digits.reversed() { out.append(b) }
+    }
+
+    private static func appendJSONStringArray(_ values: [String], to out: inout [UInt8]) {
+        out.append(UInt8(ascii: "["))
+        var first = true
+        for value in values {
+            if !first { out.append(UInt8(ascii: ",")) }
+            first = false
+            Scriptlets.withUTF8Bytes(value) { bytes in
+                appendJSONStringBuffer(bytes, to: &out)
+            }
+        }
+        out.append(UInt8(ascii: "]"))
+    }
+
+    private static func appendJSONStringBytes(_ bytes: [UInt8], to out: inout [UInt8]) {
+        bytes.withUnsafeBufferPointer { buf in
+            appendJSONStringBuffer(buf, to: &out)
+        }
+    }
+
+    private static func appendJSONStringBuffer(_ bytes: UnsafeBufferPointer<UInt8>, to out: inout [UInt8]) {
+        out.append(UInt8(ascii: "\""))
+        var runStart = 0
+        for i in 0..<bytes.count {
+            let b = bytes[i]
+            if b >= 0x20 && b != UInt8(ascii: "\"") && b != UInt8(ascii: "\\") && b != UInt8(ascii: "/") {
+                continue
+            }
+            if runStart < i { out.append(contentsOf: bytes[runStart..<i]) }
+            out.append(UInt8(ascii: "\\"))
+            switch b {
+            case UInt8(ascii: "\""): out.append(UInt8(ascii: "\""))
+            case UInt8(ascii: "\\"): out.append(UInt8(ascii: "\\"))
+            case UInt8(ascii: "/"): out.append(UInt8(ascii: "/"))
+            case 0x08: out.append(UInt8(ascii: "b"))
+            case 0x0C: out.append(UInt8(ascii: "f"))
+            case 0x0A: out.append(UInt8(ascii: "n"))
+            case 0x0D: out.append(UInt8(ascii: "r"))
+            case 0x09: out.append(UInt8(ascii: "t"))
+            default:
+                out.append(UInt8(ascii: "u"))
+                out.append(UInt8(ascii: "0"))
+                out.append(UInt8(ascii: "0"))
+                out.append(hexDigits[Int(b >> 4)])
+                out.append(hexDigits[Int(b & 0x0F)])
+            }
+            runStart = i + 1
+        }
+        if runStart < bytes.count { out.append(contentsOf: bytes[runStart..<bytes.count]) }
+        out.append(UInt8(ascii: "\""))
     }
 
     /// Small JS host check when `tableJSON` targets at most 24 host keys and has no global `""` rule, so
