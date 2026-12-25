@@ -2226,7 +2226,7 @@ lives in `Sources/CraEngine/CraContentBlocker.h` (lock-free: an immutable set be
 pointer, plus an atomic switch), the API is `+[CraEngineRuntime setContentBlockingEnabled:]`,
 `setBlockedDomains:`, `loadBlockedDomainsFromFile:completion:`, `shouldBlockRequestURL:onPageURL:`.
 
-The list is `resources/blocklist/domains.txt` (22,510 domains, copied into
+The list is `resources/blocklist/domains.txt` (22,509 domains, copied into
 `Contents/Resources/blocklist` by `scripts/build.sh` and `scripts/dev.sh`), fetched 2026-10-25 and
 merged from:
 
