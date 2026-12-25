@@ -29,7 +29,7 @@ extension MCPServer {
         let action = arguments["action"] as? String ?? ""
         switch action {
         case "start":
-            startHandoff(id, reason: arguments["reason"] as? String, owner: owner, app: app, completion: completion)
+            startHandoff(id, reason: arguments["reason"] as? String, owner: owner, reply: reply, app: app, completion: completion)
         case "status":
             guard let snap = handoffs.status(tabID: id, owner: owner) else {
                 completion(MCPError.content(MCPProtocol.unknownTab, code: .tabUnavailable)); return
@@ -41,29 +41,8 @@ extension MCPServer {
             waitHandoff(id, arguments: arguments, owner: owner, clientID: clientID, reply: reply,
                         finishOnEOF: finishOnEOF, app: app, completion: completion)
         case "resume":
-            let requestedID = (arguments["handoffId"] as? String).flatMap(UUID.init(uuidString:))
-            guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], !agent.browser.isClosed else {
-                let err = MCPHandoffError.revoked
-                completion(MCPError.content(err.localizedDescription, code: err.mcpErrorCode, reason: err.mcpErrorReason)); return
-            }
-            do {
-                let hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
-                pages[id]?.clearAndPauseObservation()
-                if BrowserHeadersService.shared.hasActiveRules {
-                    BrowserHeadersService.shared.noteTabAttachmentsChanged()
-                    Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
-                }
-                let result: [String: Any] = [
-                    "tabId": id.uuidString,
-                    "handoffId": hid.uuidString,
-                    "state": "background",
-                    "url": agent.browser.currentURL,
-                    "title": agent.browser.currentTitle
-                ]
-                completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not resume tab.", code: .failed))
-            } catch {
-                completion(Self.handoffErrorContent(error))
-            }
+            resumeHandoff(id, requestedID: (arguments["handoffId"] as? String).flatMap(UUID.init(uuidString:)),
+                          owner: owner, reply: reply, app: app, completion: completion)
         case "cancel":
             do {
                 let hid = handoffs.status(tabID: id, owner: owner)?.lastHandoffID
@@ -226,7 +205,74 @@ extension MCPServer {
         }
     }
 
-    private func startHandoff(_ id: UUID, reason: String?, owner: UUID, app: AppDelegate,
+    private func resumeHandoff(_ id: UUID, requestedID: UUID?, owner: UUID, reply: MCPReply?,
+                               app: AppDelegate, completion: @escaping ([String: Any]) -> Void) {
+        guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], agent.owner == owner,
+              !agent.browser.isClosed else {
+            completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+        }
+        let hid: UUID
+        do {
+            hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
+        } catch {
+            completion(Self.handoffErrorContent(error)); return
+        }
+        pages[id]?.clearAndPauseObservation()
+        let finishReply: (CraBrowser) -> Void = { browser in
+            let result: [String: Any] = [
+                "tabId": id.uuidString,
+                "handoffId": hid.uuidString,
+                "state": "background",
+                "url": browser.currentURL,
+                "title": browser.currentTitle
+            ]
+            completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not resume tab.", code: .failed))
+        }
+        guard BrowserHeadersService.shared.hasActiveRules else {
+            finishReply(agent.browser)
+            return
+        }
+        BrowserHeadersService.shared.noteTabAttachmentsChanged()
+        Task { @MainActor [weak self, weak app] in
+            // Do not fail on non-.applied outcomes after returned_by_user was already consumed (matches MCPServer tab attach).
+            _ = await BrowserHeadersService.shared.syncSessionRules()
+            guard let self, self.enabled else {
+                completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+            }
+            guard let snap = self.handoffs.status(tabID: id, owner: owner) else {
+                completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+            }
+            switch snap.state {
+            case .background:
+                guard snap.lastHandoffID == hid else {
+                    completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+                }
+            case .cancelled, .promotedToUser:
+                let err = MCPHandoffError.alreadyTerminal("Tab handoff is already in terminal state \(snap.state.statusName).")
+                completion(Self.handoffErrorContent(err)); return
+            case .waitingUser, .returnedByUser:
+                let err = MCPHandoffError.invalidTransition("Cannot complete resume while tab is in state \(snap.state.statusName).")
+                completion(Self.handoffErrorContent(err)); return
+            case .revoked:
+                completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+            }
+            guard let app,
+                  self.isLive(owner),
+                  self.allowsTab(id, owner: owner, app: app),
+                  let currentAgent = self.agentTabs[id],
+                  currentAgent.owner == owner,
+                  currentAgent.browser === agent.browser,
+                  !currentAgent.browser.isClosed else {
+                completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+            }
+            guard reply?.isCancelled != true && reply?.isPending != false else {
+                completion(MCPError.content("Handoff resume cancelled.", code: .failed)); return
+            }
+            finishReply(currentAgent.browser)
+        }
+    }
+
+    private func startHandoff(_ id: UUID, reason: String?, owner: UUID, reply: MCPReply?, app: AppDelegate,
                               completion: @escaping ([String: Any]) -> Void) {
         guard !keptSessionOwners.contains(owner) else {
             let err = MCPHandoffError.shortLivedSessionUnsupported
@@ -244,13 +290,75 @@ extension MCPServer {
             completion(Self.handoffErrorContent(error)); return
         }
         pages[id]?.clearAndPauseObservation()
-        if BrowserHeadersService.shared.hasActiveRules {
-            BrowserHeadersService.shared.noteTabAttachmentsChanged()
-            Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
+        guard BrowserHeadersService.shared.hasActiveRules else {
+            mountHandoffWindow(id: id, handoffID: handoffID, reason: sanitizedReason, owner: owner,
+                               browser: agent.browser, app: app, completion: completion)
+            return
         }
+        BrowserHeadersService.shared.noteTabAttachmentsChanged()
+        let expectedState = MCPHandoffState.waitingUser(handoffID: handoffID, reason: sanitizedReason)
+        Task { @MainActor [weak self, weak app] in
+            let outcome = await BrowserHeadersService.shared.syncSessionRules()
+            guard let self, self.enabled else {
+                completion(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+            }
+            guard let snap = self.handoffs.status(tabID: id, owner: owner), snap.state == expectedState else {
+                if let state = self.handoffs.status(tabID: id, owner: owner)?.state,
+                   state == .cancelled || state == .promotedToUser {
+                    let err = MCPHandoffError.alreadyTerminal("Cannot start handoff while tab is in state \(state.statusName).")
+                    completion(Self.handoffErrorContent(err))
+                } else {
+                    completion(Self.handoffErrorContent(MCPHandoffError.revoked))
+                }
+                return
+            }
+            let abortWaitingStart: ([String: Any]) -> Void = { errorContent in
+                self.handoffs.revoke(tabID: id)
+                self.completeHandoffWaiter(forTab: id, state: "revoked", handoffID: handoffID)
+                // Only tear down if no unexpected window exists and the browser was not replaced.
+                if self.handoffWindows[id] == nil,
+                   self.agentTabs[id] == nil || self.agentTabs[id]?.browser === agent.browser {
+                    self.destroyUnpromotedHandoffTab(id)
+                }
+                completion(errorContent)
+            }
+            guard let app,
+                  self.isLive(owner),
+                  !self.keptSessionOwners.contains(owner),
+                  self.allowsTab(id, owner: owner, app: app),
+                  let currentAgent = self.agentTabs[id],
+                  currentAgent.owner == owner,
+                  currentAgent.browser === agent.browser,
+                  currentAgent.browser.isCreated,
+                  !currentAgent.browser.isClosed,
+                  self.handoffWindows[id] == nil else {
+                abortWaitingStart(Self.handoffErrorContent(MCPHandoffError.revoked)); return
+            }
+            guard reply?.isCancelled != true && reply?.isPending != false else {
+                abortWaitingStart(MCPError.content("Handoff start cancelled.", code: .failed)); return
+            }
+            switch outcome {
+            case .applied:
+                self.mountHandoffWindow(id: id, handoffID: handoffID, reason: sanitizedReason, owner: owner,
+                                        browser: currentAgent.browser, app: app, completion: completion)
+            case .failed(let detail):
+                let message = detail.map { "Could not remove active header rules before handoff: \($0)" }
+                    ?? "Could not remove active header rules before handoff."
+                abortWaitingStart(MCPError.content(message, code: .failed))
+            case .timedOut:
+                abortWaitingStart(MCPError.content("Timed out waiting to remove active header rules before handoff.", code: .failed))
+            case .superseded:
+                abortWaitingStart(MCPError.content("Header rule removal was superseded before handoff could start.", code: .failed))
+            }
+        }
+    }
+
+    private func mountHandoffWindow(id: UUID, handoffID: UUID, reason sanitizedReason: String?, owner: UUID,
+                                    browser: CraBrowser, app: AppDelegate,
+                                    completion: @escaping ([String: Any]) -> Void) {
         let agentName = workingState.agentName(for: owner) ?? "Agent"
-        let initialURL = agent.browser.currentURL
-        let space = app.store.spaceOrder.first { app.store.profilePath(space: $0) == agent.browser.profilePath }
+        let initialURL = browser.currentURL
+        let space = app.store.spaceOrder.first { app.store.profilePath(space: $0) == browser.profilePath }
         let session = AgentHandoffSession(
             tabID: id,
             handoffID: handoffID,
@@ -274,7 +382,7 @@ extension MCPServer {
                 self?.updateHandoffCardURL(id, owner: owner, agentName: agentName, reason: sanitizedReason, url: url)
             }
         )
-        let controller = app.makeHandoffLittleWindow(adopting: agent.browser, handoff: session, space: space)
+        let controller = app.makeHandoffLittleWindow(adopting: browser, handoff: session, space: space)
         handoffWindows[id] = controller
         let cardText = MCPHandoffBanner.sidebarCardText(agentName: agentName, url: initialURL, reason: sanitizedReason)
         handoffCardTexts[id] = cardText
