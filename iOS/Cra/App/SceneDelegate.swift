@@ -92,6 +92,7 @@ enum LaunchOptions {
     /// `-CraOpenLink <address>`: launches as another app's link does ("open in default browser"), not as a test's start page.
     static var openLink: URL? { LaunchOptions.value("CraOpenLink").flatMap(URL.init(string:)) }
     static var typedText: String? { LaunchOptions.value("CraType") }
+    static var homeButton: Bool { LaunchOptions.value("CraHomeButton") == "YES" }
     static var skipsSearch: Bool { LaunchOptions.value("CraSearch") == "NO" }
     /// `-CraOpenTo spaces` (or `search`): App Settings ▸ Open To for this launch, for a test.
     static var opensTo: MobileOpenTo? { LaunchOptions.value("CraOpenTo").flatMap(MobileOpenTo.init(rawValue:)) }

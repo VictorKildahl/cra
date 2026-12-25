@@ -1,6 +1,6 @@
 # promise: #944
-# A tab with a Peek open shows the Peek's badge at its end; on hover the × comes in after the badge and the badge
-# stays, as in Arc, where Cra swapped the badge for the × (giladgd, #944).
+# A tab with a Peek open shows the Peek's badge at its end; on hover the × comes in before the badge and the badge
+# stays where it was, as in Arc, where Cra swapped the badge for the × (giladgd, #944) and later moved it (#2677).
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -17,4 +17,4 @@ wait 1.5
 cra://debug?rowControls=rest&row=n=pinned
 expect-log row controls rest: peek@\d+$
 cra://debug?rowControls=hover&row=n=pinned&hover=1
-expect-log row controls hover: peek@\d+ close@\d+$
+expect-log row controls hover: close@\d+ peek@\d+$

@@ -41,7 +41,7 @@ public enum FaviconKey {
     /// page's arrives (Chromium sends none when the icon is the same); elsewhere it shows the
     /// last icon of the page's section meanwhile, not the host's, which any app on it overwrites (#909).
     public static func key(after current: String?, goingTo url: String) -> String? {
-        guard let site = key(for: url) else { return current }
+        guard let site = key(for: url) ?? fileKey(for: url) else { return current }
         if let current, hostKey(of: current) == site { return current }
         return sectionKey(for: url)
     }
@@ -50,13 +50,19 @@ public enum FaviconKey {
     /// scheme's own, and its first path segment. "https://docs.google.com/spreadsheets/d/1" is
     /// "docs.google.com/spreadsheets", "https://192.168.8.2:8006/" is "192.168.8.2:8006".
     public static func sectionKey(for urlString: String) -> String? {
-        guard let url = URL(string: urlString), let host = key(for: urlString) else { return nil }
+        guard let url = URL(string: urlString), let host = key(for: urlString) else { return fileKey(for: urlString) }
         var section = host.contains(":") && !host.hasPrefix("[") ? "[" + host + "]" : host
         if let port = url.port, port != defaultPort[url.scheme?.lowercased() ?? ""] { section += ":\(port)" }
         // "#" and "/" separate a key's parts; a segment can carry them percent-encoded.
         let segment = String((url.pathComponents.dropFirst().first ?? "").prefix(64))
             .map { $0 == "#" || $0 == "/" ? "_" : String($0) }.joined()
         return segment.isEmpty ? section : section + "/" + segment
+    }
+
+    /// A page from disk has no host: its path stands in, as a key that falls back to no other file's icon.
+    private static func fileKey(for urlString: String) -> String? {
+        guard let url = URL(string: urlString), url.isFileURL else { return nil }
+        return key(site: "file", iconURL: url.path).replacingOccurrences(of: "#", with: "+")
     }
 
     private static let defaultPort = ["http": 80, "https": 443]

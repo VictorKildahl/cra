@@ -3,8 +3,9 @@ import JavaScriptCore
 import Darwin
 
 // Runs either:
-// 1. Zero-arg mode (live folder plugins & quick actions): unchanged single-request synchronous host.
-// 2. `--mcp-repl --ppid <pid>` mode: isolated async JavaScriptCore sandbox for `browser_repl`.
+// 1. Zero-arg mode (Live Folder plugins): unchanged single-request synchronous host.
+// 2. `--worker --ppid <pid>` mode: persistent sandboxed Quick Action host with a fresh JSContext per request.
+// 3. `--mcp-repl --ppid <pid>` mode: isolated async JavaScriptCore sandbox for `browser_repl`.
 
 /// <sandbox.h>, which Swift doesn't import. Chromium's helpers use the same call.
 @_silgen_name("sandbox_init")
@@ -13,7 +14,6 @@ private func sandbox_init(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 
 // MARK: - Zero-arg Live Folder Plugin Host (unchanged)
 
-private var errorState: [String: String] = [:]
 
 private func send(_ value: [String: Any]) throws {
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
@@ -36,32 +36,24 @@ private func enterSandbox(_ context: JSContext) throws {
     }
 }
 
-private func runLiveFolderPlugin() -> Never {
+private func executePluginRequest(_ line: String, sendFetch: @escaping (String) -> String) -> Bool {
+    var localErrorState: [String: String] = [:]
     do {
-        guard let context = JSContext() else {
-            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
-        }
-        try enterSandbox(context)
-        guard let line = readLine(), let data = line.data(using: .utf8),
+        guard let data = line.data(using: .utf8),
               let request = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let script = request["script"] as? String,
               let method = request["method"] as? String else {
             throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
         }
+        guard let context = JSContext() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
         var exception: String?
         context.exceptionHandler = { _, value in
             exception = value?.toString() ?? "JavaScript exception"
-            errorState = value?.forProperty("state")?.toDictionary() as? [String: String] ?? [:]
+            localErrorState = value?.forProperty("state")?.toDictionary() as? [String: String] ?? [:]
         }
-        let fetch: @convention(block) (String) -> String = { request in
-            do {
-                try send(["type": "fetch", "request": request])
-                guard let response = readLine() else { return "{\"error\":\"Session transport closed\"}" }
-                return response
-            } catch {
-                return "{\"error\":\"Session transport failed\"}"
-            }
-        }
+        let fetch: @convention(block) (String) -> String = { sendFetch($0) }
         context.setObject(fetch, forKeyedSubscript: "__sessionFetch" as NSString)
         context.evaluateScript("""
             const cra = Object.freeze({session: Object.freeze({fetch(url, options = {}) {
@@ -92,11 +84,70 @@ private func runLiveFolderPlugin() -> Never {
             throw NSError(domain: "CraPluginHost", code: 4, userInfo: [NSLocalizedDescriptionKey: "Plugin returned no result"])
         }
         try send(["type": "result", "json": json])
-        exit(0)
+        return true
     } catch {
-        try? send(["type": "error", "message": error.localizedDescription, "state": errorState])
+        try? send(["type": "error", "message": error.localizedDescription, "state": localErrorState])
+        return false
+    }
+}
+
+private func runSessionFetch(_ request: String) -> String {
+    do {
+        try send(["type": "fetch", "request": request])
+        guard let response = readLine() else { return "{\"error\":\"Session transport closed\"}" }
+        return response
+    } catch {
+        return "{\"error\":\"Session transport failed\"}"
+    }
+}
+
+private func runLiveFolderPlugin() -> Never {
+    do {
+        guard let context = JSContext() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
+        try enterSandbox(context)
+        guard let line = readLine() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
+        let outcome = executePluginRequest(line, sendFetch: runSessionFetch)
+        exit(outcome ? 0 : 1)
+    } catch {
+        try? send(["type": "error", "message": error.localizedDescription, "state": [:]])
         exit(1)
     }
+}
+
+private func runPluginWorker() -> Never {
+    // Expect exact arguments: [exe, "--worker", "--ppid", "<pid>"]
+    guard CommandLine.arguments.count == 4,
+          CommandLine.arguments[1] == "--worker",
+          CommandLine.arguments[2] == "--ppid",
+          let expectedPPID = pid_t(CommandLine.arguments[3]) else {
+        Darwin._exit(1)
+    }
+
+    installParentDeathWatchdog(expectedPPID: expectedPPID)
+    _ = Darwin.fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+
+    do {
+        guard let warmup = JSContext() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
+        try enterSandbox(warmup)
+    } catch {
+        try? send(["type": "error", "message": error.localizedDescription, "state": [:]])
+        exit(1)
+    }
+
+    while let line = readLine() {
+        autoreleasepool {
+            _ = executePluginRequest(line) { _ in
+                #"{"error":"Quick Actions cannot fetch"}"#
+            }
+        }
+    }
+    exit(0)
 }
 
 // MARK: - MCP REPL Helper Mode (`--mcp-repl --ppid <pid>`)
@@ -1235,6 +1286,8 @@ private func runMCPRepl() -> Never {
 
 if CommandLine.arguments.count >= 2 && CommandLine.arguments[1] == "--mcp-repl" {
     runMCPRepl()
+} else if CommandLine.arguments.count >= 2 && CommandLine.arguments[1] == "--worker" {
+    runPluginWorker()
 } else if CommandLine.arguments.count == 1 {
     runLiveFolderPlugin()
 } else {

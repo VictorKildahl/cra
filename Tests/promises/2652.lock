@@ -1,0 +1,6 @@
+#2652  Packages/CraCore/Tests/CraCoreTests/MobilePagePinchTests.swift::aPinchOpensTheTabRowOnlyWithPinchToSummarizeOff  f72a8870d1f8
+#2652  Packages/CraCore/Tests/CraCoreTests/MobilePagePinchTests.swift::theFirstReadingOfAPinchDecidesNothing  003ed82dacef
+#2652  Packages/CraCore/Tests/CraCoreTests/MobilePagePinchTests.swift::thePageShrinksWithTheFingersAndASmallPinchFallsBack  88ec5dea1ec4
+#2652  Packages/CraCore/Tests/CraCoreTests/MobilePagePinchTests.swift::zoomingStaysThePages  2a67422ec001
+#2652  iOS/CraUITests/PageGestureTests.swift::testAPinchOpensTheTabRowWithPinchToSummarizeOff  df5124399107
+#2652  iOS/CraUITests/PageGestureTests.swift::testAPinchSummarizesEveryTime  778862a33205

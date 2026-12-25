@@ -184,6 +184,18 @@ public extension AppSettings {
         }
     }
 
+    /// Onboarding's one choice (#2694): Standard, Strict, or nil for no blocking, instead of the built-in lists' names.
+    /// Settings ▸ Privacy shows the same as its switch and its Blocking picker.
+    var adBlockingChoice: AdBlockingLevel? {
+        get { blocksAdsAndTrackers ? adBlockingLevel : nil }
+        set {
+            guard newValue != adBlockingChoice else { return }
+            guard let newValue else { blocksAdsAndTrackers = false; return }
+            if !blocksAdsAndTrackers { blocksAdsAndTrackers = true }
+            adBlockingLevel = newValue
+        }
+    }
+
     /// The pane's main switch. On while any of Cra's lists or Strict's are on; off turns all of them off,
     /// back on gives Standard. Lists added by hand and the user's own filters keep their own switches.
     var blocksAdsAndTrackers: Bool {
@@ -281,10 +293,35 @@ public struct DesktopHidingRules {
         return depth == 0
     }
 
-    private var byHost: [String: [Rule]] = [:]
+    private static let hideSuffixBytes = Array("{display:none!important}".utf8)
+    private static let collapsedSlots = [".ad-container", ".dfp-slot", #"[id^="div-gpt-ad"]"#]
+    private static let slotCollapseSuffixBytes = Array("{min-block-size:0!important;max-block-size:0!important;overflow:clip!important}".utf8)
 
+    private var byHost: [String: [Rule]] = [:]
     /// Whether any line was a rule this reads.
-    public var hasRules: Bool { !byHost.isEmpty }
+    public private(set) var hasRules = false
+    /// Unconditional global exceptions (`#@#selector`), which also override host-specific rules.
+    private var globalExceptions: Set<String> = []
+    /// Global exceptions with excluded domains (`~host#@#selector`).
+    private var conditionalGlobalExceptions: [Rule] = []
+    /// Sorted, deduplicated global hiding selectors (minus `globalExceptions`).
+    private var globalSelectors: [String] = []
+    /// For conditional global selectors (`~domain##selector` with no unconditional rule for the same
+    /// selector): maps `globalSelectors` index to all exclusion sets. Excluded on a host only when
+    /// every exclusion set intersects the host's suffixes.
+    private var globalExclusions: [Int: [Set<String>]] = [:]
+    /// Inverted index from each domain in a conditional selector's smallest exclusion set to its
+    /// `globalSelectors` indices, so hosts not named in any exclusion skip checking all global rules.
+    private var globalExcludedByHost: [String: [Int]] = [:]
+    /// Pre-rendered CSS for `globalSelectors` plus any matching slot-collapse line, returned directly
+    /// when a host has no overrides, additions, or exclusions.
+    private var globalBaseCSS = ""
+    /// UTF-8 byte length of the rules portion of `globalBaseCSS` before any trailing slot-collapse line.
+    private var globalRulesByteCount = 0
+    /// Start UTF-8 byte offset of each rule in `globalBaseCSS`.
+    private var globalRuleStarts: [Int] = []
+    /// Precomputed index in `globalSelectors` for each entry in `collapsedSlots`.
+    private var slotGlobalIndices: [Int?] = []
 
     private static func parse(_ line: String) -> (hosts: [String], rule: Rule)? {
         guard line.utf8.count <= 2048, let parts = FilterList.cosmetic(line),
@@ -298,10 +335,91 @@ public struct DesktopHidingRules {
     }
 
     public init(lines: [String]) {
+        // nil value means unconditional global rule; non-nil holds exclusion sets of conditional global rules.
+        var globalRaw: [String: [Set<String>]?] = [:]
         for line in lines {
             guard let entry = Self.parse(line) else { continue }
-            for host in entry.hosts { byHost[host, default: []].append(entry.rule) }
+            hasRules = true
+            if entry.hosts.count == 1 && entry.hosts[0].isEmpty {
+                let rule = entry.rule
+                if rule.exception {
+                    if rule.excluded.isEmpty {
+                        globalExceptions.insert(rule.selector)
+                    } else {
+                        conditionalGlobalExceptions.append(rule)
+                    }
+                } else if rule.excluded.isEmpty {
+                    globalRaw[rule.selector] = .some(nil)
+                } else if let existing = globalRaw[rule.selector] {
+                    if var sets = existing {
+                        sets.append(rule.excluded)
+                        globalRaw[rule.selector] = .some(sets)
+                    }
+                } else {
+                    globalRaw[rule.selector] = .some([rule.excluded])
+                }
+            } else {
+                for host in entry.hosts { byHost[host, default: []].append(entry.rule) }
+            }
         }
+        guard !globalRaw.isEmpty else { return }
+        for exc in globalExceptions { globalRaw.removeValue(forKey: exc) }
+        guard !globalRaw.isEmpty else { return }
+
+        let sorted = globalRaw.keys.sorted()
+        globalSelectors = sorted
+        var starts: [Int] = []
+        starts.reserveCapacity(sorted.count)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(sorted.count * 48)
+        for (i, sel) in sorted.enumerated() {
+            if i > 0 { bytes.append(0x0A) }
+            starts.append(bytes.count)
+            bytes.append(contentsOf: sel.utf8)
+            bytes.append(contentsOf: Self.hideSuffixBytes)
+            if case .some(let sets)? = globalRaw[sel] {
+                globalExclusions[i] = sets
+                let pivot = sets.min(by: { $0.count < $1.count }) ?? sets[0]
+                for domain in pivot {
+                    globalExcludedByHost[domain, default: []].append(i)
+                }
+            }
+        }
+        globalRulesByteCount = bytes.count
+        globalRuleStarts = starts
+
+        var slotIndices: [Int?] = []
+        slotIndices.reserveCapacity(Self.collapsedSlots.count)
+        var presentSlots: [String] = []
+        for slot in Self.collapsedSlots {
+            let idx = Self.indexOf(slot, in: sorted)
+            slotIndices.append(idx)
+            if idx != nil { presentSlots.append(slot) }
+        }
+        slotGlobalIndices = slotIndices
+        if !presentSlots.isEmpty {
+            bytes.append(0x0A)
+            for (j, slot) in presentSlots.enumerated() {
+                if j > 0 { bytes.append(0x2C) }
+                bytes.append(contentsOf: slot.utf8)
+            }
+            bytes.append(contentsOf: Self.slotCollapseSuffixBytes)
+        }
+        globalBaseCSS = String(decoding: bytes, as: UTF8.self)
+    }
+
+    private static func lowerBound(_ target: String, in sorted: [String]) -> Int {
+        var lo = 0, hi = sorted.count
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            if sorted[mid] < target { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+    }
+
+    private static func indexOf(_ target: String, in sorted: [String]) -> Int? {
+        let idx = lowerBound(target, in: sorted)
+        return idx < sorted.count && sorted[idx] == target ? idx : nil
     }
 
     private static func suffixes(of host: String) -> [String] {
@@ -316,25 +434,120 @@ public struct DesktopHidingRules {
     }
 
     public func css(host: String) -> String {
-        guard !byHost.isEmpty, !host.isEmpty else { return "" }
-        let keys = [""] + Self.suffixes(of: host.lowercased())
-        let scopes = Set(keys)
-        var hidden = Set<String>()
-        var exceptions = Set<String>()
-        for key in keys {
-            for rule in byHost[key] ?? [] where scopes.isDisjoint(with: rule.excluded) {
-                if rule.exception { exceptions.insert(rule.selector) } else { hidden.insert(rule.selector) }
+        guard hasRules, !host.isEmpty else { return "" }
+        let suffixes = Self.suffixes(of: host.lowercased())
+
+        var hasHostWork = !conditionalGlobalExceptions.isEmpty
+        if !hasHostWork {
+            for suffix in suffixes where byHost[suffix] != nil || globalExcludedByHost[suffix] != nil {
+                hasHostWork = true
+                break
             }
         }
-        hidden.subtract(exceptions)
-        var css = hidden.sorted().map { $0 + "{display:none!important}" }.joined(separator: "\n")
+        if !hasHostWork { return globalBaseCSS }
+
+        let scopes = Set(suffixes)
+        var hostHidden = Set<String>()
+        var hostExceptions = Set<String>()
+        for rule in conditionalGlobalExceptions where scopes.isDisjoint(with: rule.excluded) {
+            hostExceptions.insert(rule.selector)
+        }
+        for suffix in suffixes {
+            for rule in byHost[suffix] ?? [] where scopes.isDisjoint(with: rule.excluded) {
+                if rule.exception { hostExceptions.insert(rule.selector) } else { hostHidden.insert(rule.selector) }
+            }
+        }
+        if !hostExceptions.isEmpty { hostHidden.subtract(hostExceptions) }
+        if !globalExceptions.isEmpty { hostHidden.subtract(globalExceptions) }
+
+        var removedGlobal = Set<Int>()
+        for suffix in suffixes {
+            for idx in globalExcludedByHost[suffix] ?? [] where !removedGlobal.contains(idx) {
+                guard let sets = globalExclusions[idx],
+                      sets.allSatisfy({ !scopes.isDisjoint(with: $0) }),
+                      !hostHidden.contains(globalSelectors[idx])
+                else { continue }
+                removedGlobal.insert(idx)
+            }
+        }
+        for exc in hostExceptions {
+            if let idx = Self.indexOf(exc, in: globalSelectors) {
+                removedGlobal.insert(idx)
+            }
+        }
+
+        var added: [(insertAt: Int, selector: String)] = []
+        for sel in hostHidden {
+            let idx = Self.lowerBound(sel, in: globalSelectors)
+            if idx == globalSelectors.count || globalSelectors[idx] != sel {
+                added.append((idx, sel))
+            }
+        }
+
+        if removedGlobal.isEmpty && added.isEmpty { return globalBaseCSS }
+
+        let removed = removedGlobal.sorted()
+        added.sort { $0.insertAt < $1.insertAt || ($0.insertAt == $1.insertAt && $0.selector < $1.selector) }
         // Some utility styles force an ad slot back to display:block and reserve a fixed height.
         // Collapse only slots whose hide rule survived the user's cosmetic exceptions.
-        let slots = [".ad-container", ".dfp-slot", #"[id^="div-gpt-ad"]"#].filter(hidden.contains)
-        if !slots.isEmpty {
-            css += "\n" + slots.joined(separator: ",") + "{min-block-size:0!important;max-block-size:0!important;overflow:clip!important}"
+        var slots: [String] = []
+        for (i, slot) in Self.collapsedSlots.enumerated() {
+            let present: Bool
+            if i < slotGlobalIndices.count, let idx = slotGlobalIndices[i] {
+                present = !removedGlobal.contains(idx)
+            } else {
+                present = hostHidden.contains(slot)
+            }
+            if present { slots.append(slot) }
         }
-        return css
+        return spliceGlobalCSS(removed: removed, added: added, slots: slots)
+    }
+
+    private func spliceGlobalCSS(removed: [Int], added: [(insertAt: Int, selector: String)], slots: [String]) -> String {
+        let build = { (base: UnsafeBufferPointer<UInt8>) -> String in
+            var out: [UInt8] = []
+            out.reserveCapacity(globalRulesByteCount + added.count * 64 + (slots.isEmpty ? 0 : 128))
+            func appendRange(_ lo: Int, _ hi: Int) {
+                guard lo < hi else { return }
+                if !out.isEmpty { out.append(0x0A) }
+                let start = globalRuleStarts[lo]
+                let end = hi < globalSelectors.count ? globalRuleStarts[hi] - 1 : globalRulesByteCount
+                out.append(contentsOf: base[start..<end])
+            }
+            func appendSelector(_ selector: String) {
+                if !out.isEmpty { out.append(0x0A) }
+                out.append(contentsOf: selector.utf8)
+                out.append(contentsOf: Self.hideSuffixBytes)
+            }
+            var cursor = 0
+            var rIdx = 0
+            var aIdx = 0
+            while rIdx < removed.count || aIdx < added.count {
+                let nextRemove = rIdx < removed.count ? removed[rIdx] : Int.max
+                let nextAdd = aIdx < added.count ? added[aIdx].insertAt : Int.max
+                if nextAdd <= nextRemove {
+                    appendRange(cursor, nextAdd)
+                    cursor = nextAdd
+                    appendSelector(added[aIdx].selector)
+                    aIdx += 1
+                } else {
+                    appendRange(cursor, nextRemove)
+                    cursor = nextRemove + 1
+                    rIdx += 1
+                }
+            }
+            appendRange(cursor, globalSelectors.count)
+            if !slots.isEmpty {
+                out.append(0x0A)
+                for (j, slot) in slots.enumerated() {
+                    if j > 0 { out.append(0x2C) }
+                    out.append(contentsOf: slot.utf8)
+                }
+                out.append(contentsOf: Self.slotCollapseSuffixBytes)
+            }
+            return String(decoding: out, as: UTF8.self)
+        }
+        return globalBaseCSS.utf8.withContiguousStorageIfAvailable(build) ?? Array(globalBaseCSS.utf8).withUnsafeBufferPointer(build)
     }
 
     public static func read(_ text: String, address: String, fetched: Date) -> CachedBlocklist {

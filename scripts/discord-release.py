@@ -29,7 +29,8 @@ messages back, so asking them would announce the same version again.
 Each post tags one role on its last line, the ones people pick for release alerts when they join (NIK, 22 Dec
 2026): #announcements tags Release Alerts ("All releases"), the platform channel tags macOS or iOS. One each, so
 one answer means one ping a release. The roles aren't mentionable by everyone, so the tag only pings when the Cra bot
-has "Mention @everyone, @here and All Roles" in those channels; allowed_mentions keeps it to that one role.
+has "Mention @everyone, @here and All Roles" in those channels; allowed_mentions keeps it to that one role. Without
+it Discord takes the post and pings nobody (1.0.4), so a post that didn't ping its role fails the run.
 
 Environment: DISCORD_BOT_TOKEN; DISCORD_ANNOUNCE_CHANNEL_ID (default #announcements); DISCORD_MACOS_CHANNEL_ID
 and DISCORD_IOS_CHANNEL_ID (default 💻・macos and 📱・ios); GH_TOKEN for `gh api`.
@@ -184,19 +185,22 @@ def already_posted(version, channel, auth):
 def post(payload, channel, auth, publish=True):
     """Posts, then publishes the post so servers that follow #announcements (an announcement
     channel since 5 Dec 2026) get it too. A failed publish leaves the post in place and says so.
-    A platform channel isn't an announcement channel: publish=False."""
+    A platform channel isn't an announcement channel: publish=False.
+    True when the post pinged its role: Discord's mention_roles leaves out one the bot may not mention."""
     status, message = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
     if status not in (200, 201):
         sys.exit(f"discord-release: Discord refused the post ({status})")
+    pinged = set(payload["allowed_mentions"]["roles"]) <= set((message or {}).get("mention_roles") or [])
     if not publish:
-        return
+        return pinged
     message_id = (message or {}).get("id")
     if not message_id:
         print("discord-release: posted, but Discord sent no message id to publish", flush=True)
-        return
+        return pinged
     status, _ = request("POST", f"{API}/channels/{channel}/messages/{message_id}/crosspost", headers=auth)
     if status not in (200, 201):
         print(f"discord-release: posted, but publishing to following servers failed ({status})", flush=True)
+    return pinged
 
 
 def discord():
@@ -221,12 +225,16 @@ def both_posts(payload, ios):
 
 def announce(payload, channel, auth, ios):
     """#announcements first (the record of what was announced), then the platform's channel. A refused platform post
-    leaves the announcement in place and fails the run, so the workflow shows it."""
+    leaves the announcement in place and fails the run, so the workflow shows it. So does a tag that pinged nobody,
+    once both posts are out."""
     announcement, platform_post = both_posts(payload, ios)
-    post(announcement, channel, auth)
+    silent = [] if post(announcement, channel, auth) else [channel]
     platform = platform_channel(ios)
-    if platform != channel:
-        post(platform_post, platform, auth, publish=False)
+    if platform != channel and not post(platform_post, platform, auth, publish=False):
+        silent.append(platform)
+    if silent:
+        sys.exit(f"discord-release: posted, but the role tag pinged nobody in {', '.join(silent)}: allow the Cra bot's role "
+                 '"Mention @everyone, @here and All Roles" there')
 
 
 def version_key(version):

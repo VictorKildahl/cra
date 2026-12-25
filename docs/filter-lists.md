@@ -7,6 +7,8 @@
 - **Standard** uses Cra's built-in lists, AdAway and Anudeep's Blacklist, which work offline and rarely get in a page's way. It also takes YouTube's ads out, as Brave does by default: Cra downloads uBlock filters and uBlock filters – Quick fixes and runs only their rules for YouTube's own sites (youtube.com, youtube-nocookie.com, youtubekids.com). Until the first download arrives, YouTube shows its ads. Standard also stops the ad tabs a click opens: Cra downloads EasyList and uses only its `$popup` rules (see Pop-ups below).
 - **Strict** adds EasyList and EasyPrivacy, which catch more ads and trackers, and the lists that take ads out of sites' own pages and data: uBlock filters – Ads, uBlock filters – Quick fixes and AdGuard – Ads. These run whole, so they also handle the promoted posts on X and Instagram. Now and then a page needs ad blocking turned off for it.
 
+Onboarding asks the same choice with two ticks, Standard (ticked) or Strict; unticking both turns blocking off. uBlock Origin is left to Settings, since Chrome's installer asks before it adds it.
+
 Turning the switch off turns all of these off; turning it back on gives Standard. Settings shows Strict while EasyList and EasyPrivacy are both on, and Strict's other three lists show the same way under **Advanced…**, each with its own switch. Settings from before these three lists were added that were already on Strict get them once.
 
 The **Block lists** row says how many rules are in use and from how many lists, each rule counted once however many lists name it.

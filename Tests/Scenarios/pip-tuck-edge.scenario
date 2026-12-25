@@ -1,0 +1,48 @@
+# Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture away at the screen’s edge" (not in Arc, off by default):
+# let go well past the right or left edge, the Picture in Picture window stays there but for a strip, and the video plays
+# on. A click on the strip brings it back at its size, and the next video opens on screen. With the setting off it springs
+# into a corner, as Arc's does (pip-drop-corner, #332). No pointer: the test copy runs in the background, so the window is
+# let go past the edge by cra://debug, the way a mouse drag ends.
+# promise: #2680
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "pictureInPictureTucksAway": true}
+
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>{v.loop=true;return v.play().then(()=>v.requestPictureInPicture()).then(()=>'pip:open')})(document.getElementById('v'))","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1
+cra://debug?pipSize=0.25
+wait 1
+cra://debug?pip=open
+expect-log Cra pip open: windows=1 .*share=0\.25 .* onScreen=1 tucked=-
+
+cra://debug?pipDrop=right
+expect-log pip: tucked away past the right edge
+wait 2
+cra://debug?pip=right
+expect-log Cra pip right: windows=1 .*share=0\.25 .* onScreen=0 tucked=right
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>{const at=v.currentTime;return new Promise(r=>setTimeout(()=>r('playsOn:'+(v.paused?false:v.currentTime!==at)),700))})(document.getElementById('v'))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playsOn:true"
+
+cra://debug?pipClick=1
+expect-log pip: back from the edge
+wait 2
+cra://debug?pip=back
+expect-log Cra pip back: windows=1 .*share=0\.25 .* onScreen=1 tucked=-
+
+# The other side, and a video that ends there: the next one opens on screen.
+cra://debug?pipDrop=left
+expect-log pip: tucked away past the left edge
+wait 2
+cra://debug?pip=left
+expect-log Cra pip left: windows=1 .* onScreen=0 tucked=left
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitPictureInPicture().then(()=>'pip:closed')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:closed"
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:again')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:again"
+wait 1
+cra://debug?pip=again
+expect-log Cra pip again: windows=1 .*share=0\.25 .* onScreen=1 tucked=-
+reject-log pip: dropped past the edge

@@ -28,11 +28,12 @@ public struct PictureInPictureGesture: Sendable {
     /// Set once the pointer has gone past `threshold`; the press is a drag from then on.
     public private(set) var isDragging = false
 
-    /// A press at `mouse` (screen) on a window at `frame`.
-    public init(mouse: CGPoint, frame: CGRect) {
+    /// A press at `mouse` (screen) on a window at `frame`. Without `resizes` (tucked away at the screen's edge, #2680) its
+    /// edges move it too.
+    public init(mouse: CGPoint, frame: CGRect, resizes: Bool = true) {
         startMouse = mouse
         startFrame = frame
-        edge = Self.edge(at: CGPoint(x: mouse.x - frame.minX, y: mouse.y - frame.minY), in: frame.size)
+        edge = !resizes ? .none : Self.edge(at: CGPoint(x: mouse.x - frame.minX, y: mouse.y - frame.minY), in: frame.size)
     }
 
     /// The edge or corner a point in the window (origin at its bottom left) is on.

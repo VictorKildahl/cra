@@ -104,7 +104,8 @@ MainActor.assumeIsolated {
     let noOtherCra = !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains(where: { $0.processIdentifier != me && kill($0.processIdentifier, 0) == 0 })
     // No other Cra has this data folder open (Chromium's profile lock in it): another Cra with a folder of its own,
     // such as a test copy while the installed Cra runs, leaves it to this one (DataFolderOwner, #299).
-    let lockTarget = try? FileManager.default.destinationOfSymbolicLink(atPath: AppPaths.chromiumCache.appendingPathComponent("SingletonLock").path)
+    let lock = AppPaths.chromiumCache.appendingPathComponent("SingletonLock").path
+    let lockTarget = try? FileManager.default.destinationOfSymbolicLink(atPath: lock)
     var hostBytes = [CChar](repeating: 0, count: 256)
     let host = gethostname(&hostBytes, hostBytes.count) == 0 ? String(cString: hostBytes) : ""
     let profileIsFree = DataFolderOwner.isFree(lockTarget: lockTarget, host: host, me: me) { kill($0, 0) == 0 }
@@ -172,10 +173,13 @@ MainActor.assumeIsolated {
                                            useMockKeychain: !SafeStorage.usesKeychain)
     // Chromium didn't start: another Cra is running and got our command line (just activate it), or it failed.
     @MainActor func didNotStart() -> Never {
-        if CraEngineRuntime.anotherInstanceWasNotified() {
-            NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "dk.kildahl.cra")
-                .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }?
-                .activate()
+        // Chromium reports a launch it handed over as a plain success (ChromeMain), so the folder's lock says it.
+        let other = DataFolderOwner.other(lockTarget: try? FileManager.default.destinationOfSymbolicLink(atPath: lock),
+                                          host: host, me: me) { kill($0, 0) == 0 }
+        if other != nil || CraEngineRuntime.anotherInstanceWasNotified() {
+            CraLog.note("launch: handed to the Cra on this data folder, pid \(other ?? 0)")
+            CraLog.flush()
+            other.flatMap { NSRunningApplication(processIdentifier: $0) }?.activate()
             exit(0)
         }
         let alert = AppDialog(title: L10n.tr("Cra could not start Chromium"),

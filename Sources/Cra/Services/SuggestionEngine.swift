@@ -1380,12 +1380,7 @@ final class SuggestionEngine {
     // MARK: Formatting
 
     nonisolated static func humanURL(_ url: String) -> String {
-        // Chromium's pages read cra://, as Arc's read arc:// (#944).
-        var s = ChromePageAddress.display(url)
-        for p in ["https://www.", "http://www.", "https://", "http://"] where s.hasPrefix(p) { s = String(s.dropFirst(p.count)); break }
-        if s.hasSuffix("/") { s.removeLast() }
-        if s.count > 70 { s = String(s.prefix(67)) + "…" }
-        return s
+        ChromePageAddress.commandBarPreview(url)
     }
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {

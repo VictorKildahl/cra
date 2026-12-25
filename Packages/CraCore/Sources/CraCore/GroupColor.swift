@@ -221,10 +221,28 @@ public enum GroupColor: Hashable, Sendable {
 
     /// Display P3 numbers from OKLCH, each channel kept to 0...1.
     static func p3(oklch o: (l: Double, c: Double, h: Double)) -> RGB {
+        let p = p3Channels(oklch: o).map { min(1, max(0, $0)) }
+        return RGB(p[0], p[1], p[2])
+    }
+
+    /// Display P3 numbers from OKLCH at its lightness and hue, at its chroma or, where Display P3 cannot hold that, the
+    /// most it can, found by halving: a colorful name made lighter or darker leaves the gamut before white or black.
+    static func p3Held(oklch o: (l: Double, c: Double, h: Double)) -> RGB {
+        func held(_ c: Double) -> Bool { p3Channels(oklch: (o.l, c, o.h)).allSatisfy { $0 >= -1e-6 && $0 <= 1 + 1e-6 } }
+        guard !held(o.c) else { return p3(oklch: o) }
+        var (low, high) = (0.0, o.c)
+        for _ in 0..<nameHalvings {
+            let mid = (low + high) / 2
+            if held(mid) { low = mid } else { high = mid }
+        }
+        return p3(oklch: (o.l, low, o.h))
+    }
+
+    /// Display P3 numbers from OKLCH as they come out, under 0 or over 1 where Display P3 cannot hold the color.
+    private static func p3Channels(oklch o: (l: Double, c: Double, h: Double)) -> [Double] {
         let lab = [o.l, o.c * cos(o.h * .pi / 180), o.c * sin(o.h * .pi / 180)]
         let lms = times(labToLMS, lab).map { $0 * $0 * $0 }
-        let p = times(sRGBToP3, times(lmsToSRGB, lms)).map { min(1, max(0, SpaceTheme.encoded($0))) }
-        return RGB(p[0], p[1], p[2])
+        return times(sRGBToP3, times(lmsToSRGB, lms)).map(SpaceTheme.encoded)
     }
 
     /// Linear Display P3 to linear sRGB and back, and Oklab's matrices (Björn Ottosson's).
@@ -260,6 +278,46 @@ public enum GroupColor: Hashable, Sendable {
 
     /// The tones over a dark or a light space.
     public func tones(dark: Bool) -> Tones { dark ? look.dark : look.light }
+
+    /// The WCAG 2 ratio a group's name and chevron reach on the card under them. Dia's 7 dark names all read above 3 : 1
+    /// on each of the 8 dark spaces Dia itself draws, its purple at 3.27 to 4.10 : 1 (Dia 1.62.2), so at this line every
+    /// one stays Dia's there. WCAG's 4.5 : 1 for text of this size would move most of them.
+    public static let nameContrast = 3.0
+
+    /// The halvings that find a name's tone, and at each of them the most chroma Display P3 holds. 16 end within 1/65536
+    /// of the lightness, far under one step of a channel; each row of a colored group works its name out as it is drawn.
+    static let nameHalvings = 16
+
+    /// The name and the chevron of a group of this color over a dark or a light space, whose card lies on `grounds`: the
+    /// space as drawn under the list, in Display P3 numbers, at its top and its bottom where a gradient makes them
+    /// differ. Dia's name (`Tones.title`) as it is where it reads at `nameContrast` on the card over each ground. Else
+    /// its OKLCH hue and chroma, lighter over a dark space and darker over a light one, only until it reads on all of
+    /// them, the chroma lowered only where Display P3 cannot hold it; white or black where no tone of the hue reads.
+    /// Dia's names are fixed, while the card is a tint that follows the space: on a teal space, #547C7B, lighter than
+    /// any dark one Dia draws, purple's name read at 1.3 : 1 on its card (#1268). Nil for neutral and a grey custom color,
+    /// which keep the row's own name.
+    public func title(dark: Bool, over grounds: [RGB]) -> RGB? {
+        let t = tones(dark: dark)
+        guard let name = t.title else { return nil }
+        let cards = grounds.map { $0.mixed(with: t.box, t.boxAlpha) }
+        func reads(_ c: RGB) -> Bool { cards.allSatisfy { Self.contrast(c, $0) >= Self.nameContrast } }
+        guard !reads(name) else { return name }
+        let own = Self.oklch(name)
+        func tone(_ l: Double) -> RGB { Self.p3Held(oklch: (l, own.c, own.h)) }
+        // Halving between the name's lightness, which does not read, and white or black, the end it moves toward.
+        var (near, far) = (own.l, dark ? 1.0 : 0.0)
+        for _ in 0..<Self.nameHalvings {
+            let mid = (near + far) / 2
+            if reads(tone(mid)) { far = mid } else { near = mid }
+        }
+        return tone(far)
+    }
+
+    /// The WCAG 2 ratio of two Display P3 colors, 1 to 21, from their luminance in Display P3.
+    public static func contrast(_ a: RGB, _ b: RGB) -> Double {
+        let (x, y) = (SpaceTheme.p3Luminance(a), SpaceTheme.p3Luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
 
     /// The color a group draws on cards: its own, else the color of the nearest group around it that has one, at any
     /// depth, so it follows that group's changes while it has none of its own, as Dia does. Neutral picked is a color of

@@ -6,7 +6,7 @@ third-party ads and trackers". It is the union of the two lists below, reduced
 to bare domains (hosts-file syntax, comments, localhost entries and invalid
 names removed) and with entries dropped when a parent domain is already listed,
 because Cra blocks a listed domain together with its subdomains. Fetched
-2026-10-25.
+2026-10-25; both lists checked against their sources again 2026-12-25.
 
 adaway.txt and anudeep.txt contain the same source snapshots separately for the
 macOS switches. Each file drops subdomains covered by its own parent entries.
@@ -18,7 +18,7 @@ list is copied into it.
 
 1. AdAway default blocklist
    Source:  https://github.com/AdAway/adaway.github.io/blob/master/hosts.txt
-            (file at commit 7b5368f03b35ec74e3984a8958494c6b88aa256b)
+            (file at commit 40757f166b5d1534e67400b5b93f5c822ae84319)
    Authors: Kicelo, Dominik Schuermann and the AdAway contributors
    License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
             https://creativecommons.org/licenses/by/3.0/

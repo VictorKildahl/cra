@@ -116,9 +116,12 @@ enum EaselCanvasTests {
         captureText()
         captureShapeHover()
         captureShapeOutline()
+        captureColorPickerStaysInCard()
         captureEditorGlides()
         reopenCaptureEditor()
         makeSpace()
+        imageEncoding()
+        addedPictures()
         window.close()
         print("Easel canvas: selection, movement, editing and deletion passed")
     }
@@ -929,6 +932,18 @@ enum EaselCanvasTests {
         return editor
     }
 
+    /// The capture `editor` hands back when it is done.
+    @MainActor
+    private static func finished(_ editor: CaptureEditorView) -> CGImage {
+        var out: CGImage?
+        editor.onDone = { out = $0 }
+        editor.finish()
+        let end = Date().addingTimeInterval(3)
+        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        guard let out else { preconditionFailure("the editor closes") }
+        return out
+    }
+
     /// A shape on a capture is outlined along its lines while the pointer is over it, so it shows it can be picked, as in
     /// Arc (#2154); the outline never goes into the capture.
     // promise: #2154
@@ -963,13 +978,14 @@ enum EaselCanvasTests {
         precondition(sheet.hoveredShape == nil, "off it, no outline")
         move(160, 140)
         precondition(sheet.hoveredShape == box.id && edge(drawn()) > bare + 0.05, "over it, a blue edge outside its line: \(bare) \(edge(drawn()))")
-        var out: CGImage?
-        editor.onDone = { out = $0 }
-        editor.finish()
-        let end = Date().addingTimeInterval(3)
-        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        guard let out else { preconditionFailure("the editor closes") }
-        precondition(abs(edge(out) - bare) < 0.04, "the capture has the shape without the outline: \(bare) \(edge(out))")
+        // Against the same capture without a pointer, not against `bare`: a view's cached picture has the display's colours,
+        // and on macOS 27.3 those read 0.08 off the capture's (#2686).
+        let out = finished(editor)
+        let other = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        other.sheet.insert(box)
+        let plain = finished(other)
+        precondition(edge(plain) > 0.05, "the shape's own line is in the capture: \(edge(plain))")
+        precondition(abs(edge(out) - edge(plain)) < 0.01, "the capture has the shape without the outline: \(edge(plain)) \(edge(out))")
         print("Easel canvas: a shape on a capture is outlined under the pointer (#2154)")
     }
 
@@ -1034,6 +1050,74 @@ enum EaselCanvasTests {
         _ = easel.pick(index: 0)
         precondition(!easel.colorPicker.isHidden && !easel.colorPicker.offersFill, "an easel's picker is Arc's")
         print("Easel canvas: a circle or rectangle on a capture can be an outline (#2154)")
+    }
+
+    /// The colour picker stays inside the capture's card when a picked shape sits near an edge (#2710): a line near the top
+    /// shows it below, a rectangle near the right keeps Filled and Outline inside too, and a tall shape stays clear of the
+    /// toolbar. It was always put above the shape and clipped away by the card.
+    // promise: #2710
+    @MainActor
+    static func captureColorPickerStaysInCard() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.close() }
+        let editor = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        let sheet = editor.sheet, picker = sheet.colorPicker
+        func mouse(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: sheet.convert(p, to: nil), modifierFlags: [], timestamp: 1,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+        }
+        func draw(_ tool: Easel.Tool, _ a: NSPoint, _ b: NSPoint) {
+            sheet.tool = tool
+            sheet.mouseDown(with: mouse(.leftMouseDown, a))
+            sheet.mouseDragged(with: mouse(.leftMouseDragged, b))
+            sheet.mouseUp(with: mouse(.leftMouseUp, b))
+            sheet.tool = .pointer
+        }
+        // A line near the top of the capture: the bar flips below it so its colours stay in the card and pickable.
+        draw(.freehand, NSPoint(x: 220, y: 14), NSPoint(x: 340, y: 20))
+        _ = sheet.pick(index: 0)
+        let topLine = sheet.document.items[0].frame
+        precondition(!picker.isHidden, "the picked top line shows the picker")
+        precondition(sheet.bounds.contains(picker.frame), "the picker stays inside the capture card: \(picker.frame) in \(sheet.bounds)")
+        precondition(picker.frame.minY >= CGFloat(topLine.y + topLine.height), "with no room above, the picker sits below the line: \(picker.frame)")
+        let red = picker.dotRect(row: 0, column: 3)
+        picker.mouseDown(with: mouse(.leftMouseDown, picker.convert(NSPoint(x: red.midX, y: red.midY), to: sheet)))
+        precondition(sheet.document.items[0].shade == .red && picker.current == .red, "clicking a dot on the flipped picker colours the line")
+
+        // The flipped picker draws its panel and upward arrow inside the card.
+        let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds)!
+        sheet.cacheDisplay(in: sheet.bounds, to: rep)
+        let k = CGFloat(rep.pixelsWide) / sheet.bounds.width
+        func pixel(_ p: NSPoint) -> NSColor {
+            rep.colorAt(x: Int(p.x * k), y: Int(p.y * k))!.usingColorSpace(.deviceRGB)!
+        }
+        let tip = picker.convert(NSPoint(x: picker.bounds.midX, y: 2), to: sheet)
+        let tipInk = pixel(tip)
+        precondition(tipInk.redComponent < 0.15 && tipInk.greenComponent < 0.15 && tipInk.blueComponent < 0.15,
+                     "the flipped picker's arrow points up toward the line: \(tipInk)")
+        let redSpot = pixel(picker.convert(NSPoint(x: red.midX + 7.5, y: red.midY), to: sheet))
+        precondition(redSpot.redComponent > 0.7 && redSpot.redComponent - redSpot.greenComponent > 0.4, "its shifted dots draw where clicks land: \(redSpot)")
+
+        // A rectangle near the top right: Filled and Outline stay inside the card and still work, arrow aimed at it.
+        draw(.rectangle, NSPoint(x: 540, y: 10), NSPoint(x: 590, y: 40))
+        _ = sheet.pick(index: 1)
+        precondition(picker.offersFill && sheet.bounds.contains(picker.frame), "the wider picker stays inside the card's right edge: \(picker.frame)")
+        precondition(abs(picker.frame.minX + picker.arrowX - 565) < 1, "the clamped picker keeps its arrow aimed at the shape: \(picker.arrowX)")
+        let outlineBtn = picker.fillRect(outline: true)
+        picker.mouseDown(with: mouse(.leftMouseDown, picker.convert(NSPoint(x: outlineBtn.midX, y: outlineBtn.midY), to: sheet)))
+        precondition(sheet.document.items[1].outlined == true, "Outline works on the clamped, flipped picker")
+
+        // A shape near the left edge with room above stays above and inside the left edge.
+        draw(.ellipse, NSPoint(x: 6, y: 180), NSPoint(x: 36, y: 220))
+        _ = sheet.pick(index: 2)
+        precondition(sheet.bounds.contains(picker.frame) && picker.frame.maxY <= 180, "near the left edge, the picker stays above and inside the card: \(picker.frame)")
+
+        // A tall shape spanning the capture still keeps the picker inside the card and clear of the toolbar.
+        draw(.rectangle, NSPoint(x: 40, y: 10), NSPoint(x: 160, y: 390))
+        _ = sheet.pick(index: 3)
+        precondition(sheet.bounds.contains(picker.frame) && !picker.frame.intersects(editor.toolbar.frame),
+                     "a tall shape's picker stays inside the card and off the toolbar: \(picker.frame) vs \(editor.toolbar.frame)")
+        print("Easel canvas: the colour picker stays inside the capture card near its edges (#2710)")
     }
 
     /// Text on a capture is Arc's (#2154): white and centred on a black band that hugs each line, in a box as wide as its
@@ -1436,6 +1520,123 @@ enum EaselCanvasTests {
         EaselHooks.live = nil
         EaselHooks.fetchLink = nil
         print("Easel canvas: undo, copy and paste, layering, colours, links, guides and live captures passed")
+    }
+
+    /// A picture goes on the easel once its file is written, in the order added; none on an easel deleted meanwhile.
+    @MainActor
+    static func addedPictures() {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cra-easel-add-\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func svg(_ width: Int) -> URL {
+            let url = dir.appendingPathComponent("\(width).svg")
+            try! Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="\#(width)" height="40"><rect width="9" height="9"/></svg>"#.utf8).write(to: url)
+            return url
+        }
+        var files: [URL] = []
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
+        let sheet = EaselSheetView(document: Easel())
+        sheet.onChange = { easel in
+            for case .image(let file) in easel.items.map(\.kind) {
+                let url = EaselFiles.pictures(easel.id).appendingPathComponent(file)
+                precondition(FileManager.default.fileExists(atPath: url.path), "a picture on the easel has its file")
+                files.append(url)
+            }
+        }
+        func wait(for count: Int, _ seconds: TimeInterval = 10) {
+            let end = Date(timeIntervalSinceNow: seconds)
+            while sheet.document.items.count < count, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        let pasted = NSImage(size: NSSize(width: 300, height: 200), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+        sheet.addPicture(pasted, at: nil)
+        sheet.addPictures(from: [svg(80), dir.appendingPathComponent("missing.png"), svg(60)], at: nil)
+        precondition(sheet.document.items.isEmpty, "nothing is on the easel before its file is written")
+        wait(for: 3)
+        precondition(sheet.document.items.map(\.frame.width) == [300, 80, 60], "in the order added: \(sheet.document.items.map(\.frame.width))")
+
+        let id = sheet.document.id
+        EaselFiles.deleted.insert(id)
+        defer { EaselFiles.deleted.remove(id) }
+        sheet.addPictures(from: [svg(50)], at: nil)
+        wait(for: 4, 0.5)
+        precondition(sheet.document.items.count == 3, "an easel deleted meanwhile gets no picture")
+        print("Easel canvas: added pictures land after their files, in order, passed")
+    }
+
+    @MainActor
+    static func imageEncoding() {
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cra-easel-img-\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 1. Direct CGImage -> PNG encoding preserves dimensions, pixel values, and Retina 2x point size.
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 80, pixelsHigh: 40, bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = NSSize(width: 40, height: 20)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(srgbRed: 0.2, green: 0.6, blue: 0.9, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 40, height: 20).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        let retinaImage = NSImage(size: NSSize(width: 40, height: 20))
+        retinaImage.addRepresentation(rep)
+
+        let cg = retinaImage.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let png = EaselImageEncoding.pngData(from: cg, pointSize: retinaImage.size)!
+        precondition(png.starts(with: [0x89, 0x50, 0x4E, 0x47]), "encoded bytes are a valid PNG")
+        let pngURL = dir.appendingPathComponent("retina.png")
+        try! png.write(to: pngURL)
+        let reloaded = NSImage(contentsOf: pngURL)!
+        precondition(abs(reloaded.size.width - 40) < 0.5 && abs(reloaded.size.height - 20) < 0.5,
+                     "Retina 2x point size is preserved through PNG DPI metadata: \(reloaded.size)")
+        let reloadedRep = NSBitmapImageRep(data: png)!
+        precondition(reloadedRep.pixelsWide == 80 && reloadedRep.pixelsHigh == 40,
+                     "PNG pixel dimensions match original: \(reloadedRep.pixelsWide)x\(reloadedRep.pixelsHigh)")
+        let pixel = reloadedRep.colorAt(x: 40, y: 20)!
+        precondition(abs(pixel.redComponent - 0.2) < 0.05 && abs(pixel.greenComponent - 0.6) < 0.05 && abs(pixel.blueComponent - 0.9) < 0.05,
+                     "PNG pixel colour matches original: \(pixel)")
+
+        // 2. loadImage copies valid PNG files directly without re-encoding.
+        let loadedPNG = EaselImageEncoding.loadImage(from: pngURL)!
+        precondition(loadedPNG.copySourceURL == pngURL,
+                     "valid PNG takes the direct copy path without re-encoding")
+        let copiedURL = dir.appendingPathComponent("copied.png")
+        precondition(EaselImageEncoding.persist(loadedPNG, to: copiedURL), "persist copies PNG atomically")
+        precondition((try? Data(contentsOf: copiedURL)) == png, "copied PNG bytes match source verbatim")
+        let linkURL = dir.appendingPathComponent("link.png"), fromLinkURL = dir.appendingPathComponent("from-link.png")
+        try! FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: pngURL)
+        precondition(EaselImageEncoding.persist(EaselImageEncoding.loadImage(from: linkURL)!, to: fromLinkURL)
+                     && (try? FileManager.default.destinationOfSymbolicLink(atPath: fromLinkURL.path)) == nil,
+                     "a linked PNG becomes a file of its own")
+
+        // 3. loadImage encodes non-PNG (JPEG) to PNG data.
+        let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])!
+        let jpegURL = dir.appendingPathComponent("photo.jpg")
+        try! jpeg.write(to: jpegURL)
+        let loadedJPEG = EaselImageEncoding.loadImage(from: jpegURL)!
+        precondition(loadedJPEG.copySourceURL == nil,
+                     "non-PNG image encodes to PNG data instead of raw copy")
+        let convertedURL = dir.appendingPathComponent("photo.png")
+        precondition(EaselImageEncoding.persist(loadedJPEG, to: convertedURL), "persist writes converted PNG atomically")
+        let convertedData = try! Data(contentsOf: convertedURL)
+        precondition(convertedData.starts(with: [0x89, 0x50, 0x4E, 0x47]), "converted file is a valid PNG")
+
+        // 4. Corrupt and missing files return nil cleanly.
+        let corruptURL = dir.appendingPathComponent("corrupt.png")
+        try! Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02]).write(to: corruptURL)
+        precondition(EaselImageEncoding.loadImage(from: corruptURL) == nil, "corrupt image fails gracefully")
+        precondition(EaselImageEncoding.loadImage(from: dir.appendingPathComponent("missing.png")) == nil,
+                     "missing image fails gracefully")
+
+        // 5. ImageIO doesn't read SVG; AppKit does.
+        let svgURL = dir.appendingPathComponent("drawing.svg")
+        try! Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="teal"/></svg>"#.utf8)
+            .write(to: svgURL)
+        let loadedSVG = EaselImageEncoding.loadImage(from: svgURL)
+        precondition(loadedSVG?.pointSize == CGSize(width: 80, height: 40) && loadedSVG?.copySourceURL == nil, "an SVG file is drawn")
+
+        print("Easel canvas: direct ImageIO PNG encoding, Retina 2x DPI, copy path, SVG and corrupt inputs passed")
     }
 }
 

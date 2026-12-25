@@ -93,6 +93,7 @@
 "New Easel" = "新規Easel";
 "Close Window" = "ウインドウを閉じる";
 "Close Tab" = "タブを閉じる";
+"Close Group" = "グループを閉じる";
 "Share…" = "共有…";
 "Capture…" = "キャプチャ…";
 "New ChatGPT Message" = "新規ChatGPTメッセージ";
@@ -877,6 +878,8 @@
 "Videos" = "動画";
 "Full-screen videos in their own Space" = "フルスクリーンの動画を専用の操作スペースで表示";
 "A full-screen video gets its own Space; the window stays put." = "動画だけをmacOSの新しい操作スペースに表示し、Craのウインドウは元の場所に残します。";
+"Tuck Picture in Picture away at the screen’s edge" = "ピクチャインピクチャを画面の端に隠す";
+"Drag it past the left or right edge. Click the strip to bring it back." = "画面の左端か右端の外へドラッグすると、細い帯を残して隠れます。帯をクリックすると元に戻ります。";
 "Enable Picture in Picture when you leave a video tab" = "動画のタブを離れたらピクチャインピクチャを有効にする";
 "Also when you switch to another space" = "別のスペースに切り替えたときも有効にする";
 
@@ -1407,6 +1410,7 @@
 "Create a new space." = "新しいスペースを作成します。";
 "Close the current window." = "現在のウインドウを閉じます。";
 "Close the current tab." = "現在のタブを閉じます。";
+"Close the current tab’s group and every tab in it. Pinned groups stay." = "現在のタブがあるグループと、その中のタブをすべて閉じます。固定したグループは閉じません。";
 "Take a screenshot of the page." = "ページの一部を選んで、スクリーンショットを撮ります。";
 "Compose a ChatGPT message in the Command Bar." = "コマンドバーでChatGPTへのメッセージを書きます。";
 "Print the page." = "ページをプリントします。";
@@ -3111,6 +3115,7 @@
 "Minimize" = "最小化";
 "Skip back 15 seconds" = "15秒戻る";
 "Skip ahead 15 seconds" = "15秒進む";
+"Show video" = "動画を表示";
 "File on your device" = "デバイス上のファイル";
 
 /* Protected videos and Safari's engine */
@@ -3213,10 +3218,10 @@
 "Privacy in Cra,\nyou're in control" = "プライバシーは自分で決める";
 "Cra works fully signed out. Your spaces, tabs and archive are plain files on your Mac." = "Craはサインインせずに使えます。スペース、タブ、アーカイブは、普通のファイルとしてこのMacに保存されます。";
 "%@ about what Cra shares and what it never does." = "Craが共有する情報と、決して共有しない情報についての%@";
-"Enable AdAway" = "AdAwayを有効にする";
-"Block ads and trackers with an offline list." = "内蔵のリストで広告とトラッカーをブロックします。";
-"Enable Anudeep’s Blacklist" = "Anudeep’s Blacklistを有効にする";
-"Block additional advertising and tracking servers." = "そのほかの広告サーバーと追跡サーバーもブロックします。";
+"Standard ad blocking" = "標準の広告ブロック";
+"Well-known ads and trackers. Rarely breaks a page." = "よく知られた広告とトラッカーをブロックします。ページに影響が出ることはほとんどありません。";
+"Strict ad blocking" = "強力な広告ブロック";
+"Catches more. A page may break now and then." = "より多くブロックできますが、ページが正しく動かないことがあります。";
 "Help improve Cra by sharing usage stats" = "使用状況を共有してCraの改善に協力";
 "And crash reports. Never the sites you visit." = "クラッシュレポートも共有します。アクセスしたサイトの情報は送信しません。";
 "Keep your favorites handy" = "お気に入りをいつも手元に";
@@ -3669,6 +3674,7 @@
 "trigger.clearCookies" = "クッキー Cookie削除 リロード";
 "trigger.clearSiteData" = "サイトデータ削除 ウェブサイトデータ クッキー キャッシュ";
 "trigger.clearToday" = "整理 片付け タブを消去 一括アーカイブ";
+"trigger.closeGroup" = "グループ閉じる";
 "trigger.closeLittleWindows" = "ミニウインドウ 小窓 リトルウインドウ リトルウィンドウ";
 "trigger.closeSplitPane" = "分割解除 分割を閉じる 画面分割 スプリット";
 "trigger.closeTab" = "タブ閉じる 閉じる";

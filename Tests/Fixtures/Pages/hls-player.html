@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>HLS fixture</title>
+<!-- A stream with an ad stitched in (4 s of show, 6 s of ad under interstitial/, 8 s of show), which the engine's own
+     player reads. `seen` is the furthest point reached inside the ad. -->
+<video id="v" muted autoplay playsinline src="hls/show.m3u8" style="width:640px"></video>
+<script>
+  window.seen = 0;
+  const v = document.getElementById('v');
+  v.addEventListener('timeupdate', () => { if (v.currentTime < 10 && v.currentTime > 4) window.seen = Math.max(window.seen, v.currentTime); });
+  v.play();
+</script>

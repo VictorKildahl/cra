@@ -49,6 +49,17 @@ struct FaviconKeyTests {
         #expect(FaviconKey.key(after: own, goingTo: "about:blank") == own)
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2700"))
+    func aPageFromDiskHasItsOwnIcon() throws {
+        let page = try #require(FaviconKey.sectionKey(for: "file:///Users/me/a.html"))
+        #expect(FaviconKey.sectionKey(for: "file:///Users/me/a.html#2") == page)
+        #expect(FaviconKey.sectionKey(for: "file:///Users/me/b.html") != page)
+        #expect(FaviconKey.chain(of: page) == [page])
+        #expect(FaviconKey.key(after: "github.com", goingTo: "file:///Users/me/a.html") == page)
+        let own = FaviconKey.key(site: page, tabID: UUID())
+        #expect(FaviconKey.key(after: own, goingTo: "file:///Users/me/a.html#2") == own)
+    }
+
     @Test func backToThePinnedPageKeepsItsIconOnTheSameHost() {
         var tab = TabData(url: "https://example.org/home")
         tab.url = "https://other.net/page"

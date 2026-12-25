@@ -10,11 +10,21 @@ public enum DataFolderOwner {
     /// a process id runs. A lock from another host, or one this can't read, counts as held.
     public static func isFree(lockTarget: String?, host: String, me: Int32, isAlive: (Int32) -> Bool) -> Bool {
         guard let target = lockTarget else { return true }
-        guard let dash = target.lastIndex(of: "-"), let pid = Int32(target[target.index(after: dash)...]), pid > 0 else {
-            return false
-        }
-        let lockHost = String(target[..<dash])
-        guard lockHost == host else { return false }
+        guard let pid = pid(in: target, host: host) else { return false }
         return pid == me || !isAlive(pid)
+    }
+
+    /// The other Cra that has this folder open: the one Chromium handed this launch's addresses to, when it ends without
+    /// ever being ready (it reports that as a plain success). nil when no other one runs on it, so Chromium failed.
+    public static func other(lockTarget: String?, host: String, me: Int32, isAlive: (Int32) -> Bool) -> Int32? {
+        guard let target = lockTarget, let pid = pid(in: target, host: host), pid != me, isAlive(pid) else { return nil }
+        return pid
+    }
+
+    /// The process a lock names; nil when it can't be read or is another Mac's.
+    private static func pid(in target: String, host: String) -> Int32? {
+        guard let dash = target.lastIndex(of: "-"), let pid = Int32(target[target.index(after: dash)...]), pid > 0,
+              target[..<dash] == host else { return nil }
+        return pid
     }
 }

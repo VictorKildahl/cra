@@ -30,7 +30,19 @@ enum MCPTransportTests {
         // `Cra --cli`, on a socket of the test's own (mcp_cli_test.py). The installed `cra` script puts --cli first.
         let words = CommandLine.arguments.dropFirst().drop { $0 == "--cli" }
         if words.count >= 2, words.first == "--cli-at" {
-            MCPConnection.command(Array(words.dropFirst(2)), path: words.dropFirst().first!)
+            let openLog = ProcessInfo.processInfo.environment["CRA_TEST_OPEN_LOG"]
+            let opener: (([URL]) -> (error: String?, exit: MCPCommandLine.Exit))? = openLog.map { logPath in
+                { urls in
+                    let payload = urls.map(\.absoluteString).joined(separator: "\n") + "\n"
+                    do {
+                        try Data(payload.utf8).write(to: URL(fileURLWithPath: logPath))
+                        return (nil, .ok)
+                    } catch {
+                        return ("failed to write open log: \(error.localizedDescription)", .failed)
+                    }
+                }
+            }
+            MCPConnection.command(Array(words.dropFirst(2)), path: words.dropFirst().first!, openURLs: opener)
         }
         _ = try MCPConnection.address("/tmp/mcp-test.sock")
         do {

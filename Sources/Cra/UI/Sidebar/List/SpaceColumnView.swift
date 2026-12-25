@@ -1283,7 +1283,7 @@ final class FavoritesGridView: NSView {
             // Glass style ▸ Clear: every tile wears the clear glass at half strength, the open one lit (ClearGlass).
             let clearGlass = SidebarControlGlass.isClear(in: store.settings)
             let glassOpacity = clearGlass ? CGFloat(ClearGlass.controlStrength)
-                : newTabSelected ? nil : SidebarControlGlass.opacity(in: store.settings)
+                : SidebarControlGlass.opacity(in: store.settings)
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
@@ -1331,12 +1331,14 @@ final class FavoritesGridView: NSView {
                     let icon = favicons.image(forKey: badge.iconKey)
                     return .init(icon: icon, flip: icon != nil && favicons.glyphIsDark(forKey: badge.iconKey) == self.ui.shownPalette(of: space).isDark)
                 }
+                let glass = FavoriteGlass(open: open != nil, newTabTakesGlass: newTabSelected, activeOnly: activeOnly,
+                                          monochromeTint: monochromeTint, clear: clearGlass, controlOpacity: glassOpacity.map(Double.init))
                 let title = item.isSplit && item.title == nil ? panes.map(\.displayTitle).joined(separator: " | ") : item.displayTitle
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
-                                                          glassOpacity: activeOnly && open == nil && !clearGlass ? nil : glassOpacity,
-                                                          monochromeGlass: !clearGlass && monochromeTint && open != nil && glassOpacity != nil,
+                                                          glassOpacity: glass.opacity.map { CGFloat($0) },
+                                                          monochromeGlass: glass.monochrome,
                                                           clearGlass: clearGlass,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
@@ -2594,7 +2596,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     fileprivate func refreshGlassPreparation() {
         let oldOpacity = glassStyle?.opacity
         refreshGlass()
-        if model?.selected == true, oldOpacity != glassStyle?.opacity { refresh() }
+        if model?.selected == true, oldOpacity != glassStyle?.opacity || model?.monochromeGlass == true { refresh() }
     }
 
     private struct GlassStyle: Equatable {
@@ -2661,7 +2663,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         CATransaction.commit()
     }
 
-    private var usesMonochromeGlass: Bool { model?.monochromeGlass == true && glassStyle != nil }
+    /// The neutral look, with the glass or, while the New Tab row has it, without (FavoriteGlass, #2704).
+    private var usesMonochromeGlass: Bool { model?.monochromeGlass == true && grid?.preparesControlGlass == true }
 
     private func resolvedFill(_ model: FavoriteTileModel, palette: SpacePalette) -> NSColor {
         func fill(_ palette: SpacePalette) -> NSColor {

@@ -25,6 +25,31 @@ struct SpaceGradientTests {
         #expect(SpaceGradient.position(x: end - 50, y: end - 50, width: w, height: h) < 1)
     }
 
+    /// The part under a sidebar (#1268): a docked one on the left ends well before the last color in a wide window, and
+    /// nearly at it in half a screen; one on the right reaches it, and so does the floating panel at either edge, whose
+    /// gradient is its own and not the window's.
+    @Test func aSidebarLiesOnPartOfTheGradient() {
+        func stretch(_ right: Bool, _ w: Double, _ h: Double, floating: Bool = false) -> ClosedRange<Double> {
+            SpaceGradient.stretch(sidebar: 328, right: right, floating: floating, width: w, height: h)
+        }
+        #expect(stretch(false, 1728, 1084) == 0...0.68)
+        #expect(stretch(false, 927, 1069) == 0...0.94)
+        #expect(stretch(true, 1728, 1084) == 0.64...1)
+        #expect(stretch(false, 1728, 1084, floating: true) == 0...1)
+        #expect(stretch(true, 1728, 1084, floating: true) == 0...1)
+        #expect(stretch(false, 0, 0) == 0...0)
+    }
+
+    /// What shows at both ends of a part: the colors at their opacity over the material's grey, and a third color over
+    /// them at the bottom only (#1581).
+    @Test func groundsAreWhatShowsAtBothEnds() {
+        let half = [SpaceGradient.RGBA(r: 1, g: 1, b: 1, a: 0.5), SpaceGradient.RGBA(r: 0, g: 0, b: 0, a: 0.5)]
+        let plain = SpaceGradient.grounds(half, overlay: nil, over: 0.2, along: 0...1)
+        #expect(plain.count == 2 && abs(plain[0].g - 0.6) < 1e-4 && abs(plain[1].g - 0.1) < 1e-4, "\(plain)")
+        let third = SpaceGradient.grounds(half, overlay: SpaceGradient.RGBA(r: 1, g: 1, b: 1), over: 0.2, along: 0...1)
+        #expect(third.count == 2 && abs(third[0].g - 0.6) < 1e-4 && abs(third[1].g - 0.56) < 1e-4, "\(third)")
+    }
+
     /// The same shape in a narrower or shorter window: Arc's gradient scales with the window.
     @Test(.bug("https://github.com/crabrowser/cra/issues/669"))
     func scalesWithTheWindow() {

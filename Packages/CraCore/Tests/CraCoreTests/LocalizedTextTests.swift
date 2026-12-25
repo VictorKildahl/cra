@@ -9,7 +9,7 @@ struct LocalizedTextTests {
         L10nCatalog(language: language, strings: Dictionary(uniqueKeysWithValues: Set(keys).map { ($0, "«\($0)»") }))
     }
 
-    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"), .bug("https://github.com/crabrowser/cra/issues/2695"))
     func theSiteMenusRowsAreTranslated() {
         let english = ["Clear Cache", "Clear Cookies", "Clear Site Data", "Manage Boosts…", "New Boost…", "Manage Extensions…",
                        "Add Extension…", "All Site Settings"]

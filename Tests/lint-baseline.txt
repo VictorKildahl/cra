@@ -309,7 +309,7 @@ design-raw-radius	UI/BackForwardMenuView.swift	1
 design-raw-radius	UI/Boosts/BoostEditor.swift	10
 design-raw-radius	UI/CommandBar/CommandBarView.swift	9
 design-raw-radius	UI/Easel/EaselCanvasView.swift	6
-design-raw-radius	UI/Easel/EaselCards.swift	6
+design-raw-radius	UI/Easel/EaselCards.swift	5
 design-raw-radius	UI/Home/HomeExtrasViews.swift	2
 design-raw-radius	UI/Home/HomeKit.swift	4
 design-raw-radius	UI/Home/RiseHomeView.swift	2

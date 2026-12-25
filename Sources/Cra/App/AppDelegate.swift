@@ -150,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if last { CraWindow.stayBehindWhileComingForward = false; self.pipActivationBehind = nil }
             }
         }
+        PictureInPictureChrome.shared.tucksAway = { [unowned self] in store.settings.pictureInPictureTucksAway }
         PictureInPictureChrome.shared.windowsTakeKeysAgain = { CraWindow.stayBehindWhileComingForward = false }
         // macOS calls a window visible as a swipe to its Space starts, when it is still off the displays: a slow swipe
         // can outlast the second look, so the windows look once more when the swipe has ended (#2394).
@@ -2719,7 +2720,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "readerMode": return keyLittleWindow == nil && store.selectedTabID != nil
         case "closeTab":
             // Arc shows Close Tab only while a tab is selected; ⌘W still closes the window (#279).
-            item.isHidden = !FileMenu.shows("closeTab", tabSelected: store.selectedTabID != nil)
+            item.isHidden = !FileMenu.shows("closeTab", tabSelected: store.selectedTabID != nil, cards: store.settings.folderCards)
+        case "closeGroup":
+            item.isHidden = !FileMenu.shows("closeGroup", tabSelected: store.selectedTabID != nil, cards: store.settings.folderCards)
+            return keyLittleWindow == nil && store.selectedTabID.flatMap { store.groupToClose(with: $0) } != nil
         case "newProfile": return !main.isIncognito
         case "clearArchive": return !store.archive.isEmpty
         case "resetSpaceTabs": return !main.isStandalone
@@ -2849,7 +2853,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // window's (FileMenu.shows, #644). When a shared shortcut chose a command behind a menu bar
             // item (e.g. New Group with Tab over Find Next on ⌘G, #2368), skip the menu bar so the earlier
             // item does not steal the key.
-            let rowHidden = !FileMenu.shows(action.id, tabSelected: self.store.selectedTabID != nil)
+            let rowHidden = !FileMenu.shows(action.id, tabSelected: self.store.selectedTabID != nil, cards: self.store.settings.folderCards)
             if !rowHidden, !resolved.bypassesMenuBar, NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return nil }
             // A dimmed row's key goes on to an extension that has it, as in Arc: Obsidian Web Clipper's ⌘⇧O in a
             // browser window, where Show Little Window "Open In" Menu can't run (#744).
@@ -3066,7 +3070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Typing: an extension's shortcut always holds ⌘, ⌥ or ⌃.
         guard !event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
         let action = bindings.action(for: event)
-        let hidden = action.map { !FileMenu.shows($0.id, tabSelected: store.selectedTabID != nil) } ?? false
+        let hidden = action.map { !FileMenu.shows($0.id, tabSelected: store.selectedTabID != nil, cards: store.settings.folderCards) } ?? false
         let canRun = action.map { a in menuRow(a.id).map { validateMenuItem($0) } ?? true }
         guard ExtensionCommands.extensionTakesBeforePage(craRowCanRun: canRun, craRowHidden: hidden) else { return false }
         return runExtensionCommand(event)
@@ -3730,6 +3734,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // there opens at the group's end.
         case "newTabInGroup":
             if let group = current.flatMap({ store.groupForNewTab(of: $0) }) { main.openCommandBar(.newTab, group: group) } else { NSSound.beep() }
+        // Close in the menu of the open tab's group, and the group's ✕: each page is asked first, and one ⇧⌘T brings it back.
+        case "closeGroup":
+            if let group = current.flatMap({ store.groupToClose(with: $0) }) { main.closeGroupAsking(group, closing: true) } else { NSSound.beep() }
         case "resetTab": if let c = current { main.resetPinnedTab(c) }
         case "unloadTab": if let c = current { main.unloadTab(c) }
         case "muteTab":

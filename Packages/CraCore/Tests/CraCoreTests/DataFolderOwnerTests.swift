@@ -24,6 +24,15 @@ struct DataFolderOwnerTests {
         #expect(DataFolderOwner.isFree(lockTarget: "victors-mac-book-321", host: "victors-mac-book", me: 777) { alive.contains($0) })
     }
 
+    /// A launch that ends unready was handed to the Cra on its folder, or it failed: a dialog only for the second.
+    @Test func theOtherCraOnTheFolderIsTheOneThatGotTheLaunch() {
+        func other(_ lock: String?) -> Int32? { DataFolderOwner.other(lockTarget: lock, host: "mac-book", me: 777) { alive.contains($0) } }
+        #expect(other("mac-book-500") == 500)
+        #expect(other(nil) == nil && other("mac-book-777") == nil, "no lock, or our own")
+        #expect(other("mac-book-321") == nil, "left by a Cra that crashed")
+        #expect(other("other-500") == nil && other("garbage") == nil)
+    }
+
     @Test func anotherHostOrAnUnreadableLockCountsAsHeld() {
         #expect(!DataFolderOwner.isFree(lockTarget: "other-321", host: "mac", me: 777) { alive.contains($0) })
         #expect(!DataFolderOwner.isFree(lockTarget: "garbage", host: "mac", me: 777) { alive.contains($0) })

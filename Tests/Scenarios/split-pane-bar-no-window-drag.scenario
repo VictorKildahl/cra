@@ -1,0 +1,30 @@
+# promise: #2711
+# In a split view, dragging a pane's toolbar reorders the pane instead of moving the window. The toolbar sits inside
+# macOS's hidden title-bar band, so without excluding itself from WindowServer's title-bar drag region, dragging a split
+# pane's toolbar moved the whole browser window along with the lifted pane card (GitHub #2711).
+# A lone pane's toolbar still stands in for the title bar so dragging it moves the window.
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?paneBarTitlebarDrag=single pane bar titlebar drag single: panes=1 excluded=0 dragRegion=1$
+
+# Horizontal split: both pane toolbars are excluded from the title-bar window-move region.
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+until-log cra://debug?paneBarTitlebarDrag=horizontal pane bar titlebar drag horizontal: panes=2 excluded=1,1 dragRegion=0,0$
+
+# Vertical split: the top pane's toolbar stays in the title-bar band and keeps the exclusion.
+cra://action/flipSplitOrientation
+until-log cra://debug?paneBarTitlebarDrag=vertical pane bar titlebar drag vertical: panes=2 excluded=1,1 dragRegion=0,0$
+
+# Edge to edge: the toolbar reaches the window's top edge and stays excluded in a split.
+cra://debug?edgeToEdgeSetting=on
+until-log cra://debug?paneBarTitlebarDrag=edge pane bar titlebar drag edge: panes=2 excluded=1,1 dragRegion=0,0$
+
+# Closing back to one pane restores the title-bar window-move region on the lone toolbar.
+cra://debug?edgeToEdgeSetting=off
+cra://action/closeSplitPane
+until-log cra://debug?paneBarTitlebarDrag=closed pane bar titlebar drag closed: panes=1 excluded=0 dragRegion=1$

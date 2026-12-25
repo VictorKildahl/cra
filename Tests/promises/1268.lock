@@ -1,0 +1,10 @@
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsDarkerInItsOwnHueUntilItReadsOnALightSpace  e7b2ae2a2985
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsLighterInItsOwnHueUntilItReadsOnAMidToneSpace  2de10da9113e
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameOnALightImportedThemeIsJudgedOverTheBackdropItHas  23bec116340a
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameOverAGradientReadsWhereTheSidebarEnds  ceea23172195
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameReadsOnBothEndsOfAPagesColorFadingIntoTheGlass  9b7fc7584855
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameThatAlreadyReadsStaysDiasOwn  1c8d7a4c525e
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::diasDarkNamesStayDiasOnEveryDarkSpaceDiaDraws  1b7a10619375
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows  1de18c18124c
+#1268  Tests/Scenarios/tab-group-name-contrast.scenario  2c78265be2ad
+#1268  Tests/Scenarios/tab-group-name-gradient.scenario  f6ead01c2598

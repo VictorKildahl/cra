@@ -3,6 +3,19 @@ import Testing
 
 /// Chromium's pages read and type as cra://, as Arc's do as arc:// (GitHub #944).
 struct ChromePageAddressTests {
+    @Test func commandBarPreviewPreservesGraphemesAndTruncationBoundaries() {
+        for prefix in ["https://www.", "http://www.", "https://", "http://", ""] {
+            for chunk in ["a", "e\u{301}", "👩‍🚀", "\r\n"] {
+                for length in [0, 67, 70, 71, 72, 73, 2048] {
+                    let content = String(repeating: chunk, count: length)
+                    let expected = length > 70 ? String(content.prefix(67)) + "…" : content
+                    #expect(ChromePageAddress.commandBarPreview(prefix + content + "/") == expected)
+                }
+            }
+        }
+        #expect(ChromePageAddress.commandBarPreview("chrome://settings/") == "cra://settings")
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func chromiumPagesShowAsCra() {
         #expect(ChromePageAddress.display("chrome://settings/searchEngines") == "cra://settings/searchEngines")

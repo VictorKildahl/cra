@@ -95,6 +95,18 @@ struct LittleWindowRaiseTests {
         #expect(LittleWindowRaise.pickedInStageManager(pointer: pointer, stack: stack, realSizes: Self.realSizes, pid: Self.cra))
     }
 
+    /// #2701 (macOS 27.2.1): the first click on Cra in the strip swung its window out and put it back behind Chrome, which
+    /// fills the stage and lies over most of the strip. Read off the reporter's recording, 1920 x 1080: the pointer is on the
+    /// part of the thumbnail left of Chrome. The same click a little to the right is in Chrome, where it can be a link's.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2701"))
+    func aClickOnTheStripsVisibleEdgeBesideALargeWindowIsNoLink() {
+        let real = [10: CGSize(width: 1636, height: 1040)]
+        let stack = [StackedWindow(number: 30, pid: Self.slack, bounds: CGRect(x: 82, y: 0, width: 1790, height: 1010)),
+                     StackedWindow(number: 10, pid: Self.cra, bounds: CGRect(x: 8, y: 705, width: 225, height: 200))]
+        #expect(LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 57, y: 835), stack: stack, realSizes: real, pid: Self.cra))
+        #expect(!LittleWindowRaise.pickedInStageManager(pointer: CGPoint(x: 120, y: 835), stack: stack, realSizes: real, pid: Self.cra))
+    }
+
     /// A link clicked in the app on the stage: the pointer is in that app's window, also where it lies over the strip.
     @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func aLinkClickedWithStageManagerOnIsStillALink() {

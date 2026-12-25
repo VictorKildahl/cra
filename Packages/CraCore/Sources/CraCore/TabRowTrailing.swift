@@ -5,12 +5,16 @@ import CoreGraphics
 /// leaves the name (and the subtitle under it, which shares it).
 ///
 /// Arc 1.171 (GitHub #139): the close button is a 24 pt square ending 6 pt before the fill's end; the
-/// unread dot and a peek badge sit centred where it shows. Two controls are 11 pt apart.
+/// unread dot sits centred where it shows. Two controls are 11 pt apart. A peek badge has the last place, in a
+/// 24 pt slot of its own, at rest and on hover, and the close button comes in before it.
 public enum TabRowTrailing {
     /// The last control's slot ends this far before the row's end (the fill's end).
     public static let endInset: CGFloat = 6
     /// Between two trailing controls.
     public static let controlGap: CGFloat = 11
+    /// From the close button, or the unread dot in its slot, to a peek badge's 16 pt icon: 2 pt between their 24 pt
+    /// boxes, as in Arc (#944).
+    public static let peekGap: CGFloat = 6
     /// The name's box (before `SidebarText.inset` widens the label) to the first control: 13 pt of
     /// air from the label's box, as in Arc (GitHub #243). It was 26, a gap kept from when a 22 pt
     /// "back to pinned page" button also sat before the close button.
@@ -42,15 +46,16 @@ public enum TabRowTrailing {
         public var textWidth: CGFloat
     }
 
-    /// The controls a tab's row shows at rest, leading to trailing, each in the close button's slot: the agent face, a
-    /// peek badge and the unread dot. The close button and "Share this tab instead" come with the pointer, so a row at
+    /// The controls a tab's row shows at rest, leading to trailing, each in the close button's slot: the agent face, the
+    /// unread dot and a peek badge. The close button and "Share this tab instead" come with the pointer, so a row at
     /// rest shows neither. Give each control's own width, nil for one the row does not show.
     ///
     /// Responsive tab titles ask the model for about this width, never the hovered one: on hover the close button
     /// takes the slot the dot or the face sits in, so the name's box is the same either way.
     public static func restingControls(agentFace: CGFloat?, peekBadge: CGFloat?, unreadDot: CGFloat?,
                                        slot: CGFloat) -> [Control] {
-        [agentFace, peekBadge, unreadDot].compactMap { $0 }.map { Control(width: $0, slot: slot) }
+        [agentFace.map { Control(width: $0, slot: slot) }, unreadDot.map { Control(width: $0, slot: slot, gapAfter: peekGap) },
+         peekBadge.map { Control(width: $0, slot: slot) }].compactMap { $0 }
     }
 
     /// `controls` leading to trailing; `textX` is where the name starts, in the row's coordinates.

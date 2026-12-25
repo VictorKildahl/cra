@@ -32,6 +32,8 @@ public enum MCPCommandLine {
         case close(session: String?)
         /// `keepalive [session] <seconds>`: set or extend keepalive TTL for a caller-owned session.
         case keepalive(session: String?, seconds: TimeInterval)
+        /// Open one or more local files or URLs directly in Cra via macOS (`cra <file-or-url> [...]` or `cra open ...`).
+        case open([URL])
     }
 
     /// How long a command waits for Cra's answer by default: longer than the longest call Cra allows (page_batch, 600 s).
@@ -92,7 +94,9 @@ public enum MCPCommandLine {
     }
 
     public static let help = """
-        Usage: cra [options] <tool> [name=value ...]
+        Usage: cra <file-or-url> [...]
+               cra open <file-or-url> [...]
+               cra [options] <tool> [name=value ...]
                cra <tool> '{"name": "value"}'
                cra <tool> -               the arguments as one JSON object on stdin
                cra tools          every tool the running Cra offers (add --schema for full JSON schemas and annotations)
@@ -108,7 +112,9 @@ public enum MCPCommandLine {
         cra is Cra --cli (/Applications/Cra.app/Contents/MacOS/Cra --cli) until Settings ▸ AI ▸ Agents ▸ Command line installs it.
         It uses the running Cra, with Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra on.
         Numbers, true/false, JSON arrays (or comma-separated lists) and JSON objects are read by the tool's argument types.
-        Example: cra tab_open url=https://example.com
+        Example: cra ./report.html
+                 cra https://example.com
+                 cra tab_open url=https://example.com
                  cra page_read tabId=<id from tab_open>
         Commands one after another share a session for 30 seconds: the windowless pages, split panes and console logs
         they started stay. --session NAME (or CRA_SESSION) keeps independent work apart.
@@ -136,6 +142,9 @@ public enum MCPCommandLine {
         Subcommand(name: "help", aliases: ["-h", "--help"],
                    usage: "Usage: cra help [tool]",
                    description: "Show general help, a subcommand's usage, or one tool's arguments."),
+        Subcommand(name: "open", aliases: [],
+                   usage: "Usage: cra open <file-or-url> [...]",
+                   description: "Open one or more local files or URLs directly in Cra."),
         Subcommand(name: "tools", aliases: [],
                    usage: "Usage: cra tools [--schema]",
                    description: "List every tool the running Cra offers (add --schema for full JSON schemas and annotations)."),
@@ -180,7 +189,10 @@ public enum MCPCommandLine {
 
     /// The options before the tool, then the command. CRA_SESSION names the session when `--session` doesn't.
     public static func invocation(_ words: [String], environment: [String: String],
-                                  stdin: () -> String? = { nil }) -> Result<Invocation, Failure> {
+                                  stdin: () -> String? = { nil },
+                                  currentDirectory: String = FileManager.default.currentDirectoryPath,
+                                  homeDirectory: String = NSHomeDirectory(),
+                                  fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Invocation, Failure> {
         var rest = words[...]
         var json = false, compact = MCPCommandLineCompact.isEnabled(environment: environment), waits = true, timeout = defaultTimeout
         var version = false, nonVersionOption = false
@@ -242,6 +254,19 @@ public enum MCPCommandLine {
             }
             return .success(Invocation(command: .version, json: json))
         }
+        let restWords = Array(rest)
+        let isOpenRequest = isDirectOpenInvocation(restWords, currentDirectory: currentDirectory,
+                                                   homeDirectory: homeDirectory, fileExists: fileExists)
+        if isOpenRequest {
+            guard !nonVersionOption else {
+                return .failure(Failure(message: "Options --compact, --session, --keep, --timeout and --no-wait apply to MCP commands, not opening files or URLs.",
+                                        json: json))
+            }
+            return parse(restWords, stdin: stdin, currentDirectory: currentDirectory,
+                         homeDirectory: homeDirectory, fileExists: fileExists)
+                .map { Invocation(command: $0, json: json) }
+                .mapError { Failure(message: $0.message, json: json) }
+        }
         if keep == nil, let envKeepError {
             return .failure(Failure(message: envKeepError, json: json))
         }
@@ -249,13 +274,17 @@ public enum MCPCommandLine {
             return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(session)",
                                     json: json))
         }
-        return parse(Array(rest), stdin: stdin)
+        return parse(restWords, stdin: stdin, currentDirectory: currentDirectory,
+                     homeDirectory: homeDirectory, fileExists: fileExists)
             .map { Invocation(command: $0, json: json, compact: compact && !json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits) }
             .mapError { Failure(message: $0.message, json: json) }
     }
 
     /// What the words after `--cli` ask for.
-    public static func parse(_ words: [String], stdin: () -> String? = { nil }) -> Result<Command, Failure> {
+    public static func parse(_ words: [String], stdin: () -> String? = { nil },
+                             currentDirectory: String = FileManager.default.currentDirectoryPath,
+                             homeDirectory: String = NSHomeDirectory(),
+                             fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Command, Failure> {
         guard let first = words.first else { return .success(.help) }
         if let sub = subcommand(first) {
             switch sub.name {
@@ -265,6 +294,13 @@ public enum MCPCommandLine {
                 let target = words[1]
                 if let targetSub = subcommand(target) { return .success(.usage(targetSub.name)) }
                 return schema(target) == nil ? .failure(unknown(target)) : .success(.usage(target))
+            case "open":
+                if words == ["open", "-h"] || words == ["open", "--help"] { return .success(.usage("open")) }
+                var targets = Array(words.dropFirst())
+                if targets.first == "--" { targets.removeFirst() }
+                guard !targets.isEmpty else { return .failure(Failure(message: sub.usage)) }
+                return resolveOpenTargets(targets, currentDirectory: currentDirectory,
+                                          homeDirectory: homeDirectory, fileExists: fileExists)
             case "tools":
                 if words.count == 1 { return .success(.tools()) }
                 if words == ["tools", "--schema"] { return .success(.tools(schema: true)) }
@@ -317,7 +353,14 @@ public enum MCPCommandLine {
                 break
             }
         }
-        guard let schema = schema(first) else { return .failure(unknown(first)) }
+        guard let schema = schema(first) else {
+            if looksLikeOpenTarget(first, currentDirectory: currentDirectory,
+                                   homeDirectory: homeDirectory, fileExists: fileExists) {
+                return resolveOpenTargets(words, currentDirectory: currentDirectory,
+                                          homeDirectory: homeDirectory, fileExists: fileExists)
+            }
+            return .failure(unknown(first))
+        }
         var rest = Array(words.dropFirst())
         let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
         var arguments: [String: Any] = [:]
@@ -387,7 +430,7 @@ public enum MCPCommandLine {
         let ready: [String: Any] = ["jsonrpc": "2.0", "method": "notifications/initialized"]
         let ask: [String: Any]
         switch command {
-        case .help, .usage, .skill, .schema, .install, .version, .doctorMCP: return []
+        case .help, .usage, .skill, .schema, .install, .version, .doctorMCP, .open: return []
         case .tools: ask = ["jsonrpc": "2.0", "id": 2, "method": "tools/list"]
         case .call(let name, let json):
             let arguments = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? [:]
@@ -566,6 +609,160 @@ public enum MCPCommandLine {
         let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + subcommands.map(\.name)
         let guess = nearest(name, among: names).map { " Did you mean \($0)?" } ?? ""
         return Failure(message: "Cra has no tool \(name).\(guess) `cra tools` lists them.")
+    }
+
+    // MARK: Opening local files and URLs directly (`cra <file-or-url> [...]`, `cra open <file-or-url> [...]`)
+
+    private static let hierarchicalOpenableSchemes: Set<String> = [
+        "http", "https", "file", "cra",
+    ]
+    /// Schemes Cra generates as `scheme:<payload>` (and also accepts with optional leading slashes).
+    private static let opaqueOpenableSchemes: Set<String> = [
+        "ext+container", "cra-boost", "cra-easel",
+    ]
+    private static let rejectedOpaqueSchemes: Set<String> = [
+        "javascript", "data", "mailto", "about", "blob", "vbscript",
+    ]
+
+    /// JSON result payload for `cra --json <file-or-url>` and `cra --json open <file-or-url>`.
+    public static func openResultJSON(for urls: [URL]) -> String {
+        let object: [String: Any] = ["opened": urls.map(\.absoluteString)]
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]))
+            ?? Data("{\"opened\":[]}".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func isDirectOpenInvocation(_ words: [String], currentDirectory: String,
+                                               homeDirectory: String, fileExists: (String) -> Bool) -> Bool {
+        guard let first = words.first else { return false }
+        if first == "open" {
+            return words != ["open", "-h"] && words != ["open", "--help"]
+        }
+        if subcommand(first) != nil || schema(first) != nil { return false }
+        return looksLikeOpenTarget(first, currentDirectory: currentDirectory,
+                                   homeDirectory: homeDirectory, fileExists: fileExists)
+    }
+
+    private static func explicitURLScheme(_ word: String) -> (scheme: String, hasAuthorityPrefix: Bool)? {
+        guard let colon = word.firstIndex(of: ":"), colon != word.startIndex else { return nil }
+        let rawScheme = word[..<colon]
+        guard let first = rawScheme.unicodeScalars.first,
+              (65...90).contains(first.value) || (97...122).contains(first.value) else { return nil }
+        for scalar in rawScheme.unicodeScalars.dropFirst() {
+            let v = scalar.value
+            let valid = (65...90).contains(v) || (97...122).contains(v) || (48...57).contains(v)
+                || v == 43 || v == 45 || v == 46
+            if !valid { return nil }
+        }
+        let afterColon = word[word.index(after: colon)...]
+        return (rawScheme.lowercased(), afterColon.hasPrefix("//"))
+    }
+
+    private static func isOpenableScheme(_ scheme: String, hasAuthorityPrefix: Bool) -> Bool {
+        opaqueOpenableSchemes.contains(scheme) || (hasAuthorityPrefix && hierarchicalOpenableSchemes.contains(scheme))
+    }
+
+    private static func isRejectedScheme(_ scheme: String, hasAuthorityPrefix: Bool) -> Bool {
+        hasAuthorityPrefix || rejectedOpaqueSchemes.contains(scheme)
+    }
+
+    private static func looksLikePath(_ word: String) -> Bool {
+        word == "." || word == ".." || word == "~"
+            || word.hasPrefix("/") || word.hasPrefix("./") || word.hasPrefix("../") || word.hasPrefix("~/")
+            || word.contains("/")
+    }
+
+    private static func localFileURL(for raw: String, currentDirectory: String, homeDirectory: String) -> URL {
+        let expanded: String
+        if raw == "~" {
+            expanded = homeDirectory
+        } else if raw.hasPrefix("~/") {
+            expanded = homeDirectory + String(raw.dropFirst())
+        } else {
+            expanded = raw
+        }
+        if expanded.hasPrefix("/") {
+            return URL(fileURLWithPath: expanded, isDirectory: false).standardizedFileURL.absoluteURL
+        }
+        let base = URL(fileURLWithPath: currentDirectory, isDirectory: true)
+        return URL(fileURLWithPath: expanded, isDirectory: false, relativeTo: base).standardizedFileURL.absoluteURL
+    }
+
+    private static func looksLikeOpenTarget(_ word: String, currentDirectory: String,
+                                            homeDirectory: String, fileExists: (String) -> Bool) -> Bool {
+        guard !word.isEmpty else { return false }
+        if let parsed = explicitURLScheme(word) {
+            if isOpenableScheme(parsed.scheme, hasAuthorityPrefix: parsed.hasAuthorityPrefix)
+                || isRejectedScheme(parsed.scheme, hasAuthorityPrefix: parsed.hasAuthorityPrefix) {
+                return true
+            }
+        }
+        if looksLikePath(word) { return true }
+        return fileExists(localFileURL(for: word, currentDirectory: currentDirectory, homeDirectory: homeDirectory).path)
+    }
+
+    private static func resolveOpenTargets(_ targets: [String], currentDirectory: String,
+                                           homeDirectory: String, fileExists: (String) -> Bool) -> Result<Command, Failure> {
+        var resolved: [URL] = []
+        resolved.reserveCapacity(targets.count)
+        for target in targets {
+            switch resolveOpenTarget(target, currentDirectory: currentDirectory,
+                                     homeDirectory: homeDirectory, fileExists: fileExists) {
+            case .success(let url): resolved.append(url)
+            case .failure(let failure): return .failure(failure)
+            }
+        }
+        return .success(.open(resolved))
+    }
+
+    private static func resolveOpenTarget(_ raw: String, currentDirectory: String,
+                                          homeDirectory: String, fileExists: (String) -> Bool) -> Result<URL, Failure> {
+        guard !raw.isEmpty else {
+            return .failure(Failure(message: "Can't open an empty path or URL."))
+        }
+        if let parsed = explicitURLScheme(raw),
+           isOpenableScheme(parsed.scheme, hasAuthorityPrefix: parsed.hasAuthorityPrefix) {
+            guard let url = URL(string: raw) else {
+                return .failure(Failure(message: "Invalid URL: \(raw)"))
+            }
+            switch parsed.scheme {
+            case "http", "https":
+                guard let host = url.host, !host.isEmpty else {
+                    return .failure(Failure(message: "Invalid URL: \(raw)"))
+                }
+                return .success(url)
+            case "file":
+                guard url.isFileURL,
+                      (url.host ?? "").isEmpty || url.host?.lowercased() == "localhost" else {
+                    return .failure(Failure(message: "Invalid URL: \(raw)"))
+                }
+                guard !url.path.isEmpty, fileExists(url.path) else {
+                    return .failure(Failure(message: "File not found: \(raw)"))
+                }
+                return .success(url)
+            case "ext+container", "cra-boost", "cra-easel":
+                let payload = raw.dropFirst(parsed.scheme.count + 1).drop(while: { $0 == "/" })
+                guard !payload.isEmpty else {
+                    return .failure(Failure(message: "Invalid URL: \(raw)"))
+                }
+                return .success(url)
+            default:
+                let body = raw.dropFirst(parsed.scheme.count + 3)
+                guard !body.isEmpty else {
+                    return .failure(Failure(message: "Invalid URL: \(raw)"))
+                }
+                return .success(url)
+            }
+        }
+        let candidate = localFileURL(for: raw, currentDirectory: currentDirectory, homeDirectory: homeDirectory)
+        if fileExists(candidate.path) {
+            return .success(candidate)
+        }
+        if let parsed = explicitURLScheme(raw),
+           isRejectedScheme(parsed.scheme, hasAuthorityPrefix: parsed.hasAuthorityPrefix) {
+            return .failure(Failure(message: "Cra can't open URLs with the \(parsed.scheme): scheme."))
+        }
+        return .failure(Failure(message: "File not found: \(raw)"))
     }
 
     /// The closest name to a mistyped one, when it is close: at most a third of its letters apart, or two.

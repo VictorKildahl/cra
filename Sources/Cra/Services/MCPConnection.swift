@@ -122,8 +122,10 @@ enum MCPConnection {
 
     /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
     /// failed. Runs before AppKit/Chromium initialization, like the bridge. `path` is lazy so local-only commands
-    /// (help, doctor) never create the data folder on disk.
-    static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
+    /// (help, doctor, open) never create the data folder on disk.
+    static func command(_ words: [String], path: @autoclosure () -> String,
+                        readOnlyPath: (() -> String)? = nil,
+                        openURLs: (([URL]) -> (error: String?, exit: MCPCommandLine.Exit))? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
         func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil, command: MCPCommandLine.Command? = nil) -> Never {
             let text: String
@@ -138,7 +140,9 @@ enum MCPConnection {
                     }
                 }.joined(separator: "\n"))
             }
-            _ = write(Data((text + "\n").utf8), to: status == .ok || json ? STDOUT_FILENO : STDERR_FILENO)
+            if json || !printed.isEmpty {
+                _ = write(Data((text + "\n").utf8), to: status == .ok || json ? STDOUT_FILENO : STDERR_FILENO)
+            }
             exit(status.rawValue)
         }
         let invocation: MCPCommandLine.Invocation
@@ -170,6 +174,13 @@ enum MCPConnection {
             let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
             let output = MCPCommandLine.doctorOutput(for: report, json: json)
             finish(output.printed, report.exit, json: json, structuredContent: output.structuredContent)
+        case .open(let urls):
+            let result = openURLs?(urls) ?? openInCra(urls, socketPath: readOnlyPath?() ?? path(), environment: environment)
+            if let error = result.error {
+                finish([.text(error)], result.exit, json: json, command: invocation.command)
+            }
+            let printed: [MCPCommandLine.Printed] = json ? [.text(MCPCommandLine.openResultJSON(for: urls))] : []
+            finish(printed, .ok, json: json, command: invocation.command)
         case .tools, .call, .sessions, .close, .keepalive: break
         }
         let socketPath = path()
@@ -187,6 +198,35 @@ enum MCPConnection {
             }
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+
+    /// Hands local files or URLs to the Cra this command belongs to, bypassing MCP so local `file://` targets open without
+    /// relaxing agent restrictions or requiring MCP to be enabled. Through /usr/bin/open, for openCraHidden's reasons:
+    /// NSWorkspace makes this command an app of the same bundle in Launch Services, beside the Cra it hands the page to.
+    static func openInCra(_ urls: [URL], socketPath: String,
+                          environment: [String: String] = ProcessInfo.processInfo.environment)
+        -> (error: String?, exit: MCPCommandLine.Exit) {
+        guard let context = appContext(socketPath: socketPath, environment: environment) else {
+            return ("Cra couldn't locate its app bundle to open the requested target.", .unreachable)
+        }
+        guard runOpen(MCPAgentLaunch.openArguments(bundle: context.bundle.path, dataFolder: context.folder,
+                                                   copies: context.copies, othersRun: context.othersRun, urls: urls)) else {
+            return ("Cra couldn't open the requested target.", .failed)
+        }
+        return (nil, .ok)
+    }
+
+    /// Runs /usr/bin/open with `arguments` and waits for it; whether it did what it was asked.
+    private static func runOpen(_ arguments: [String]) -> Bool {
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = arguments
+        open.standardOutput = FileHandle.nullDevice
+        open.standardError = FileHandle.nullDevice
+        let ended = ProcessExit(open)
+        do { try open.run() } catch { return false }
+        ended.wait()
+        return open.terminationStatus == 0
     }
 
     /// One command's connection: initialize, the call, its answer (images saved to private files).
@@ -271,6 +311,8 @@ enum MCPConnection {
         let bundle: URL
         let folder: String?
         let copies: MCPAgentLaunch.Copies
+        /// Whether a copy runs on another data folder too.
+        let othersRun: Bool
         let agentsOn: Bool
     }
 
@@ -289,7 +331,8 @@ enum MCPConnection {
         let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
         // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
         let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
-        return AppContext(bundle: bundle, folder: folder, copies: copies, agentsOn: agentsOn)
+        return AppContext(bundle: bundle, folder: folder, copies: copies,
+                          othersRun: MCPAgentLaunch.othersRun(running: running, wanted: folder, defaultFolder: defaultFolder), agentsOn: agentsOn)
     }
 
     /// What the bridge does when the socket at `path` doesn't answer with `error` (MCPAgentLaunch.afterConnectFailed),
@@ -488,20 +531,11 @@ enum MCPConnection {
         // Services, and when the bridge exits macOS brings the Cra it opened to the front, which then takes it for the
         // user's (MCPAutoQuit) and never quits. -g keeps it in the background, -j hidden. -n with a copy on another data
         // folder running: without it Launch Services hands the request to that copy, and nothing opens.
-        let open = Process()
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         var arguments = newCopy ? ["-n", "-g", "-j"] : ["-g", "-j"]
         for (key, value) in environment.sorted(by: { $0.key < $1.key }) {
             arguments += ["--env", key + "=" + value]
         }
-        arguments += ["-a", bundle.path]
-        open.arguments = arguments
-        open.standardOutput = FileHandle.nullDevice
-        open.standardError = FileHandle.nullDevice
-        let ended = ProcessExit(open)
-        do { try open.run() } catch { return false }
-        ended.wait()
-        return open.terminationStatus == 0
+        return runOpen(arguments + ["-a", bundle.path])
     }
 
     /// The socket of the Cra listening at `path`, or nil when none does and the bridge would open one: then the bridge

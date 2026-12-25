@@ -70,7 +70,8 @@ struct CoverStep: View {
 
 // MARK: - Privacy (Dia's DisclosureView)
 
-/// Dia's two checkboxes: the ad blocker, and sharing to help improve the browser, with "Learn more
+/// Dia's two checkboxes: the ad blocker, here Standard or Strict, one at a time or neither (#2694), and sharing to
+/// help improve the browser, with "Learn more
 /// about our commitment to privacy." under them. Cra's sharing row is unticked until the user
 /// ticks it, where Dia's is ticked.
 struct PrivacyStep: View {
@@ -108,19 +109,28 @@ extension PrivacyStep {
     }
 
     static var rows: [Row] {
-        [Row(id: "adaway", symbol: "hand.raised.fill", title: L10n.tr("Enable AdAway"),
-             caption: L10n.tr("Block ads and trackers with an offline list."), isOn: \.adAwayEnabled),
-         Row(id: "anudeep", symbol: "hand.raised.fill", title: L10n.tr("Enable Anudeep’s Blacklist"),
-             caption: L10n.tr("Block additional advertising and tracking servers."), isOn: \.anudeepEnabled),
+        [Row(id: "standard", symbol: "hand.raised.fill", title: L10n.tr("Standard ad blocking"),
+             caption: L10n.tr("Well-known ads and trackers. Rarely breaks a page."), isOn: \.blocksAdsStandard),
+         Row(id: "strict", symbol: "hand.raised.fingers.spread.fill", title: L10n.tr("Strict ad blocking"),
+             caption: L10n.tr("Catches more. A page may break now and then."), isOn: \.blocksAdsStrict),
          Row(id: "sharing", symbol: "chart.bar.fill", title: L10n.tr("Help improve Cra by sharing usage stats"),
              caption: L10n.tr("And crash reports. Never the sites you visit."), isOn: \.sharesToImproveCra)]
     }
 
     private func view(of row: Row) -> some View {
-        SelectableRow(c: c, checked: model[keyPath: row.isOn], toggle: { model[keyPath: row.isOn].toggle() }) {
+        SelectableRow(c: c, checked: model[keyPath: row.isOn], toggle: { toggle(row) }) {
             RowSymbol(name: row.symbol, c: c)
             RowTitle(title: row.title, caption: row.caption, c: c, captionLines: 2)
         }
+    }
+
+    private func toggle(_ row: Row) { model[keyPath: row.isOn].toggle() }
+
+    /// For scenarios: a click on the row named `id` (any other name clicks none), then the rows with a tick (#2694).
+    func debugTick(_ id: String) -> String {
+        if let row = Self.rows.first(where: { $0.id == id }) { toggle(row) }
+        let ticked = Self.rows.filter { model[keyPath: $0.isOn] }.map(\.id)
+        return "ticked=\(ticked.isEmpty ? "none" : ticked.joined(separator: ","))"
     }
 
     /// For scenarios: the width each row wants with its texts on one line, and the rows wider than the column, whose

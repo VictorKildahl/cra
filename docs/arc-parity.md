@@ -231,6 +231,12 @@ site's player shows, above the scrubber while the controls are up. The site's ow
 come from a standard text track, or from the player's own text on YouTube and Prime Video (`PictureInPictureCaptions`,
 scenario pip-subtitles). Safari's Engine uses the system's window, unchanged.
 
+Cra's own, not in Arc (Victor's yes, 25 Dec 2026, #2680): Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture
+away at the screen's edge", off by default. A drag well past the left or right edge leaves a strip of the window in sight and
+the video playing; a click on the strip, or a drag of it into the screen, brings the window back where it was. With the
+switch off, a flick and at the other edges the window goes into a corner, as Arc's does (`PictureInPictureTuck`, scenario
+pip-tuck-edge).
+
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
 shows a shorter title of two words or more that the Mac's Apple Intelligence model writes for about that width. A drag
@@ -338,7 +344,8 @@ with no color of its own draws the nearest color around it and follows it, and a
 Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
 measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
 color's own tone laid over the space at its own share, about 15 % on a dark space and 12 to 19 % on a light one
-(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
+(`GroupColor.look`). A name under 3 : 1 on its card keeps its hue and gets lighter on a dark space or darker on a light
+one, only until it reads (`GroupColor.title`, #1268). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
 Discussion #915) closes the menu and opens a picker beside the group: a Back button to the menu, a saturation and
 brightness square over a hue strip, the color's Display P3 hex, which takes one typed, More Colors… for the macOS color
 panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed
@@ -435,7 +442,11 @@ and Archive Tabs in the menu of picked tabs do the same, and a tab's ✕ leaves 
 scenario tab-group-command-w). After a group's ✕, Close or ⌘W on its last tab, one ⇧⌘T or ⌘Z brings the whole group back
 in its place with its tabs and the groups inside it, as after a ⌘-click group's ✕; after Delete on a pinned group, ⇧⌘T
 brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
-`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). Tabs picked with
+`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). File ▸ Close
+Group, which neither Arc nor Dia has, does what Close in the menu of the open tab's group does: the innermost group
+around the tab, or around its split, goes with every tab in it. The command bar has it too. It has no key until one is
+set. It is dimmed for a tab in no group, in a pinned group, whose menu says Delete, or in a live folder, and with cards
+off it isn't there (`TabGroupEdits.groupToClose`, scenario tab-group-close-command). Tabs picked with
 ⌘/⇧-click get New Group with N Tabs in place of Arc's New Folder with N Items: a group in the first pick's place in
 Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). The
 New Group with Tab shortcut and command bar action group every picked row in sidebar order too, clearing the picks so

@@ -128,7 +128,9 @@ nothing. Try the words with `scripts/discord-release.py ios --dry-run`, or
 Each post tags one role on its last line, the ones people pick for release alerts when they join:
 #announcements tags Release Alerts ("All releases"), 💻・macos tags macOS and 📱・ios tags iOS. The
 role ids are in `scripts/discord-release.py`. Members can't mention those roles, so the tag pings
-only while the Cra bot has "Mention @everyone, @here and All Roles" in the three channels.
+only while the Cra bot's role has "Mention @everyone, @here and All Roles" in the three channels
+(allowed on each channel since 25 Dec 2026). Without it Discord takes the post and pings nobody, so
+the run then fails and names the channel; the posts are out, and running it again posts nothing.
 
 ### Sponsors in the release notes
 
