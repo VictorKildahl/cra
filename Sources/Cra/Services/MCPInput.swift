@@ -41,7 +41,7 @@ final class MCPInput {
     private var errorCode: MCPError.Code?
     private var dragIntercepted = false
     private var choosersIntercepted = false
-    private var mouseDown = false
+    private var mouseDownButton: String?
     private var heldKey: [String: Any]?
     private(set) var touched: (node: Int, document: String, value: String)?
     private(set) var position: CGPoint
@@ -916,7 +916,7 @@ final class MCPInput {
         if watching { try await pause(MCPAgentPresence.dwell) }
         pointer?.pressed()
         for count in 1...clickCount {
-            mouseDown = true
+            mouseDownButton = button
             dispatched = true
             _ = try await call("Input.dispatchMouseEvent", ["type": "mousePressed", "x": point.x, "y": point.y, "modifiers": mouseModifiers,
                                                            "button": button, "buttons": buttons, "clickCount": count])
@@ -924,7 +924,7 @@ final class MCPInput {
             if count == clickCount { try await between?() }
             _ = try await call("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": point.x, "y": point.y, "modifiers": mouseModifiers,
                                                            "button": button, "buttons": 0, "clickCount": count])
-            mouseDown = false
+            mouseDownButton = nil
             if count < clickCount { try await pause(0.04) }
         }
     }
@@ -1148,7 +1148,7 @@ final class MCPInput {
             return content(result)
         } catch {
             // A committed navigation destroys the observer. Report that explicitly, never replay.
-            if dispatched, !mouseDown, heldKey == nil, let navigated = await navigated() { return navigated }
+            if dispatched, mouseDownButton == nil, heldKey == nil, let navigated = await navigated() { return navigated }
             throw error
         }
     }
@@ -1362,7 +1362,7 @@ final class MCPInput {
             _ = try await call("Input.setInterceptDrags", ["enabled": true])
             if watching { try await pause(MCPAgentPresence.dwell) }
             pointer?.pressed()
-            mouseDown = true; dispatched = true
+            mouseDownButton = "left"; dispatched = true
             _ = try await call("Input.dispatchMouseEvent", ["type": "mousePressed", "x": position.x, "y": position.y, "button": "left", "buttons": 1, "clickCount": 1])
             try await pace(MCPInputPlan.clickHold(Double.random(in: 0...1)))
             var dragData: [String: Any]?
@@ -1399,7 +1399,7 @@ final class MCPInput {
             _ = try await target.inspect(hit: true)
             if let dragData { _ = try await call("Input.dispatchDragEvent", ["type": "drop", "x": end.x, "y": end.y, "data": dragData]) }
             _ = try await call("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": end.x, "y": end.y, "button": "left", "buttons": 0, "clickCount": 1])
-            mouseDown = false
+            mouseDownButton = nil
             let response = try await target.function("function(){return this.counts}")
             let counts = (response["result"] as? [String: Any])?["value"] as? [String: Int] ?? [:]
             let source = try await function("function(){return this.counts}")
@@ -1436,7 +1436,7 @@ final class MCPInput {
         _ = try await call("Input.setInterceptDrags", ["enabled": true])
         if watching { try await pause(MCPAgentPresence.dwell) }
         pointer?.pressed()
-        mouseDown = true; dispatched = true
+        mouseDownButton = "left"; dispatched = true
         _ = try await call("Input.dispatchMouseEvent", ["type": "mousePressed", "x": position.x, "y": position.y, "button": "left", "buttons": 1, "clickCount": 1])
         func refuseHTMLDrag() async throws {
             guard let text = browser.interceptedDragData else { return }
@@ -1446,7 +1446,7 @@ final class MCPInput {
             }
             _ = try? await rawCall("Input.cancelDragging")
             _ = try? await rawCall("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
-            mouseDown = false
+            mouseDownButton = nil
             throw Failure(message: "The page started an HTML drag, not a stroke, so it was cancelled. Use page_drag with ref/selector and targetRef/targetSelector.")
         }
         for point in points.dropFirst() {
@@ -1460,7 +1460,7 @@ final class MCPInput {
         try await pause(0.08)
         try await refuseHTMLDrag()
         _ = try await call("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
-        mouseDown = false
+        mouseDownButton = nil
         let response = try await function("function(){return this.counts}")
         let counts = (response["result"] as? [String: Any])?["value"] as? [String: Int] ?? [:]
         var result: [String: Any] = ["status": "completed", "input": "chromium", "kind": "path", "points": points.count,
@@ -1490,13 +1490,13 @@ final class MCPInput {
             _ = try? await rawCall("Input.setInterceptDrags", ["enabled": false])
             browser.interceptedDragData = nil
         }
-        if mouseDown {
+        if let release = MCPInputPlan.cleanupMouseRelease(button: mouseDownButton) {
+            mouseDownButton = nil
             // Tell drag libraries to cancel before releasing. Pointer capture may still deliver
             // release/click to its owner; cleanup is not a rollback of already delivered input.
             _ = try? await rawCall("Input.dispatchKeyEvent", ["type": "rawKeyDown", "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27])
             _ = try? await rawCall("Input.dispatchKeyEvent", ["type": "keyUp", "key": "Escape", "code": "Escape", "windowsVirtualKeyCode": 27])
-            _ = try? await rawCall("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": -1, "y": -1,
-                                                               "button": "left", "buttons": 0, "clickCount": 1])
+            _ = try? await rawCall("Input.dispatchMouseEvent", release)
         }
         if let heldKey { _ = try? await rawCall("Input.dispatchKeyEvent", heldKey) }
         // CDP executes commands FIFO on the page's DevTools channel, so sending listener removal
