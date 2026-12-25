@@ -6810,6 +6810,8 @@ enum StoreTests {
         store.moveItem(museums, to: trip, index: nil)
         let rows = list(today)
         guard store.item(trip)?.children == [hotel, museums] else { return expect(false, "set up: Trip holds hotel and Museums") }
+        expect(store.groupToClose(with: hotel) == trip && store.groupToClose(with: museum) == museums,
+               "Close Group takes the innermost group around the open tab")
         store.deleteFolder(trip, closing: TabGroupEdits.closesWhole(belowLine: true, cards: true))
         expect(store.item(trip) == nil && store.item(museums) == nil, "set up: Close removes Trip and Museums")
         store.reopenLastClosed()

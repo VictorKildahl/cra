@@ -1,0 +1,78 @@
+# File ▸ Close Group, on "Open folders on cards": what Close in the menu of the open tab's group does. It takes the innermost
+# group, a split's for a pane, with every tab in it, asks each page first (#944), and one ⇧⌘T brings the group back whole.
+# Dimmed, and doing nothing, for a loose tab and in a pinned group, whose menu says Delete. The command bar lists it, a key
+# set in Settings ▸ Shortcuts runs it (⌃⌘G here; it has none of its own), and with cards off the File menu is Arc's.
+# The rule is CraCore's (TabGroupEditsTests.closeGroupClosesTheOpenTabsInnermostGroup).
+budget rss=900 stalls50=40
+pace 0.5
+port 47683
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed keybindings.json {"closeGroup":[{"key":"g","modifiers":1310720}]}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000003"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-23T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47683/page.html?n=overview","savedTitle":"Fixture overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47683/page.html?n=keep","savedTitle":"Fixture keep"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47683/page.html?n=cart&beforeunload=1","savedTitle":"Fixture cart"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"Museums","children":["D0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"folder":{}}},{"id":"D0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000003","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"split":{"_0":{}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47683/page.html?n=left","savedTitle":"Fixture left"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-23T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47683/page.html?n=right","savedTitle":"Fixture right"}}}}]}
+wait 3
+until-log cra://debug?todayOrder=start today order start: \S+n=keep \| Trip\{\S+n=cart&beforeunload=1 , Museums\{\[\S+n=left \+ \S+n=right\]\}\}$
+
+# A loose tab: dimmed, and nothing goes.
+cra://debug?selectTab=n=keep
+until-log cra://debug?menuRows=File&marks=1&label=loose menu rows loose: .*\|Close Window\|Close Tab\|Close Group \(off\)\|──\|
+cra://action/closeGroup
+wait 1  # nothing may change
+cra://debug?todayOrder=loose
+expect-log today order loose: \S+n=keep \| Trip\{\S+n=cart&beforeunload=1 , Museums\{\[\S+n=left \+ \S+n=right\]\}\}$
+
+# In the pinned group Project: the same.
+cra://debug?selectTab=n=overview
+until-log cra://debug?selectedTab=pinned selected tab pinned: .*n=overview
+cra://debug?menuRows=File&marks=1&label=pinned
+expect-log menu rows pinned: .*\|Close Tab\|Close Group \(off\)\|──\|
+cra://action/closeGroup
+wait 1  # nothing may change
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: Project\{\S+n=overview\}$
+
+# A pane of the split in Museums, a group in Trip: Museums goes with both panes, from the command bar, and Trip stays.
+cra://debug?selectTab=n=left
+until-log cra://debug?menuRows=File&marks=1&label=pane menu rows pane: .*\|Close Tab\|Close Group\|──\|
+cra://commandbar?query=close%20group
+wait 2  # the bar's rows, as in tab-group-new-group-split
+cra://debug?commandBarPick=Close%20Group
+expect-log command bar pick Close Group: other
+until-log cra://debug?todayOrder=inner today order inner: \S+n=keep \| Trip\{\S+n=cart&beforeunload=1\}$
+cra://action/reopenClosedTab
+until-log cra://debug?todayOrder=inner-back today order inner-back: \S+n=keep \| Trip\{\S+n=cart&beforeunload=1 , Museums\{\[\S+n=left \+ \S+n=right\]\}\}$
+
+# Trip's cart has unsaved work, so its page is asked, once it has had a click. Cancel keeps Trip and every tab in it.
+cra://debug?selectTab=n=cart
+wait 2  # the cart loads
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5  # the click reaches the page before the key does
+cra://debug?key=g,5,1310720&page=1
+wait 1.5  # the question comes up
+cra://debug?pageDialogs=ask
+expect-log page dialog ask: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log page dialogs stay: pressed Cancel
+expect-log close tab: the page asked, Cancel keeps the tab
+wait 1  # nothing may change
+cra://debug?todayOrder=stayed
+expect-log today order stayed: \S+n=keep \| Trip\{\S+n=cart&beforeunload=1 , Museums\{\[\S+n=left \+ \S+n=right\]\}\}$
+
+# Leave takes Trip, Museums and all their tabs, and one ⇧⌘T brings them all back.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+wait 0.5  # the click reaches the page before the key does
+cra://debug?key=g,5,1310720&page=1
+wait 1.5  # the question comes up
+cra://debug?pageDialogs=leave&press=Leave
+expect-log page dialogs leave: pressed Leave
+until-log cra://debug?todayOrder=left today order left: \S+n=keep$
+cra://action/reopenClosedTab
+until-log cra://debug?todayOrder=back today order back: \S+n=keep \| Trip\{\S+n=cart&beforeunload=1 , Museums\{\[\S+n=left \+ \S+n=right\]\}\}$
+
+# Cards off: no Close Group.
+cra://debug?folderCardsOn=0
+until-log cra://debug?menuRows=File&label=off menu rows off: .*\|Close Window\|Close Tab\|──\|
+reject-log fault:
+cra://debug?checkStore=1
