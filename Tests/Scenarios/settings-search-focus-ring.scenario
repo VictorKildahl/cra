@@ -1,0 +1,14 @@
+# promise: #2522
+# Settings opens without a focus ring on the top-right search button, and the search button sits inset inside
+# the title bar so macOS's 3 pt focus ring is not clipped at the top edge when moving through Settings with Tab.
+budget rss=600 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://action/settings
+until-log cra://debug?settingsFocus=open settings focus open: responder=window search=[0-9]+,[3-9][0-9]*,22x22 fits=1
+# Focusing a field, closing Settings, and reopening it clears focus back to the window.
+cra://debug?settingsSearch=peek
+until-log cra://debug?settingsFocus=searching settings focus searching: responder=.*FieldEditor
+cra://action/closeTab
+until-log cra://debug?windowState=closed window state closed: settings visible=0
+cra://action/settings
+until-log cra://debug?settingsFocus=reopened settings focus reopened: responder=window search=[0-9]+,[3-9][0-9]*,22x22 fits=1
