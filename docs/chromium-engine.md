@@ -789,6 +789,11 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     points starts over. The page's size comes from its view, so a style update no longer lays the page out.
     `cra-dark-page-frames.patch` tells the frames only when the answer changed. Scenario
     `dark-websites-delayed-light-app`.
+  - `cra-dark-site-own-theme.patch`, a flash without end (X DM, LinkedIn): force dark makes the used color scheme dark, so
+    `light-dark()` and system colours compute dark with it. LinkedIn's body, `light-dark(#f4f2ee, #000)`, was taken for a
+    dark look of its own, force dark went off, the body turned light, force dark came back on. `TryOwnDarkLook` now turns
+    force dark off and looks at the page again in one task, before anything paints, and turns it back on when the dark
+    went with it. Scenario `dark-websites-light-dark`: the body changed colour 551 times in 3 s on -27.
   - `cra-boost-tint.patch`: the tint is parsed once per page and change. Plain shapes get their colour worked out on the
     CPU, with the same result as the filter; text keeps the filter, as colour emoji ignore a colour. Scenario
     `boost-tint-emoji`.

@@ -1,5 +1,4 @@
 diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
-index 6424570..f101eeb 100644
 --- a/third_party/blink/renderer/core/css/style_engine.cc
 +++ b/third_party/blink/renderer/core/css/style_engine.cc
 @@ -34,6 +34,7 @@
@@ -27,24 +26,20 @@ index 6424570..f101eeb 100644
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/frame/settings.h"
  #include "third_party/blink/renderer/core/frame/viewport_data.h"
-@@ -4343,10 +4347,249 @@ void StyleEngine::UpdateStyleAndLayoutTree() {
+@@ -4343,8 +4347,348 @@ void StyleEngine::UpdateStyleAndLayoutTree() {
    } else {
      style_recalc_root_.Clear();
    }
 +  UpdateRootPaintsDark();
    UpdateColorSchemeBackground();
    GetStyleResolver().PropagateStyleToViewport();
- }
- 
++}
++
 +// Cra #2109: check the element's authored background before force dark paints.
-+static std::optional<bool> CraPaintsDarkBackground(const Element* element,
++static std::optional<bool> CraPaintsDarkBackground(const ComputedStyle& style,
 +                                                   Color* out_color = nullptr) {
-+  const ComputedStyle* style = element ? element->GetComputedStyle() : nullptr;
-+  if (!style) {
-+    return std::nullopt;
-+  }
 +  const Color color =
-+      style->VisitedDependentColor(GetCSSPropertyBackgroundColor());
++      style.VisitedDependentColor(GetCSSPropertyBackgroundColor());
 +  if (color.Alpha() < 0.5f) {
 +    return std::nullopt;
 +  }
@@ -53,6 +48,12 @@ index 6424570..f101eeb 100644
 +  }
 +  const SkColor4f rgb = color.toSkColor4f();
 +  return 0.2126f * rgb.fR + 0.7152f * rgb.fG + 0.0722f * rgb.fB < 0.2f;
++}
++
++static std::optional<bool> CraPaintsDarkBackground(const Element* element,
++                                                   Color* out_color = nullptr) {
++  const ComputedStyle* style = element ? element->GetComputedStyle() : nullptr;
++  return style ? CraPaintsDarkBackground(*style, out_color) : std::nullopt;
 +}
 +
 +// Cra (#2326): what the page looks like at an element under a point of the
@@ -121,7 +122,30 @@ index 6424570..f101eeb 100644
 +  return false;
 +}
 +
++// Cra: whether the page's own background (the body's when it paints one, else
++// the root's) is dark once its transitions are over.
++static bool CraPageBackgroundIsDark(const Document& document) {
++  const Element* const elements[] = {document.body(),
++                                     document.documentElement()};
++  for (const Element* element : elements) {
++    const ComputedStyle* style =
++        element ? element->GetComputedStyle() : nullptr;
++    if (!style) {
++      continue;
++    }
++    if (std::optional<bool> paints =
++            CraPaintsDarkBackground(*style->GetBaseComputedStyleOrThis())) {
++      return *paints;
++    }
++  }
++  return false;
++}
++
 +void StyleEngine::UpdateRootPaintsDark() {
++  // Cra: TryOwnDarkLook reads this update itself.
++  if (trying_own_dark_look_) {
++    return;
++  }
 +  bool candidate = false;
 +  Color bg_color;
 +  const Settings* settings = GetDocument().GetSettings();
@@ -133,6 +157,14 @@ index 6424570..f101eeb 100644
 +      page = CraPaintsDarkBackground(GetDocument().documentElement(), &bg_color);
 +    }
 +    candidate = page.value_or(false);
++  }
++  // Cra: the dark colour that only force dark gives the page (TryOwnDarkLook).
++  if (own_dark_look_refused_) {
++    if (candidate && bg_color == refused_bg_color_) {
++      candidate = false;
++    } else {
++      own_dark_look_refused_ = false;
++    }
 +  }
 +  const bool was_candidate = root_candidate_dark_;
 +  root_candidate_dark_ = candidate;
@@ -168,8 +200,58 @@ index 6424570..f101eeb 100644
 +  // Defer scheme update to its own task because style recalc is in flight.
 +  GetDocument()
 +      .GetTaskRunner(TaskType::kInternalDefault)
-+      ->PostTask(FROM_HERE, BindOnce(&StyleEngine::ColorSchemeChanged,
-+                                     WrapWeakPersistent(this)));
++      ->PostTask(FROM_HERE,
++                 BindOnce(paints_dark ? &StyleEngine::TryOwnDarkLook
++                                      : &StyleEngine::ColorSchemeChanged,
++                          WrapWeakPersistent(this)));
++}
++
++void StyleEngine::TryOwnDarkLook() {
++  Document& document = GetDocument();
++  if (!root_paints_dark_ || !document.IsActive()) {
++    ColorSchemeChanged();
++    return;
++  }
++  // Cra: force dark also makes the used color scheme dark, so light-dark() and
++  // system colours turn dark with it: LinkedIn's body is
++  // light-dark(#f4f2ee, #000). Force dark went off for that black, the body
++  // turned light, force dark came back on, and the page flashed without end.
++  // So force dark goes off and the page is looked at again within this task,
++  // before anything paints: a look that goes with force dark isn't the page's.
++  int dark = 0;
++  int light = 0;
++  bool own = false;
++  {
++    base::AutoReset<bool> trying(&trying_own_dark_look_, true);
++    ColorSchemeChanged();
++    document.UpdateStyleAndLayoutTree();
++    if (!document.IsActive()) {
++      return;
++    }
++    own = CraPageBackgroundIsDark(document);
++    if (own) {
++      // The same for the panels over a body that is dark of its own.
++      CountRootCheckPoints(dark, light, nullptr);
++    }
++  }
++  if (own && (dark + light == 0 || dark > light)) {
++    own_dark_look_refusals_ = 0;
++    return;
++  }
++  if (!own) {
++    own_dark_look_refused_ = true;
++    refused_bg_color_ = root_bg_color_;
++    root_candidate_dark_ = false;
++  }
++  // Tried again after 250 ms, then half as often each time, up to 8 s.
++  own_dark_look_retry_ = base::TimeTicks::Now() +
++                         base::Milliseconds(250 << own_dark_look_refusals_);
++  if (own_dark_look_refusals_ < 5) {
++    ++own_dark_look_refusals_;
++  }
++  root_paints_dark_ = false;
++  root_check_stable_count_ = 0;
++  ColorSchemeChanged();
 +}
 +
 +void StyleEngine::ScheduleRootPaintsDarkCheck() {
@@ -203,22 +285,16 @@ index 6424570..f101eeb 100644
 +                        delay);
 +}
 +
-+void StyleEngine::CheckRootPaintsDark() {
++void StyleEngine::CountRootCheckPoints(int& dark,
++                                       int& light,
++                                       bool* samples_changed) {
 +  Document& document = GetDocument();
 +  LocalFrameView* view = document.View();
 +  LocalFrame* frame = document.GetFrame();
-+  if (!document.IsActive() || !view || !frame || !root_candidate_dark_) {
-+    root_check_pending_ = false;
++  const gfx::Size view_size = view ? view->Size() : gfx::Size();
++  if (!frame || view_size.width() <= 0 || view_size.height() <= 0) {
 +    return;
 +  }
-+  const gfx::Size view_size = view->Size();
-+  if (view_size.width() <= 0 || view_size.height() <= 0) {
-+    last_root_check_ = base::TimeTicks::Now();
-+    root_check_pending_ = false;
-+    return;
-+  }
-+  last_root_check_width_ = view_size.width();
-+  last_root_check_height_ = view_size.height();
 +  // ElementFromPoint takes CSS pixels, so divide view size by layout zoom.
 +  const float zoom = frame->LayoutZoomFactor();
 +  const double width =
@@ -227,9 +303,6 @@ index 6424570..f101eeb 100644
 +      zoom > 0.0f ? view_size.height() / zoom : view_size.height();
 +  constexpr std::pair<double, double> kPoints[] = {
 +      {0.5, 0.5}, {0.25, 0.25}, {0.75, 0.25}, {0.25, 0.75}, {0.75, 0.75}};
-+  int dark = 0;
-+  int light = 0;
-+  bool samples_changed = false;
 +  for (size_t i = 0; i < 5; ++i) {
 +    const auto& [fx, fy] = kPoints[i];
 +    Element* hit_element = nullptr;
@@ -242,15 +315,40 @@ index 6424570..f101eeb 100644
 +        ++(hit_dark ? dark : light);
 +      }
 +    }
++    if (!samples_changed) {
++      continue;
++    }
 +    if (root_check_element_valid_[i] != hit_valid ||
 +        root_check_elements_[i].Get() != hit_element ||
 +        root_check_element_dark_[i] != hit_dark) {
-+      samples_changed = true;
++      *samples_changed = true;
 +    }
 +    root_check_elements_[i] = hit_element;
 +    root_check_element_dark_[i] = hit_dark;
 +    root_check_element_valid_[i] = hit_valid;
 +  }
++}
++
++void StyleEngine::CheckRootPaintsDark() {
++  Document& document = GetDocument();
++  LocalFrameView* view = document.View();
++  if (!document.IsActive() || !view || !document.GetFrame() ||
++      !root_candidate_dark_) {
++    root_check_pending_ = false;
++    return;
++  }
++  const gfx::Size view_size = view->Size();
++  if (view_size.width() <= 0 || view_size.height() <= 0) {
++    last_root_check_ = base::TimeTicks::Now();
++    root_check_pending_ = false;
++    return;
++  }
++  last_root_check_width_ = view_size.width();
++  last_root_check_height_ = view_size.height();
++  int dark = 0;
++  int light = 0;
++  bool samples_changed = false;
++  CountRootCheckPoints(dark, light, &samples_changed);
 +  last_root_check_ = base::TimeTicks::Now();
 +  root_check_pending_ = false;
 +  if (!root_candidate_dark_) {
@@ -263,7 +361,9 @@ index 6424570..f101eeb 100644
 +  // Darkened once, a page goes back to its own look only when nearly all of it
 +  // is dark, so a close call doesn't turn it back and forth.
 +  const bool result_dark =
-+      root_paints_dark_ ? dark > light : dark >= light + 3;
++      root_paints_dark_ ? dark > light
++                        : dark >= light + 3 &&
++                              last_root_check_ >= own_dark_look_retry_;
 +  if (result_dark != root_paints_dark_) {
 +    root_check_stable_count_ = 0;
 +    SetRootPaintsDark(result_dark);
@@ -272,12 +372,10 @@ index 6424570..f101eeb 100644
 +  } else if (root_check_stable_count_ < 3) {
 +    ++root_check_stable_count_;
 +  }
-+}
-+
+ }
+ 
  void StyleEngine::ViewportDefiningElementDidChange() {
-   // Guarded by if-test in UpdateStyleAndLayoutTree().
-   DCHECK(GetDocument().documentElement());
-@@ -4594,7 +4837,8 @@ void StyleEngine::UpdateColorScheme() {
+@@ -4594,7 +4938,8 @@ void StyleEngine::UpdateColorScheme() {
    mojom::blink::PreferredContrast old_preferred_contrast = preferred_contrast_;
    preferred_contrast_ = settings->GetPreferredContrast();
    bool old_force_dark_mode_enabled = force_dark_mode_enabled_;
@@ -287,7 +385,7 @@ index 6424570..f101eeb 100644
    bool media_feature_override_color_scheme = false;
    bool media_feature_override_contrast = false;
  
-@@ -4991,6 +5235,9 @@ void StyleEngine::Trace(Visitor* visitor) const {
+@@ -4991,6 +5336,9 @@ void StyleEngine::Trace(Visitor* visitor) const {
    visitor->Trace(element_keeps_random_caching_key_alive_);
    visitor->Trace(navigation_locations_);
    visitor->Trace(flat_tree_moved_nodes_);
@@ -298,7 +396,6 @@ index 6424570..f101eeb 100644
  }
  
 diff --git a/third_party/blink/renderer/core/css/style_engine.h b/third_party/blink/renderer/core/css/style_engine.h
-index 491cae5..9bf6121 100644
 --- a/third_party/blink/renderer/core/css/style_engine.h
 +++ b/third_party/blink/renderer/core/css/style_engine.h
 @@ -35,6 +35,7 @@
@@ -309,7 +406,7 @@ index 491cae5..9bf6121 100644
  #include "third_party/blink/public/common/css/forced_colors.h"
  #include "third_party/blink/public/mojom/css/preferred_color_scheme.mojom-blink-forward.h"
  #include "third_party/blink/public/mojom/css/preferred_contrast.mojom-blink-forward.h"
-@@ -1261,6 +1262,25 @@ class CORE_EXPORT StyleEngine final : public GarbageCollected<StyleEngine>,
+@@ -1261,6 +1262,35 @@ class CORE_EXPORT StyleEngine final : public GarbageCo
    Color forced_background_color_;
  
    bool force_dark_mode_enabled_{false};
@@ -332,6 +429,16 @@ index 491cae5..9bf6121 100644
 +  void SetRootPaintsDark(bool paints_dark);
 +  void ScheduleRootPaintsDarkCheck();
 +  void CheckRootPaintsDark();
++  void CountRootCheckPoints(int& dark, int& light, bool* samples_changed);
++  // Cra: force dark goes off to see whether the dark look is the page's own;
++  // the body's colour that turned out to come from force dark; and when to try
++  // again where only force dark made the panels dark.
++  void TryOwnDarkLook();
++  bool trying_own_dark_look_{false};
++  bool own_dark_look_refused_{false};
++  Color refused_bg_color_;
++  int own_dark_look_refusals_{0};
++  base::TimeTicks own_dark_look_retry_;
  
    friend class NodeTest;
    friend class StyleCascadeTest;
