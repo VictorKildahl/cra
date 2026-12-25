@@ -1665,6 +1665,10 @@ try:
             return eventually(next_state)
 
         command("cra://action/newWindow")
+        # On screen first: until macOS lists the new window, a link from another app makes the first one the window in use,
+        # and closeWindow below closed that one with the tab under test.
+        eventually(lambda: len(read_banner_state().get("windows", [])) == 2)
+        time.sleep(1)
         command(f"cra://debug?externalURL={url}/index.html?hdr=little")
         scoped_state = eventually(lambda: (lambda s: s if len(s.get("windows", [])) >= 2 and len(s.get("littleWindows", [])) >= 1 else None)(read_banner_state()))
         split_win = next((w for w in scoped_state["windows"] if any(p["tabId"] == hdr_tab for p in w["panes"])), None)
