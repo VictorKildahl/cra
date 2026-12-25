@@ -245,7 +245,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), `offset`/`nextOffset` paginate matching elements, and `since` diffs against a returned `snapshotId` |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP), and opt-in `saveToFile=true` (writes a private file in `mcp-exports` up to 32 MiB, bypassing the inline payload limit for full-viewport Retina PNG visual QA); without `saveToFile=true`, nothing is written to disk |
-| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for an exact URL or `urlPrefix`, title, text (or its absence) or element state |
+| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for an `event` (console, response, dialog, download, closed) or for an exact URL or `urlPrefix`, title, text (or its absence) or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
 | `page_type` | Type text, into a target or wherever focus is (rich editors, iframes) |
@@ -390,6 +390,32 @@ the first unmet condition on the final poll (`navigation`, `readyState`, `url`, 
 `unavailable` means Cra lost the inspection context during navigation. Later conditions
 may not have been checked. The field contains no URL, text or selector. A timeout cannot
 tell you whether a submission succeeded. Check the page before sending another input.
+
+`event` waits for something to happen instead of polling for it. It stands alone: the conditions
+above don't go with it.
+
+| `event` | Ends the wait | The reply holds |
+| --- | --- | --- |
+| `console` | a console message, exception or browser message; `level` as in `page_console` | `entry`, as `page_console` lists it |
+| `response` | a response that has arrived in full, or a request that failed; not one the page cancelled. An event stream counts when it begins | `response`, as `page_network` lists it; its `id` opens headers and body there |
+| `dialog` | an alert, confirm, prompt or "Leave site?" open now or opening | `dialog`; `page_dialog` answers it |
+| `download` | a download that completed, failed or was cancelled | `download`: in a windowless tab what `download_status` says of the last `page_download`, in a sidebar tab only the `status`, never the file's name or place |
+| `closed` | the tab has left the sidebar, or the windowless page is gone | nothing more |
+
+`match` narrows `console`, `response` and `dialog` to a case-insensitive part of the text, the
+redacted URL or the message.
+
+A tab runs one action at a time, so act first and wait second: `console`, `response` and `download`
+count from the start of the agent's last action on the tab (or from opening it), not from the start
+of the wait, and each is reported once. Waiting again gives the next one, so a loop of waits misses
+nothing the buffers still hold. The console may be turned on by the wait itself, since Chromium
+replays what it kept. Responses can't be replayed: start capture before the action with
+`captureNetwork=true` or `page_network`. If the wait had to start it, a timeout says that an earlier
+response wasn't seen. While a dialog is open, waiting for anything else fails at once and names it.
+A timeout has `event` as `structuredContent.wait.unmet`.
+
+    cra page_click tabId=<id> ref=e12
+    cra page_wait tabId=<id> event=response match=/api/orders
 
 ### Input
 
@@ -1003,6 +1029,7 @@ other apps (`CRA_TEST_BACKGROUND=1`), so they don't need the screen:
 scripts/build.sh release
 python3 Tests/mcp_integration.py --app build/Cra.app   # protocol, input, refs, cancellation, restart
 python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, field read-back, downloads, permissions
+python3 Tests/mcp_events.py --app build/Cra.app        # page_wait event=…, over MCP and from the cra command
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
 python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
 python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses

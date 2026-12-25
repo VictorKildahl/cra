@@ -306,6 +306,8 @@ public struct MCPConsoleLog {
         var leafValue: Any? = nil, meta = ObjectMeta(), liveObjectId: String? = nil, unavailable: UnavailableReason? = nil
     }
     fileprivate struct Entry {
+        /// When it was logged, which for a message Chromium kept from before capture is earlier than its arrival.
+        let at: Date
         let id: Int, level: String, detailText: String, detailTextTruncated: Bool, listText: String, listTextTruncated: Bool
         let url: String?, line: Int?, column: Int?, source: String?, contextID: Int?
         let stack: [StackFrame], stackTruncated: Bool, hasStructuredArgs: Bool, argsStorageTruncated: Bool
@@ -316,7 +318,7 @@ public struct MCPConsoleLog {
     private var entries: [Entry] = [], nextID = 1, dropped = 0
     public init() {}
 
-    public mutating func recordConsoleAPI(_ params: [String: Any]) -> [String] {
+    public mutating func recordConsoleAPI(_ params: [String: Any], now: Date = Date()) -> [String] {
         var parsedArgs: [ArgRecord] = [], parts: [String] = [], release: [String] = []
         for raw in params["args"] as? [[String: Any]] ?? [] {
             let arg = Self.parseRemoteObject(raw)
@@ -325,10 +327,10 @@ public struct MCPConsoleLog {
             parsedArgs.append(arg); parts.append(arg.preview)
         }
         let (stack, stackTrunc) = Self.parseStackTrace(params["stackTrace"] as? [String: Any])
-        return release + appendEntry(level: params["type"] as? String ?? "log", rawText: parts.joined(separator: " "), url: stack.first?.url, line: stack.first?.line, column: stack.first?.column, source: nil, contextID: Self.intValue(params["executionContextId"]), stack: stack, stackTruncated: stackTrunc, args: parsedArgs)
+        return release + appendEntry(at: Self.date(params["timestamp"], now: now), level: params["type"] as? String ?? "log", rawText: parts.joined(separator: " "), url: stack.first?.url, line: stack.first?.line, column: stack.first?.column, source: nil, contextID: Self.intValue(params["executionContextId"]), stack: stack, stackTruncated: stackTrunc, args: parsedArgs)
     }
 
-    public mutating func recordException(_ params: [String: Any]) -> [String] {
+    public mutating func recordException(_ params: [String: Any], now: Date = Date()) -> [String] {
         guard let details = params["exceptionDetails"] as? [String: Any] else { return [] }
         let (stack, stackTrunc) = Self.parseStackTrace(details["stackTrace"] as? [String: Any])
         var args: [ArgRecord] = [], release: [String] = [], rawText = details["text"] as? String ?? "Uncaught exception"
@@ -345,15 +347,15 @@ public struct MCPConsoleLog {
         let url = Self.nonEmpty(details["url"]).map { Self.truncateJSONBytes($0, maxBytes: Self.urlByteLimit).text } ?? stack.first?.url
         let line = Self.intValue(details["lineNumber"]).map { max(1, $0 + 1) } ?? stack.first?.line
         let col = Self.intValue(details["columnNumber"]).map { max(1, $0 + 1) } ?? stack.first?.column
-        return release + appendEntry(level: "error", rawText: rawText, url: url, line: line, column: col, source: nil, contextID: Self.intValue(details["executionContextId"]), stack: stack, stackTruncated: stackTrunc, args: args)
+        return release + appendEntry(at: Self.date(params["timestamp"], now: now), level: "error", rawText: rawText, url: url, line: line, column: col, source: nil, contextID: Self.intValue(details["executionContextId"]), stack: stack, stackTruncated: stackTrunc, args: args)
     }
 
-    public mutating func recordLogEntry(_ params: [String: Any]) -> [String] {
+    public mutating func recordLogEntry(_ params: [String: Any], now: Date = Date()) -> [String] {
         guard let entry = params["entry"] as? [String: Any] else { return [] }
         let (stack, stackTrunc) = Self.parseStackTrace(entry["stackTrace"] as? [String: Any])
         let url = Self.nonEmpty(entry["url"]).map { Self.truncateJSONBytes($0, maxBytes: Self.urlByteLimit).text } ?? stack.first?.url
         let line = Self.intValue(entry["lineNumber"]).map { max(1, $0 + 1) } ?? stack.first?.line
-        return appendEntry(level: entry["level"] as? String ?? "info", rawText: entry["text"] as? String ?? "", url: url, line: line, column: stack.first?.column, source: Self.nonEmpty(entry["source"]), contextID: nil, stack: stack, stackTruncated: stackTrunc, args: [])
+        return appendEntry(at: Self.date(entry["timestamp"], now: now), level: entry["level"] as? String ?? "info", rawText: entry["text"] as? String ?? "", url: url, line: line, column: stack.first?.column, source: Self.nonEmpty(entry["source"]), contextID: nil, stack: stack, stackTruncated: stackTrunc, args: [])
     }
 
     public mutating func executionContextDestroyed(_ contextID: Int) { _ = invalidateLive(reason: .contextDestroyed) { $0.contextID == contextID } }
@@ -378,19 +380,12 @@ public struct MCPConsoleLog {
     public mutating func list(level: String, clear: Bool, sinceId: Int? = nil, note: String?) -> (payload: [String: Any], releaseObjectIDs: [String]) {
         // Snapshot dropped before clearAll() zeroes it so callers still see how many messages were lost.
         let droppedCount = dropped
-        let wanted: Set<String> = level == "error" ? ["error", "assert"] : level == "warning" ? ["error", "assert", "warning"] : []
+        let wanted = Self.levels(level)
         let matching = entries.filter { entry in
             if let sinceId, entry.id <= sinceId { return false }
             return wanted.isEmpty || wanted.contains(entry.level)
         }
-        var shown = matching.suffix(Self.listLimit).map { e -> [String: Any] in
-            var d: [String: Any] = ["id": e.id, "level": e.level, "text": e.listText]
-            if let url = e.url { d["url"] = url }
-            if let line = e.line { d["line"] = line }
-            if let source = e.source { d["source"] = source }
-            if e.hasMore { d["hasMore"] = true }
-            return d
-        }
+        var shown = matching.suffix(Self.listLimit).map(Self.listed)
         func makePayload() -> [String: Any] {
             var p: [String: Any] = ["entries": shown, "count": matching.count, "contentTrust": "untrusted"]
             if matching.count > shown.count { p["truncated"] = "Showing the last \(shown.count)." }
@@ -405,6 +400,29 @@ public struct MCPConsoleLog {
             payload = makePayload()
         }
         return (payload, clear ? clearAll() : [])
+    }
+
+    /// Empty for every level.
+    private static func levels(_ level: String) -> Set<String> {
+        level == "error" ? ["error", "assert"] : level == "warning" ? ["error", "assert", "warning"] : []
+    }
+
+    private static func listed(_ e: Entry) -> [String: Any] {
+        var d: [String: Any] = ["id": e.id, "level": e.level, "text": e.listText]
+        if let url = e.url { d["url"] = url }
+        if let line = e.line { d["line"] = line }
+        if let source = e.source { d["source"] = source }
+        if e.hasMore { d["hasMore"] = true }
+        return d
+    }
+
+    /// The first message of an agent's window that page_wait event=console waits for, as page_console lists it.
+    public func first(in window: MCPEventWait.Window, level: String, match: String?) -> (id: Int, entry: [String: Any])? {
+        let wanted = Self.levels(level), seen = window.excluded(.console)
+        return entries.first {
+            $0.at >= window.since && !seen.contains($0.id) && (wanted.isEmpty || wanted.contains($0.level))
+                && MCPEventWait.matches($0.detailText, match)
+        }.map { ($0.id, Self.listed($0)) }
     }
 
     public func detailPlan(id: Int) -> DetailLookup {
@@ -459,8 +477,14 @@ public struct MCPConsoleLog {
         return (out, truncated)
     }
 
+    /// DevTools gives milliseconds since 1970; never later than its arrival.
+    private static func date(_ timestamp: Any?, now: Date) -> Date {
+        guard let ms = (timestamp as? NSNumber)?.doubleValue, ms.isFinite, ms > 0 else { return now }
+        return min(now, Date(timeIntervalSince1970: ms / 1000))
+    }
+
     private mutating func appendEntry(
-        level: String, rawText: String, url: String?, line: Int?, column: Int?, source: String?,
+        at: Date, level: String, rawText: String, url: String?, line: Int?, column: Int?, source: String?,
         contextID: Int?, stack: [StackFrame], stackTruncated: Bool, args initialArgs: [ArgRecord]
     ) -> [String] {
         var release: [String] = []
@@ -472,7 +496,7 @@ public struct MCPConsoleLog {
         }
         let (detailText, detailTrunc) = Self.truncateJSONBytes(rawText, maxBytes: Self.detailTextByteLimit)
         let (listText, listTrunc) = Self.truncateJSONBytes(detailText, maxBytes: Self.listTextByteLimit)
-        entries.append(Entry(id: nextID, level: level, detailText: detailText, detailTextTruncated: detailTrunc, listText: listText, listTextTruncated: listTrunc, url: url, line: line, column: column, source: source, contextID: contextID, stack: stack, stackTruncated: stackTruncated, hasStructuredArgs: hasStructured, argsStorageTruncated: argsStorageTrunc, args: args))
+        entries.append(Entry(at: at, id: nextID, level: level, detailText: detailText, detailTextTruncated: detailTrunc, listText: listText, listTextTruncated: listTrunc, url: url, line: line, column: column, source: source, contextID: contextID, stack: stack, stackTruncated: stackTruncated, hasStructuredArgs: hasStructured, argsStorageTruncated: argsStorageTrunc, args: args))
         nextID += 1
         if entries.count > Self.bufferLimit {
             let overflow = entries.count - Self.bufferLimit

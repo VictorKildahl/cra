@@ -93,7 +93,7 @@ public enum MCPProtocol {
         tool("page_snapshot", "Accessibility tree (same-site iframes, open shadow roots) with stable refs that never retarget. rootRef and selector are mutually exclusive. interactive=true keeps controls and headings. query: every word must appear in the element's name or equal its role. Pass returned snapshotId as since (same scope) for incremental diffs. Omits editable values (labels may contain user data). For cross-site iframes/canvas or unref'd items, use page_screenshot + x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean", "since": "string"], ["tabId"]),
         tool("page_navigate", "Navigate a tab using its signed-in profile. Use page_wait to verify load. captureNetwork=true starts capture before navigating.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
         tool("page_history", "Back, forward or reload. Use page_wait after.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
-        tool("page_wait", "Wait up to 30s (default 10s) for readyState complete and all supplied conditions (notText = absent body text; url/urlPrefix mutually exclusive). actionable needs one enabled, visible, hittable match without scrolling. No action retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "urlPrefix": "string", "timeoutMs": "integer"], ["tabId"]),
+        tool("page_wait", "Wait up to 30s (default 10s) for readyState complete and all supplied conditions (notText = absent body text; url/urlPrefix mutually exclusive). actionable needs one enabled, visible, hittable match without scrolling. No action retried. Or event alone: the next console message, response, dialog, ended download, or closing of the tab since your last action on it, so act first, then wait; each is reported once. response needs capture on before the action (captureNetwork or page_network).", ["tabId": "string", "event": "string", "match": "string", "level": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "urlPrefix": "string", "timeoutMs": "integer"], ["tabId"]),
         tool("page_screenshot", "Capture viewport (hidden tabs ok) as inline JPEG max 1280px; no disk write unless saveToFile=true (new private mcp-exports file, bypasses 750 KB inline limit up to 32 MiB; returns path, bytes, width, height and coords). fullPage is mutually exclusive with ref/selector (same-site iframes/open shadow roots ok). nativeResolution=true defaults format to png (max 16,384 px / 16 MP). Only viewport screenshots update x/y coords for page_click, page_hover, page_scroll, page_upload, page_drag.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean", "saveToFile": "boolean"], ["tabId"]),
         tool("page_pdf", "Print page to a new private PDF in mcp-exports. Never overwrites.", ["tabId": "string"], ["tabId"]),
         tool("page_evaluate", "Run JS for inspection/scripting. Never use JS clicks or value assignment; use input tools.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
@@ -149,6 +149,10 @@ public enum MCPProtocol {
             fields["url"]?["description"] = "Exact location.href (mutually exclusive with urlPrefix)."
             fields["urlPrefix"]?["description"] = "location.href prefix (mutually exclusive with url)."
             fields["timeoutMs"]?["description"] = "Max wait ms (0-\(waitTimeoutLimitMs), default \(waitDefaultTimeoutMs))."
+            fields["event"]?["enum"] = MCPEventWait.Kind.allCases.map(\.rawValue)
+            fields["event"]?["description"] = "Wait for an event; other conditions don't go with it."
+            fields["match"]?["description"] = "Case-insensitive part of the console text, response URL or dialog message."
+            fields["match"]?["maxLength"] = MCPEventWait.matchLimit
         } else {
             fields["selector"]?["description"] = "Main-doc CSS selector for one element."
         }
@@ -436,6 +440,7 @@ public enum MCPProtocol {
             if let url = arguments["url"] as? String, url.isEmpty { return "url must not be empty." }
             if let urlPrefix = arguments["urlPrefix"] as? String, urlPrefix.isEmpty { return "urlPrefix must not be empty." }
             if arguments["url"] != nil && arguments["urlPrefix"] != nil { return "Give one URL condition: url or urlPrefix." }
+            if let issue = MCPEventWait.problem(arguments: arguments) { return issue }
         }
         if name == "page_console" {
             if arguments["id"] != nil,

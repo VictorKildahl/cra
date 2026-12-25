@@ -14,6 +14,9 @@ final class MCPTransfers {
     private var closed = false
     private var helperExpired = false
     private var downloads: [UUID: Download] = [:]
+    private weak var lastDownload: Download?
+    /// The download page_download started last, for page_wait event=download.
+    var latest: (result: [String: Any], running: Bool)? { lastDownload.map { (result(for: $0), $0.state == "in_progress") } }
     private weak var browser: CraBrowser?
     private var ownedDownloadBrowser: CraBrowser?
     private var downloadBrowser: CraBrowser? { ownedDownloadBrowser ?? browser }
@@ -163,6 +166,7 @@ final class MCPTransfers {
             guard downloadBrowser.startAgentDownload(url, path: download.file.path, update: { [weak download] info in
                 download?.update(info)
             }) else { downloads.removeValue(forKey: download.id); download.cancel(); throw failure("Download could not start.") }
+            lastDownload = download
             download.startTimeout(using: scheduleTimeout)
             return try MCPCDP.content(result(for: download))
         }

@@ -1250,6 +1250,12 @@ public enum MCPCommandLine {
           `tabs_list` and action replies; `page_dialog` doesn't handle them.
         - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
+        - Act first, then wait for what it causes instead of polling: `event=` console, response, dialog, download or closed:
+
+        ```sh
+        \(c) page_wait tabId=<id> event=console match=saved
+        ```
+
         - `page_console`/`page_network` show logs/requests; `page_mock` (loopback HTTP(S)) and `browser_headers` require
           Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
 

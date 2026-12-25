@@ -357,6 +357,7 @@ final class MCPPage {
 
     func detach() {
         downloadObservation = nil
+        eventWindows.removeAll()
         worldCache.invalidate()
         snapshotHistory.clear()
         pendingNavigation.clear()
@@ -813,7 +814,9 @@ final class MCPPage {
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
         case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, selector: arguments["selector"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true, since: arguments["since"] as? String)
-        case "page_wait": return try await wait(arguments, cdp: cdp)
+        case "page_wait":
+            if let kind = MCPEventWait.kind(arguments) { return try await waitForEvent(kind, arguments, cdp: cdp, owner: owner) }
+            return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
         case "page_dialog":
@@ -879,35 +882,7 @@ final class MCPPage {
                 return try MCPCDP.content(expander.buildPayload(liveFailed: liveFailed))
             }
             var note: String?
-            if !capturingConsole {
-                // Off until asked: Runtime.enable is visible to pages that look for automation.
-                capturingConsole = true
-                do {
-                    _ = try await cdp.call("Runtime.enable", timeout: 5)
-                } catch {
-                    capturingConsole = false
-                    throw error
-                }
-                do {
-                    _ = try await cdp.call("Log.enable", timeout: 5)
-                } catch let failure as MCPCDP.Failure where failure.dialog != nil {
-                    throw failure
-                } catch {
-                    try cdp.check()
-                }
-                do {
-                    try await Task.sleep(for: .milliseconds(200))
-                } catch is CancellationError {
-                    try cdp.check()
-                    throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
-                }
-                try cdp.check()
-                if let dialog = Self.dialog(of: browser) {
-                    throw MCPCDP.Failure(message: Self.dialogMessage(dialog), dialog: dialog, code: .tabBusy)
-                }
-                guard capturingConsole else {
-                    throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
-                }
+            if try await enableConsoleCapture(cdp) {
                 note = "Capture started with this call; it includes the messages Chromium kept from before. Call again for new ones."
             }
             try cdp.check()
@@ -1039,6 +1014,8 @@ final class MCPPage {
     func clearAndPauseObservation() {
         pendingNavigation.clear()
         clearMocks()
+        eventWindows.removeAll()
+        downloadEndings = MCPDownloadEndings()
         if networkLog.isCapturing || !networkUsers.isEmpty {
             networkUsers.removeAll()
             networkLog.stopCapture()
@@ -2065,7 +2042,9 @@ final class MCPPage {
     }
 
     func noteDownload(id: UInt32, state: MCPDownloadObservation.State, firstReport: Bool, browser sourceBrowser: CraBrowser) {
-        guard downloadObservation != nil, sourceBrowser === browser else { return }
+        guard sourceBrowser === browser else { return }
+        downloadEndings.record(id: id, state: state, at: Date())
+        guard downloadObservation != nil else { return }
         downloadObservation?.record(id: id, state: state, firstReport: firstReport)
     }
 
@@ -2390,6 +2369,111 @@ final class MCPPage {
         }
     }
 
+    // MARK: Waiting for an event
+
+    /// Since when events count, by agent: two agents on one tab each wait from their own last action.
+    private var eventWindows: [UUID: MCPEventWait.Window] = [:]
+    private var downloadEndings = MCPDownloadEndings()
+    /// The page_download this windowless tab started last, as download_status answers it; nil for a sidebar tab.
+    var latestTransfer: () -> (result: [String: Any], running: Bool)? = { nil }
+
+    /// Events count from now for this agent: it opened the tab or is about to act on it.
+    func startEventWindow(_ owner: UUID) {
+        eventWindows[owner] = MCPEventWait.Window(since: Date())
+    }
+
+    /// Turns the console on for page_console and page_wait event=console. True when this call did.
+    private func enableConsoleCapture(_ cdp: MCPCDP) async throws -> Bool {
+        guard !capturingConsole else { return false }
+        // Off until asked: Runtime.enable is visible to pages that look for automation.
+        capturingConsole = true
+        do {
+            _ = try await cdp.call("Runtime.enable", timeout: 5)
+        } catch {
+            capturingConsole = false
+            throw error
+        }
+        do {
+            _ = try await cdp.call("Log.enable", timeout: 5)
+        } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+            throw failure
+        } catch {
+            try cdp.check()
+        }
+        do {
+            try await Task.sleep(for: .milliseconds(200))
+        } catch is CancellationError {
+            try cdp.check()
+            throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
+        }
+        try cdp.check()
+        if let dialog = Self.dialog(of: browser) {
+            throw MCPCDP.Failure(message: Self.dialogMessage(dialog), dialog: dialog, code: .tabBusy)
+        }
+        guard capturingConsole else {
+            throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
+        }
+        return true
+    }
+
+    /// page_wait event=…: looks only at what Cra already heard from the page, so waiting costs the page nothing.
+    private func waitForEvent(_ kind: MCPEventWait.Kind, _ arguments: [String: Any], cdp: MCPCDP, owner: UUID?) async throws -> [String: Any] {
+        let owner = owner ?? UUID()
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(MCPProtocol.clampedWaitTimeoutMs(arguments["timeoutMs"] as? Int)))
+        if eventWindows[owner] == nil { startEventWindow(owner) }
+        var captureStarted = false
+        switch kind {
+        case .console: captureStarted = try await enableConsoleCapture(cdp)
+        case .response: captureStarted = try await enableNetworkCapture(cdp)
+        case .download where browser.isAgent && latestTransfer() == nil:
+            throw MCPCDP.Failure(message: "No page_download has started on this windowless tab.", code: .invalidArgument)
+        case .dialog, .download, .closed: break
+        }
+        while true {
+            if let found = event(kind, arguments, owner: owner) {
+                var reply = found
+                reply["status"] = "matched"
+                reply["event"] = kind.rawValue
+                return try MCPCDP.content(reply)
+            }
+            try cdp.check()
+            // The page stands still behind a dialog, so what the agent waits for may never come: say so now.
+            if kind != .dialog, let dialog = Self.dialog(of: browser) {
+                throw MCPCDP.Failure(message: Self.dialogMessage(dialog), dialog: dialog, code: .tabBusy)
+            }
+            let remaining = ContinuousClock.now.duration(to: deadline)
+            if remaining <= .zero { break }
+            try await Task.sleep(for: min(remaining, .milliseconds(50)))
+        }
+        return MCPEventWait.timedOut(kind, captureStarted: captureStarted)
+    }
+
+    /// The event waited for, if it has come, which the agent is then not told about again.
+    private func event(_ kind: MCPEventWait.Kind, _ arguments: [String: Any], owner: UUID) -> [String: Any]? {
+        guard let window = eventWindows[owner] else { return nil }
+        let match = arguments["match"] as? String
+        switch kind {
+        case .console:
+            guard let found = console.first(in: window, level: arguments["level"] as? String ?? "all", match: match) else { return nil }
+            eventWindows[owner]?.report(kind, id: found.id)
+            return ["entry": found.entry, "contentTrust": "untrusted"]
+        case .response:
+            guard let found = networkLog.firstResponse(in: window, match: match) else { return nil }
+            eventWindows[owner]?.report(kind, id: found.id)
+            return ["response": found.entry, "contentTrust": "untrusted"]
+        case .dialog:
+            guard let dialog = Self.dialog(of: browser), MCPEventWait.matches(dialog: dialog, match: match) else { return nil }
+            return ["dialog": dialog, "contentTrust": "untrusted"]
+        case .download:
+            if let transfer = latestTransfer() { return transfer.running ? nil : ["download": transfer.result] }
+            guard let ending = downloadEndings.first(in: window) else { return nil }
+            eventWindows[owner]?.report(kind, id: ending.id)
+            return ["download": ["status": ending.status]]
+        case .closed:
+            return nil // MCPServer answers it: the page is gone by then.
+        }
+    }
+
     private func wait(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         for key in ["text", "notText", "title", "url", "urlPrefix"] {
             if let value = arguments[key] as? String, value.isEmpty {
@@ -2459,8 +2543,6 @@ final class MCPPage {
             try await Task.sleep(for: min(remaining, .milliseconds(pollDelayMs)))
             pollDelayMs = min(100, pollDelayMs * 2)
         }
-        var result = MCPProtocol.content("Wait timed out; the requested page condition was not observed.", failed: true)
-        result["structuredContent"] = ["wait": ["unmet": unmet.rawValue], "error": MCPError.payload(code: .timedOut)]
-        return result
+        return MCPEventWait.timedOut("Wait timed out; the requested page condition was not observed.", unmet: unmet.rawValue)
     }
 }

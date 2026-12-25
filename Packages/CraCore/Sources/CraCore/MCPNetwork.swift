@@ -105,6 +105,9 @@ public struct MCPNetworkLog: Sendable {
         public var redirects: [RedirectHop]
         public var state: EntryState
         public var finished: Bool
+        /// When the response was all there or the request failed: from then on page_network can read its body. An event
+        /// stream never ends, so for one it is when the response began.
+        public var settledAt: Date?
         public var error: String?
         public var errorTruncated: Bool
         public var mimeType: String?
@@ -518,14 +521,16 @@ public struct MCPNetworkLog: Sendable {
         method: String,
         params: [String: Any],
         extraVisibleRequestHeaders: Set<String> = [],
-        extraVisibleResponseHeaders: Set<String> = []
+        extraVisibleResponseHeaders: Set<String> = [],
+        now: Date = Date()
     ) {
         recordEvent(
             method: method,
             params: params,
             capturing: isCapturing,
             extraVisibleRequestHeaders: extraVisibleRequestHeaders,
-            extraVisibleResponseHeaders: extraVisibleResponseHeaders
+            extraVisibleResponseHeaders: extraVisibleResponseHeaders,
+            now: now
         )
     }
 
@@ -534,7 +539,8 @@ public struct MCPNetworkLog: Sendable {
         params: [String: Any],
         capturing: Bool,
         extraVisibleRequestHeaders: Set<String> = [],
-        extraVisibleResponseHeaders: Set<String> = []
+        extraVisibleResponseHeaders: Set<String> = [],
+        now: Date = Date()
     ) {
         guard let requestID = Self.nonEmpty(params["requestId"]) else { return }
         switch method {
@@ -543,13 +549,13 @@ public struct MCPNetworkLog: Sendable {
         case "Network.requestWillBeSentExtraInfo":
             recordRequestExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleRequestHeaders)
         case "Network.responseReceived":
-            recordResponseReceived(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleResponseHeaders)
+            recordResponseReceived(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleResponseHeaders, now: now)
         case "Network.responseReceivedExtraInfo":
             recordResponseExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleResponseHeaders)
         case "Network.loadingFinished":
-            recordLoadingFinished(requestID: requestID, params: params)
+            recordLoadingFinished(requestID: requestID, params: params, now: now)
         case "Network.loadingFailed":
-            recordLoadingFailed(requestID: requestID, params: params)
+            recordLoadingFailed(requestID: requestID, params: params, now: now)
         default:
             break
         }
@@ -619,6 +625,19 @@ public struct MCPNetworkLog: Sendable {
         }
         if clear { clearAll() }
         return payload
+    }
+
+    /// The response of an agent's window that page_wait event=response waits for, the earliest to arrive, as page_network
+    /// lists it. A request that failed counts, one the page cancelled doesn't: a search box cancels the request of
+    /// every letter but the last. `match` sees the redacted URL, so it can't probe for a secret in it.
+    public func firstResponse(in window: MCPEventWait.Window, match: String?) -> (id: Int, entry: [String: Any])? {
+        let seen = window.excluded(.response)
+        return entries.compactMap { entry -> (at: Date, entry: Entry)? in
+            guard let at = entry.settledAt, at >= window.since, entry.state != .canceled, !seen.contains(entry.id),
+                  MCPEventWait.matches(entry.url, match) else { return nil }
+            return (at, entry)
+        }.min { ($0.at, $0.entry.id) < ($1.at, $1.entry.id) }
+            .map { ($0.entry.id, Self.describeListEntry($0.entry, includeID: true)) }
     }
 
     public func detailPlan(id: Int) -> DetailLookup {
@@ -804,7 +823,8 @@ public struct MCPNetworkLog: Sendable {
     private mutating func recordResponseReceived(
         requestID: String,
         params: [String: Any],
-        extraVisibleHeaders: Set<String> = []
+        extraVisibleHeaders: Set<String> = [],
+        now: Date
     ) {
         guard let idx = index(forRequestID: requestID),
               let response = params["response"] as? [String: Any] else { return }
@@ -813,6 +833,7 @@ public struct MCPNetworkLog: Sendable {
         entries[idx].state = .answered
         if let mime = Self.nonEmpty(response["mimeType"]) {
             entries[idx].mimeType = mime
+            if mime.lowercased() == "text/event-stream" { entries[idx].settledAt = now }
         }
         if let proto = Self.nonEmpty(response["protocol"]) {
             entries[idx].protocolName = proto
@@ -879,8 +900,9 @@ public struct MCPNetworkLog: Sendable {
         entries[idx].responseHeadersTruncated = truncated
     }
 
-    private mutating func recordLoadingFinished(requestID: String, params: [String: Any]) {
+    private mutating func recordLoadingFinished(requestID: String, params: [String: Any], now: Date) {
         guard let idx = index(forRequestID: requestID) else { return }
+        if entries[idx].settledAt == nil { entries[idx].settledAt = now }
         entries[idx].finished = true
         if entries[idx].state == .pending { entries[idx].state = .answered }
         if let encoded = Self.intValue(params["encodedDataLength"]), encoded >= 0 {
@@ -896,8 +918,9 @@ public struct MCPNetworkLog: Sendable {
         }
     }
 
-    private mutating func recordLoadingFailed(requestID: String, params: [String: Any]) {
+    private mutating func recordLoadingFailed(requestID: String, params: [String: Any], now: Date) {
         guard let idx = index(forRequestID: requestID) else { return }
+        if entries[idx].settledAt == nil { entries[idx].settledAt = now }
         entries[idx].finished = true
         entries[idx].state = Self.boolValue(params["canceled"]) == true ? .canceled : .failed
         let rawErr = params["errorText"] as? String ?? ""

@@ -1753,7 +1753,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             @unknown default: .interrupted
             }
             let firstReport = inserted && known == nil
-            if firstReport || state == .cancelled || state == .interrupted || state == .removed {
+            // A resumed download is in progress again; the rest of its progress is no news to an agent.
+            let resumed = state == .inProgress && known?.running == false
+            if firstReport || resumed || state != .inProgress {
                 MCPServer.shared.noteDownload(id: download.identifier, state: state, firstReport: firstReport, tabID: sourceTab, browser: sourceBrowser)
             }
         }

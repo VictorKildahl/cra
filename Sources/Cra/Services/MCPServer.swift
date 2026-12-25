@@ -1337,6 +1337,10 @@ extension MCPServer {
             }
             return
         }
+        if name == "page_wait", MCPEventWait.kind(arguments) == .closed {
+            waitUntilClosed(id, arguments, owner: owner, app: app, canContinue: canContinue, completion: completion)
+            return
+        }
         let browser: CraBrowser
         if let agent = agentTabs[id], agent.owner == owner {
             touchAgentTab(id)
@@ -1382,6 +1386,7 @@ extension MCPServer {
             return live
         }
         let page = page(for: id, browser: browser)
+        if MCPEventWait.startsWindow(name) { page.startEventWindow(owner) }
         if agentTabs[id] == nil { app.mainWindows.first { $0.browsers.runtime(for: id) != nil }?.browsers.touchedByAgent(id) }
         let lease: UUID?
         if holdsLease {
@@ -1556,10 +1561,37 @@ extension MCPServer {
         }
     }
 
+    /// page_wait event=closed: until the tab has left the sidebar, or the windowless page is gone. Doesn't wake a
+    /// sleeping tab, and doesn't take one that stops being open to agents for closed.
+    private func waitUntilClosed(_ id: UUID, _ arguments: [String: Any], owner: UUID, app: AppDelegate,
+                                 canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
+        let lease = UUID()
+        busyTabs[id] = lease
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(MCPProtocol.clampedWaitTimeoutMs(arguments["timeoutMs"] as? Int)))
+        Task { @MainActor in
+            defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
+            while agentTabs[id] != nil || app.store.mcpTab(id) != nil {
+                guard canContinue() else {
+                    completion(MCPError.content("Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)); return
+                }
+                guard allowsTab(id, owner: owner, app: app) else {
+                    completion(MCPError.content(MCPProtocol.unknownTab, code: .tabUnavailable)); return
+                }
+                guard ContinuousClock.now < deadline else {
+                    completion(MCPEventWait.timedOut(.closed, captureStarted: false)); return
+                }
+                if agentTabs[id] != nil { touchAgentTab(id) }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            completion(try! MCPCDP.content(["status": "matched", "event": "closed"]))
+        }
+    }
+
     private func page(for id: UUID, browser: CraBrowser) -> MCPPage {
         if let existing = pages[id] { return existing }
         let created = MCPPage(browser, tabID: id)
         created.allowsScriptsProvider = { [weak self] in self?.allowsScripts ?? false }
+        created.latestTransfer = { [weak self] in self?.transfers[id]?.latest }
         created.headerOwnersProvider = { [weak self] in self?.headerOwners(for: id) ?? [] }
         pages[id] = created
         return created
@@ -1816,6 +1848,7 @@ extension MCPServer {
             handoffs.register(tabID: id, owner: owner, handoffCapable: true, clean: false, keptSession: keptSessionOwners.contains(owner))
         }
         let page = page(for: id, browser: browser)
+        page.startEventWindow(owner)
         page.viewport = viewport
         page.colorScheme = colorScheme
         if let viewport { reply["viewport"] = viewport.summary }
@@ -1985,6 +2018,7 @@ extension MCPServer {
         }
         let browser = runtime.browser
         let page = page(for: tabID, browser: browser)
+        page.startEventWindow(owner)
         let lease = UUID()
         busyTabs[tabID] = lease
         if captureNetwork { reply["captureNetwork"] = true }
