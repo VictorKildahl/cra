@@ -41,6 +41,7 @@ struct SpacePalette {
     var pillFill = Color.clear
     var pillHoverFill = Color.clear
     var countBadgeFill = Color.clear
+    func grounds(along stretch: ClosedRange<Double>) -> [RGB] { [] }
 }
 
 enum CraMetrics {

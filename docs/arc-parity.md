@@ -344,7 +344,8 @@ with no color of its own draws the nearest color around it and follows it, and a
 Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
 measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
 color's own tone laid over the space at its own share, about 15 % on a dark space and 12 to 19 % on a light one
-(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
+(`GroupColor.look`). A name under 3 : 1 on its card keeps its hue and gets lighter on a dark space or darker on a light
+one, only until it reads (`GroupColor.title`, #1268). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
 Discussion #915) closes the menu and opens a picker beside the group: a Back button to the menu, a saturation and
 brightness square over a hue strip, the color's Display P3 hex, which takes one typed, More Colors… for the macOS color
 panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed

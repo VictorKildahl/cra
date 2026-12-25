@@ -443,8 +443,28 @@ final class SpaceListView: NSView, NSDraggingSource {
         relayoutIfResized()
         updateHairlines(animated: false)
         updateJumpPill(animated: false)
+        followGradient()
         // The room over the list follows the name's: it may have come or gone.
         for v in views.values { v.listScrolled() }
+    }
+
+    /// The part of the gradient under this list's sidebar, docked in the window or in the floating panel, which has a
+    /// gradient of its own though it is drawn in the same window (floatingSidebarPanel); all of it in a Spaces card.
+    private var gradientStretch: ClosedRange<Double> {
+        let right = store.settings.sidebarSide == .right
+        guard showsNewTab, bounds.width > 0, let size = window?.contentView?.bounds.size else { return 0...1 }
+        return SpaceGradient.stretch(sidebar: bounds.width, right: right, floating: floatingSidebarPanel != nil,
+                                     width: size.width, height: size.height)
+    }
+
+    /// The window or the sidebar was resized, or the sidebar went to the floating panel or back: a colored group's name
+    /// reads against the part of the gradient now under it (#1268).
+    private func followGradient() {
+        guard synced, folderCards else { return }
+        let grounds = palette.grounds(along: gradientStretch)
+        guard grounds != colors.grounds else { return }
+        colors.grounds = grounds
+        for v in views.values { v.setColors(colors) }
     }
 
     // MARK: Selected tab glow above the list (#2102)
@@ -620,6 +640,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         windowObservers = []
         catchUp()
         guard let window else { return }
+        windowObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followGradient() }
+        })
+        followGradient()
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeMainNotification] {
             windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.catchUp() }
@@ -698,6 +722,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         var keyRing: SidebarKeyRing.Stop? = nil
         /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow, read in the build so a change rebuilds the list.
         var glow: SelectedTabGlow = .off
+        /// Read in the build too, so that Sidebar on the right rebuilds the list.
+        var stretch: ClosedRange<Double> = 0...1
     }
 
     /// Dia's gap for a drag over the list on cards (SidebarDragGap): the rows it lifts out, where the gap opens, and how
@@ -1019,7 +1045,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
                      gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil, keyRing: keyRing,
-                     glow: store.settings.selectedTabGlow)
+                     glow: store.settings.selectedTabGlow, stretch: gradientStretch)
     }
 
     /// Where Dia's gap opens for `drop`: at the place the drop's target names, else where the lifted rows were. nil when
@@ -1114,7 +1140,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let wasSynced = synced
         palette = b.palette
         (scrollView.verticalScroller as? SidebarScroller)?.isDarkTheme = b.palette.isDark
-        let newColors = SidebarColors(b.palette, glow: b.glow)
+        let newColors = SidebarColors(b.palette, glow: b.glow, along: b.stretch)
         let recolor = newColors != colors
         colors = newColors
         // Only rows near the screen have views, so only theirs are compared, decorated and placed (#618).
@@ -1797,8 +1823,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             let view = list.views[r.key]
             guard let t = (view as? FolderRowView)?.debugTones ?? (view as? GroupHeaderRowView)?.debugTones else { return nil }
             let card = named(list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))) { $0.boxFill(dark: dark) }
-            let name = named(t.name) { $0.titleColor(dark: dark) ?? colors.textPrimary }
-            let chevron = named(t.chevron) { $0.titleColor(dark: dark) ?? colors.textTertiary }
+            let name = named(t.name) { $0.titleColor(on: colors) ?? colors.textPrimary }
+            let chevron = named(t.chevron) { $0.titleColor(on: colors) ?? colors.textTertiary }
             let box = t.box.map { fill in
                 " box=" + named(fill) { $0.boxFill(dark: dark) } + " rest=" + named(t.rest) { $0.boxFill(dark: dark) }
             } ?? ""
@@ -1807,10 +1833,30 @@ final class SpaceListView: NSView, NSDraggingSource {
         let tab = list.rows.compactMap { r -> String? in
             guard let id = r.itemID, let parent = list.store.item(id)?.parentID, list.store.item(parent)?.isFolder == true,
                   let t = (list.views[r.key] as? TabRowView)?.debugTitleTone else { return nil }
-            let tone = named(t.tone) { $0.titleColor(dark: dark) ?? colors.textPrimary }
+            let tone = named(t.tone) { $0.titleColor(on: colors) ?? colors.textPrimary }
             return "tab \(t.title) name=\(tone == GroupColor.neutral.rawValue ? "own" : tone)"
         }.first ?? "tab none"
         return (headers.isEmpty ? "none" : headers.joined(separator: ", ")) + " | " + tab
+    }
+
+    /// cra://debug?groupNameContrast=: each folder and Tidy Tabs header with a view and a card in the shown list, top to
+    /// bottom, as "<title> name=#RRGGBB ratio=<r>": its name as the label draws it, in Display P3, and the least WCAG
+    /// ratio it reaches on its card's fill laid over the space where its sidebar begins and ends (SidebarColors.grounds),
+    /// which GroupColor.title makes 3 : 1 where the space allows (#1268). "ratio=none" with no space to lay it over.
+    static func debugGroupNameContrast(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let headers = list.rows.compactMap { r -> String? in
+            let view = list.views[r.key]
+            guard let t = (view as? FolderRowView)?.debugTones ?? (view as? GroupHeaderRowView)?.debugTones,
+                  let name = t.name?.displayP3,
+                  let fill = list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.displayP3),
+                  let box = fill.displayP3 else { return nil }
+            let least = list.colors.grounds.map { GroupColor.contrast(name, $0.mixed(with: box, Double(fill.alphaComponent))) }.min()
+            let hex = String(format: "#%02X%02X%02X", Int((name.r * 255).rounded()), Int((name.g * 255).rounded()), Int((name.b * 255).rounded()))
+            return "\(t.title) name=\(hex) ratio=\(least.map { String(format: "%.2f", $0) } ?? "none")"
+        }
+        return headers.isEmpty ? "none" : headers.joined(separator: ", ")
     }
 
     private func updateDropChrome() {

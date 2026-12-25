@@ -20,12 +20,17 @@ struct SidebarColors: Equatable {
     var countBadgeFill = NSColor.clear
     /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the hairline and glow around the palette fill, nil for Off.
     var selectedTab: SelectedTabLook?
+    /// The space where the list's sidebar begins and ends, in Display P3 numbers: what a group's card lies on, which its
+    /// name reads against (GroupColor.title, #1268). None outside a space's list, where a name keeps Dia's tone.
+    var grounds: [RGB] = []
 
     init() {}
 
-    init(_ p: SpacePalette, glow: SelectedTabGlow) {
+    /// A space's list, over `stretch` of the space's gradient (SpaceGradient.stretch).
+    init(_ p: SpacePalette, glow: SelectedTabGlow, along stretch: ClosedRange<Double> = 0...1) {
         self.init(p)
         selectedTab = SelectedTabLook.look(glow, dark: p.isDark)
+        grounds = p.grounds(along: stretch)
     }
 
     init(_ p: SpacePalette) {
@@ -3315,7 +3320,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         glyph.alphaValue = m.fade
         favicon?.alphaValue = m.fade
         titleLabel.stringValue = m.title
-        let tone = m.color.titleColor(dark: colors.isDark)
+        let tone = m.color.titleColor(on: colors)
         titleLabel.textColor = (tone ?? colors.textPrimary).multipliedAlpha(m.fade)
         if header.semibold != semibold {
             semibold = header.semibold
@@ -3355,7 +3360,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// `cra://debug?fadedFolders`: the glyph (or icon) and the name are drawn faded (UnloadedTabFade, #2233).
     var drawsFaded: Bool {
         guard let m = model else { return false }
-        let whole = m.color.titleColor(dark: colors.isDark) ?? colors.textPrimary
+        let whole = m.color.titleColor(on: colors) ?? colors.textPrimary
         return (favicon ?? glyph).alphaValue < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < whole.alphaComponent
     }
     var iconRect: NSRect { favicon?.frame ?? glyph.frame }
@@ -5307,7 +5312,7 @@ final class GroupHeaderRowView: SidebarRowView {
         if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
         header = TabGroupCards.header(.tidyTabs, expanded: m.expanded, cards: m.cards)
         titleLabel.stringValue = m.title
-        let tone = m.color.titleColor(dark: colors.isDark)
+        let tone = m.color.titleColor(on: colors)
         titleLabel.textColor = m.cards ? tone ?? colors.textPrimary : colors.sectionTitle
         if cardsChanged {
             titleLabel.font = .systemFont(ofSize: m.cards ? CraMetrics.titleSize : 13, weight: .semibold)
