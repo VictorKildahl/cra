@@ -2901,11 +2901,6 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             shown.append(agentFace)
         }
         syncAgentMark(m.agentMark)
-        // A tab with a Peek open keeps its badge on hover, as Arc's does: the × comes in after it, not in its place (#944).
-        if let peek = m.peekIcon, !m.editing {
-            peekBadge.show(peek, flip: false, colors: colors)
-            shown.append(peekBadge)
-        }
         if m.unread && !m.selected && !isHovered {
             unreadDot.layer?.backgroundColor = colors.textPrimary.withAlphaComponent(0.55).cgColor
             shown.append(unreadDot)
@@ -2937,6 +2932,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             }
             closeButton.colors = colors
             shown.append(closeButton)
+        }
+        // A tab with a Peek open keeps its badge at the row's end, as Arc's does: the × comes in before it on hover, and
+        // the badge doesn't move (#944, #2677).
+        if let peek = m.peekIcon, !m.editing {
+            peekBadge.show(peek, flip: false, colors: colors)
+            shown.append(peekBadge)
         }
         guard shown.map(ObjectIdentifier.init) != accessories.map(ObjectIdentifier.init) else { return }
         for v in accessories where !shown.contains(where: { $0 === v }) { v.isHidden = true }
@@ -2975,12 +2976,13 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             button.frame = NSRect(x: x - (s.width - Self.soundGlyphWidth) / 2, y: (h - s.height) / 2, width: s.width, height: s.height)
             x += Self.soundGlyphWidth + 8
         }
-        // The unread dot and a peek badge are centred where the close button shows on hover, which
-        // is also under a live folder's refresh button (FolderRowView, Arc lines them up too).
+        // The unread dot is centred where the close button shows on hover, which is also under a live folder's
+        // refresh button (FolderRowView, Arc lines them up too). A peek badge comes after either, at the row's end.
         let trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
             TabRowTrailing.Control(width: $0.frame.width,
-                                   slot: $0 === unreadDot || ($0 === peekBadge && !isHovered) || $0 === agentFace ? Self.closeSize : nil,
-                                   gapAfter: $0 === shareInsteadButton ? 0 : TabRowTrailing.controlGap)
+                                   slot: $0 === unreadDot || $0 === peekBadge || $0 === agentFace ? Self.closeSize : nil,
+                                   gapAfter: $0 === shareInsteadButton ? 0
+                                       : $0 === closeButton || $0 === unreadDot ? TabRowTrailing.peekGap : TabRowTrailing.controlGap)
         })
         for (v, vx) in zip(accessories, trailing.controlX) {
             let s = v.frame.size
