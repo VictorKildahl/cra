@@ -80,6 +80,11 @@ chmod +x "$T/cp/cp"
 CRA_TEST_KEEP="$T/keep" PATH="$T/cp:$PATH" cracore
 [ "$(ls -A "$T/keep")" = libCraCore.dylib ] || fail "the kept library isn't there alone: $(ls -A "$T/keep")"
 cmp -s "$T/keep/libCraCore.dylib" "$(ls -d "$R"/build/harness-cracore/live-*)/libCraCore.dylib" || fail "the kept library isn't the one harnesses link"
+# Another SDK path must not reuse a module built against the old one, even with the same compiler and sources.
+before="$(built)"
+SDKROOT="$(xcrun --sdk macosx --show-sdk-path)/" cracore
+grep -q "Building CraCore" "$T/cracore.log" && [ "$(built)" != "$before" ] ||
+  fail "another SDK reused CraCore's cached module"
 # A miss compiles incrementally (build/harness-inc): each harness's folder is new and its sources may be in it, yet
 # the second build, from another folder with one file changed, compiles only that file.
 prog() {  # prog <folder> <a's value> [env...]: main.swift prints a(), b.swift is never changed

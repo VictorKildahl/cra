@@ -199,7 +199,7 @@ private struct EdgeScroll: View {
     var body: some View { Color.clear.task(id: drag.scrollDirection) { await scroll(drag.scrollDirection) } }
 }
 
-/// A route's two lines. Built again only when the route or the spaces change: its popups list every space.
+/// Built again only when this route or the spaces change: its popups list every space.
 struct RouteFields: View, Equatable {
     /// For scenarios: how many times a row was built.
     static var debugBuilt = 0
@@ -210,33 +210,49 @@ struct RouteFields: View, Equatable {
     let change: ((inout LinkRoute) -> Void) -> Void
     let remove: () -> Void
 
+    @State private var addressRevision = 0
+    @FocusState private var focusedAddress: Int?
+
+    private enum Metrics {
+        static let labelWidth: CGFloat = 49
+        static let matchWidth: CGFloat = 110
+        static let addressWidth: CGFloat = 210
+        static let gap: CGFloat = 8
+        static let addressLeading = labelWidth + matchWidth + gap * 2
+    }
+
     nonisolated static func == (a: Self, b: Self) -> Bool { a.route == b.route && a.spaces == b.spaces }
 
     var body: some View {
         Self.debugBuilt += 1
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+            HStack(spacing: Metrics.gap) {
                 Label(L10n.tr("URL"), systemImage: "link")
                     .labelStyle(RouteLabelStyle())
-                    .frame(width: 49, alignment: .leading)
+                    .frame(width: Metrics.labelWidth, alignment: .leading)
                     .accessibilityLabel(L10n.tr("Link URL"))
                 Picker(L10n.tr("Match"), selection: Binding(get: { route.match }, set: { new in change { $0.match = new } })) {
                     ForEach(LinkMatchStyle.allCases) { Text($0.label).tag($0) }
                 }
                 .labelsHidden()
-                .frame(width: 110)
-                TextField(L10n.tr("URL"), text: Binding(get: { route.text }, set: { new in change { $0.text = new } }),
-                          prompt: Text("crabrowser.app"))
-                    .textFieldStyle(.roundedBorder)
-                    .focused(focus, equals: route.id)
-                    .frame(width: 210)
-                Button { remove() } label: {
-                    Image(systemName: "minus.circle.fill").font(.system(size: 13))
+                .frame(width: Metrics.matchWidth)
+                addressField(0)
+                removeAddressButton(0)
+                Button { addAddress() } label: {
+                    Image(systemName: "plus.circle.fill").font(.system(size: Design.TypeSize.body))
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.background, .secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.tr("Remove"))
+                .help(L10n.tr("Add Address"))
+                .accessibilityLabel(L10n.tr("Add Address"))
+            }
+            ForEach(route.additionalTexts.indices, id: \.self) { index in
+                HStack(spacing: Metrics.gap) {
+                    addressField(index + 1)
+                    removeAddressButton(index + 1)
+                }
+                .padding(.leading, Metrics.addressLeading)
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Label(L10n.tr("Open in"), systemImage: "arrow.turn.down.right")
@@ -246,6 +262,62 @@ struct RouteFields: View, Equatable {
             }
             .padding(.leading, 74)
         }
+        .contextMenu {
+            Button(L10n.tr("Add Address")) { addAddress() }
+            Button(L10n.tr("Remove Route")) { remove() }
+        }
+    }
+
+    @ViewBuilder private func addressField(_ index: Int) -> some View {
+        let revision = addressRevision
+        let binding = Binding<String>(
+            get: { index == 0 ? route.text : route.additionalTexts[index - 1] },
+            set: { new in
+                // Removing a field shifts indices; a late edit from the removed field must not change its neighbour.
+                guard revision == addressRevision else { return }
+                change { route in
+                    if index == 0 {
+                        route.text = new
+                    } else if route.additionalTexts.indices.contains(index - 1) {
+                        route.additionalTexts[index - 1] = new
+                    }
+                }
+            })
+        let field = TextField(L10n.tr("URL"), text: binding, prompt: Text("crabrowser.app"))
+            .textFieldStyle(.roundedBorder)
+            .frame(width: Metrics.addressWidth)
+            .accessibilityLabel(index == 0 ? L10n.tr("Link URL") : L10n.tr("Link URL \(index + 1)"))
+        if index == 0 {
+            field.focused(focus, equals: route.id)
+        } else {
+            field.focused($focusedAddress, equals: index)
+        }
+    }
+
+    private func removeAddressButton(_ index: Int) -> some View {
+        Button {
+            addressRevision += 1
+            change { route in
+                var texts = route.texts
+                guard texts.indices.contains(index) else { return }
+                texts.remove(at: index)
+                route.texts = texts
+            }
+            focusedAddress = nil
+            focus.wrappedValue = route.id
+        } label: {
+            Image(systemName: "minus.circle.fill").font(.system(size: 13))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.background, .secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr("Remove Address"))
+    }
+
+    private func addAddress() {
+        let index = route.additionalTexts.count + 1
+        change { $0.additionalTexts.append("") }
+        focusedAddress = index
     }
 }
 
