@@ -761,7 +761,7 @@ extension BrowserHeadersService {
         if keepActive {
             ChromiumFilterLists.setHeaderRulesExpected(true)
         }
-        let outcome = await ChromiumFilterLists.pushHeaderRules(byClient: byClient, keepSentinel: keepActive, timeout: 5.0)
+        let outcome = await ChromiumFilterLists.pushHeaderRules(byClient: byClient, keepSentinel: keepActive, timeout: BrowserHeaders.dnrApplyTimeout)
         if !keepActive {
             ChromiumFilterLists.setHeaderRulesExpected(false)
         }
