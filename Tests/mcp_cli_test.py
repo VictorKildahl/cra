@@ -78,6 +78,10 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
                     "input": {"code": "blocked"},
                 },
             }
+        if name == "page_drag":
+            # What Cra answers when the call runs out of time (MCPProtocol.timeoutReply).
+            return {"content": [{"type": "text", "text": "Request timed out after 120 s."}], "isError": True,
+                    "structuredContent": {"error": {"code": "timed_out"}}}
         if name == "page_batch":
             return {
                 "content": [{"type": "text", "text": "Batch stopped at step 1."}],
@@ -190,6 +194,15 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert press_plain.returncode == 1 and not press_plain.stdout, press_plain
     assert "Condition not met." in press_plain.stderr and "blocker:" in press_plain.stderr and "Sign in required" in press_plain.stderr, press_plain.stderr
     assert "wait.unmet:" in press_plain.stderr and "Done" in press_plain.stderr and "input:" not in press_plain.stderr, press_plain.stderr
+
+    # Cra's own timeout is a failure: exit 1, the words on stderr, the code in --json.
+    drag = ("page_drag", "tabId=F", "selector=#a", "targetSelector=#b")
+    late = cli(*drag)
+    assert late.returncode == 1 and not late.stdout and "timed out after 120 s" in late.stderr, late
+    late_json = cli("--json", *drag)
+    assert late_json.returncode == 1 and json.loads(late_json.stdout) == {
+        "ok": False, "code": "failed", "error": "Request timed out after 120 s.",
+        "structuredContent": {"error": {"code": "timed_out"}}}, late_json
 
     batch_args = json.dumps({"tabId": "B", "steps": [{"tool": "page_click", "arguments": {"ref": "e1"}}]})
     batch_json = cli("--json", "page_batch", batch_args)
