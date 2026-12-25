@@ -136,3 +136,4 @@ cra-hidden-compositor-cap.patch
 cra-prune-component-updater.patch
 cra-no-persistent-histograms.patch
 cra-native-scripts.patch
+cra-tab-indexes-extensions.patch

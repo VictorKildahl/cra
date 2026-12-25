@@ -774,3 +774,11 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     nearest background counts as before.
   - A page that has been darkened goes back to its own look only when at least four of the five points are dark. Scenario
     `dark-websites-mail-scroll`.
+- 25 Dec 2026: **engine-159.0.8154.113-27**: every tab index an extension hears or gives leaves out the pages it never
+  sees (#2678).
+  - The blank page that holds the hidden window open is first in Chrome's tab strip. `cra-tabs-shown-index.patch` (#1854)
+    took it out of `tab.index` and `tabs.query` only: `onMoved` still sent the strip's numbers, one too high, and an index
+    given to `tabs.move`, `tabs.create`, `tabs.highlight` or `tabGroups.move` landed one place too early.
+  - `cra-tab-indexes-extensions.patch` counts them all the same way (`ExtensionTabUtil::CraShownIndex`, and
+    `CraStripIndex` for the way back), `onAttached` and `onDetached` as well, and `chrome.windows` no longer lists the
+    blank page among a window's tabs. Scenario `extension-tab-moves-index`.

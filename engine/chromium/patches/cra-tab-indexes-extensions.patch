@@ -1,0 +1,278 @@
+diff --git a/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc b/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc
+--- a/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc
++++ b/chrome/browser/extensions/api/tab_groups/tab_groups_api.cc
+@@ -441,6 +441,9 @@
+   }
+ 
+   // Perform a move within the same window.
++
++  // Cra: an extension's index leaves out the pages it never sees (GitHub #2678).
++  new_index = ExtensionTabUtil::CraStripIndex(source_tab_list, new_index, tabs.start(), tabs.length());
+ 
+   // When moving to the right, adjust the target index for the size of the
+   // group, since the group itself may occupy several indices to the right.
+@@ -492,6 +495,7 @@
+     return false;
+   }
+ 
++  new_index = ExtensionTabUtil::CraStripIndex(target_tab_list, new_index);
+   if (new_index > target_tab_list->GetTabCount() || new_index < 0) {
+     new_index = target_tab_list->GetTabCount();
+   }
+diff --git a/chrome/browser/extensions/api/tabs/tabs_api.cc b/chrome/browser/extensions/api/tabs/tabs_api.cc
+--- a/chrome/browser/extensions/api/tabs/tabs_api.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_api.cc
+@@ -1016,7 +1016,8 @@
+       // 4. Check that the index (if specified) is adjacent to the split-with
+       // tab.
+       if (create_properties.index) {
+-        int index = *create_properties.index;
++        // Cra: an extension's index leaves out the pages it never sees, here and below (GitHub #2678).
++        int index = ExtensionTabUtil::CraStripIndex(TabListInterface::From(browser), *create_properties.index);
+         if (index < target_index || index > target_index + 1) {
+           return RespondNow(
+               Error(tabs_constants::kSplitWithTabIndexNotAdjacentError));
+@@ -1173,6 +1174,9 @@
+   options.active = active_;
+   options.pinned = pinned_;
+   options.index = index_;
++  if (options.index) {
++    options.index = ExtensionTabUtil::CraStripIndex(TabListInterface::From(&browser), *options.index);
++  }
+   options.split_with_tab_id = split_with_tab_id_;
+ 
+   base::expected<content::WebContents*, std::string> result =
+@@ -1375,13 +1379,14 @@
+ 
+   std::set<::tabs::TabHandle> tabs;
+   for (int index : tab_indices) {
++    const int strip_index = ExtensionTabUtil::CraStripIndex(tab_list, index);
+     // Make sure the index is in range.
+-    if (index < 0 || index >= tab_list->GetTabCount()) {
++    if (index < 0 || strip_index >= tab_list->GetTabCount()) {
+       return RespondNow(Error(ErrorUtils::FormatErrorMessage(
+           kTabIndexNotFoundError, base::NumberToString(index))));
+     }
+ 
+-    ::tabs::TabInterface* tab = tab_list->GetTab(index);
++    ::tabs::TabInterface* tab = tab_list->GetTab(strip_index);
+     CHECK(tab);
+     tabs.insert(tab->GetHandle());
+ 
+@@ -1397,6 +1402,7 @@
+     tabs.insert(split_tabs.begin(), split_tabs.end());
+   }
+ 
++  active_tab_index = ExtensionTabUtil::CraStripIndex(tab_list, active_tab_index);
+   // We just checked all the indices above (of which active_tab_index is a
+   // member), so it must be valid.
+   CHECK(active_tab_index >= 0 && active_tab_index <= tab_list->GetTabCount());
+@@ -1939,14 +1945,16 @@
+ 
+     BrowserWindowInterface* target_browser =
+         target_controller->GetBrowserWindowInterface();
++    TabListInterface* target_tab_list = target_browser ? TabListInterface::From(target_browser) : nullptr;
+     int inserted_index =
+-        tabs_util::MoveTabToWindow(this, tab_id, target_browser, *new_index,
++        tabs_util::MoveTabToWindow(this, tab_id, target_browser,
++                                   ExtensionTabUtil::CraStripIndex(target_tab_list, *new_index),
+                                    /*allow_other_window_types=*/false, error);
+     if (inserted_index < 0) {
+       return false;
+     }
+ 
+-    *new_index = inserted_index;
++    *new_index = ExtensionTabUtil::CraShownIndex(target_tab_list, inserted_index);
+ 
+     if (has_callback()) {
+       content::WebContents* web_contents =
+@@ -1982,26 +1990,28 @@
+     *error = ExtensionTabUtil::kTabStripNotEditableError;
+     return false;
+   }
+-  if (*new_index >= source_tab_list->GetTabCount() || *new_index < 0) {
+-    *new_index = source_tab_list->GetTabCount() - 1;
++  int strip_index = ExtensionTabUtil::CraStripIndex(source_tab_list, *new_index, tab_index);
++  if (strip_index >= source_tab_list->GetTabCount() || strip_index < 0) {
++    strip_index = source_tab_list->GetTabCount() - 1;
+   }
+ 
+   ::tabs::TabInterface* tab = source_tab_list->GetTab(tab_index);
+   // We retrieved the tab index for the tab above, so it should always be valid.
+   CHECK(tab);
+ 
+-  if (*new_index != tab_index) {
+-    source_tab_list->MoveTab(tab->GetHandle(), *new_index);
++  if (strip_index != tab_index) {
++    source_tab_list->MoveTab(tab->GetHandle(), strip_index);
+     // The actual new index may be different from requested one if the
+     // requested index was invalid.
+-    *new_index = source_tab_list->GetIndexOfTab(tab->GetHandle());
++    strip_index = source_tab_list->GetIndexOfTab(tab->GetHandle());
+   }
++  *new_index = ExtensionTabUtil::CraShownIndex(source_tab_list, strip_index);
+ 
+   if (has_callback()) {
+     tab_values.Append(
+         CreateTabObjectHelper(contents, extension(), source_context_type(),
+                               source_window->GetBrowserWindowInterface(),
+-                              *new_index)
++                              strip_index)
+             .ToValue());
+   }
+ 
+diff --git a/chrome/browser/extensions/api/tabs/tabs_event_router.cc b/chrome/browser/extensions/api/tabs/tabs_event_router.cc
+--- a/chrome/browser/extensions/api/tabs/tabs_event_router.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_event_router.cc
+@@ -365,6 +365,7 @@
+ }
+ 
+ void TabsEventRouter::DispatchTabDetachedEvent(
++    TabListInterface& tab_list,
+     content::WebContents& web_contents) {
+   TabEntry* tab_entry = GetTabEntry(web_contents);
+   if (!tab_entry) {
+@@ -378,7 +379,8 @@
+   base::DictValue object_args;
+   object_args.Set(kOldWindowIdKey,
+                   ExtensionTabUtil::GetWindowIdOfTab(&web_contents));
+-  object_args.Set(kOldPositionKey, tab_entry->last_known_index());
++  // Cra: here and below, indexes as extensions count them (GitHub #2678).
++  object_args.Set(kOldPositionKey, ExtensionTabUtil::CraShownIndex(&tab_list, tab_entry->last_known_index()));
+   args->data.Append(std::move(object_args));
+ 
+   Profile* profile =
+@@ -445,7 +447,7 @@
+     base::DictValue object_args;
+     object_args.Set(kNewWindowIdKey,
+                     base::Value(ExtensionTabUtil::GetWindowIdOfTab(contents)));
+-    object_args.Set(kNewPositionKey, base::Value(index));
++    object_args.Set(kNewPositionKey, base::Value(ExtensionTabUtil::CraShownIndex(&tab_list, index)));
+     args->data.Append(std::move(object_args));
+ 
+     Profile* profile =
+@@ -536,7 +538,7 @@
+     if (tab->GetGroup().has_value()) {
+       DispatchTabUpdatedEvent(web_contents, {kGroupIdKey});
+     }
+-    DispatchTabDetachedEvent(*web_contents);
++    DispatchTabDetachedEvent(tab_list, *web_contents);
+   }
+ }
+ 
+@@ -558,8 +560,9 @@
+   base::DictValue object_args;
+   object_args.Set(tabs_constants::kWindowIdKey,
+                   ExtensionTabUtil::GetWindowIdOfTab(web_contents));
+-  object_args.Set(kFromIndexKey, from_index);
+-  object_args.Set(kToIndexKey, to_index);
++  // Cra: the tab is at `to_index` by now, so the place it left is counted without it.
++  object_args.Set(kFromIndexKey, ExtensionTabUtil::CraShownIndex(&tab_list, from_index, to_index));
++  object_args.Set(kToIndexKey, ExtensionTabUtil::CraShownIndex(&tab_list, to_index));
+   args->data.Append(std::move(object_args));
+ 
+   Profile* profile =
+diff --git a/chrome/browser/extensions/api/tabs/tabs_event_router.h b/chrome/browser/extensions/api/tabs/tabs_event_router.h
+--- a/chrome/browser/extensions/api/tabs/tabs_event_router.h
++++ b/chrome/browser/extensions/api/tabs/tabs_event_router.h
+@@ -186,7 +186,8 @@
+                                bool is_window_closing);
+ 
+   // Dispatches the `tabs.onDetached` event.
+-  void DispatchTabDetachedEvent(content::WebContents& contents);
++  // Cra: `tab_list` is the one it left, to tell its old place as an extension counts it.
++  void DispatchTabDetachedEvent(TabListInterface& tab_list, content::WebContents& contents);
+ 
+   // The DispatchEvent methods forward events to the `profile`'s event router.
+   // The TabsEventRouterPlatformDelegate listens to events for all profiles,
+diff --git a/chrome/browser/extensions/browser_extension_window_controller.cc b/chrome/browser/extensions/browser_extension_window_controller.cc
+--- a/chrome/browser/extensions/browser_extension_window_controller.cc
++++ b/chrome/browser/extensions/browser_extension_window_controller.cc
+@@ -258,6 +258,10 @@
+     tabs::TabInterface* tab = tab_list_->GetTab(i);
+     // See GetWebContentsAt() for why the tab can be null.
+     if (!tab) {
++      continue;
++    }
++    // Cra: a window's tabs are the ones chrome.tabs.query lists (GitHub #2678).
++    if (ExtensionTabUtil::CraIsHiddenPage(&tab_list_.get(), i)) {
+       continue;
+     }
+     content::WebContents* web_contents = tab->GetContents();
+diff --git a/chrome/browser/extensions/extension_tab_util.cc b/chrome/browser/extensions/extension_tab_util.cc
+--- a/chrome/browser/extensions/extension_tab_util.cc
++++ b/chrome/browser/extensions/extension_tab_util.cc
+@@ -355,22 +355,50 @@
+ }
+ 
+ // static
+-int ExtensionTabUtil::CraShownIndex(TabListInterface* tab_list, int tab_index) {
++bool ExtensionTabUtil::CraIsHiddenPage(TabListInterface* tab_list, int tab_index) {
++  ::tabs::TabInterface* tab = tab_list->GetTab(tab_index);
++  return tab && tab->GetContents() &&
++         tab->GetContents()->GetUserData(content::CraSparePageKey());
++}
++
++// static
++int ExtensionTabUtil::CraShownIndex(TabListInterface* tab_list, int tab_index, int without) {
+   if (!tab_list || tab_index < 0) {
+     return tab_index;
+   }
+   int shown = tab_index;
+-  for (int i = 0; i < tab_index && i < tab_list->GetTabCount(); ++i) {
+-    ::tabs::TabInterface* tab = tab_list->GetTab(i);
+-    if (tab && tab->GetContents() &&
+-        tab->GetContents()->GetUserData(content::CraSparePageKey())) {
++  for (int i = 0, place = 0; place < tab_index && i < tab_list->GetTabCount(); ++i) {
++    if (i == without) {
++      continue;
++    }
++    if (CraIsHiddenPage(tab_list, i)) {
+       --shown;
+     }
++    ++place;
+   }
+   return shown;
+ }
+ 
+ // static
++int ExtensionTabUtil::CraStripIndex(TabListInterface* tab_list, int shown_index, int without, int length) {
++  if (!tab_list || shown_index < 0) {
++    return shown_index;
++  }
++  int place = 0;
++  int shown = 0;
++  for (int i = 0; i < tab_list->GetTabCount(); ++i) {
++    if (without >= 0 && i >= without && i < without + length) {
++      continue;
++    }
++    if (!CraIsHiddenPage(tab_list, i) && shown++ == shown_index) {
++      return place;
++    }
++    ++place;
++  }
++  return place;
++}
++
++// static
+ api::tabs::Tab ExtensionTabUtil::CreateTabObject(
+     WebContents* contents,
+     ScrubTabBehavior scrub_tab_behavior,
+diff --git a/chrome/browser/extensions/extension_tab_util.h b/chrome/browser/extensions/extension_tab_util.h
+--- a/chrome/browser/extensions/extension_tab_util.h
++++ b/chrome/browser/extensions/extension_tab_util.h
+@@ -129,7 +129,13 @@
+   // Cra: `tab_index` in `tab_list` as an extension counts it, without the pages it never sees (CraSparePageKey: the
+   // blank page holding a profile's hidden window open, a page made ahead for the next tab), so a tab's index matches
+   // its place in chrome.tabs.query's list (GitHub #1854).
+-  static int CraShownIndex(TabListInterface* tab_list, int tab_index);
++  // `without`: a tab of `tab_list` to count as gone, for the place a moved tab came from.
++  static int CraShownIndex(TabListInterface* tab_list, int tab_index, int without = -1);
++  // Cra: the way back, for an index an extension gives: its place in `tab_list`, after the pages it never sees. Counted
++  // without the `length` tabs at `without`, the ones being moved. Past the last tab: the end. Below 0 stays as it is.
++  static int CraStripIndex(TabListInterface* tab_list, int shown_index, int without = -1, int length = 1);
++  // Cra: whether the tab at `tab_index` is a page extensions never see.
++  static bool CraIsHiddenPage(TabListInterface* tab_list, int tab_index);
+   // Creates a base::DictValue representing the window for the given
+   // `browser`, and scrubs any privacy-sensitive data that `extension` does not
+   // have access to. `populate_tab_behavior` determines whether tabs will be
