@@ -460,8 +460,10 @@ when Cra observed that result. On failure, `not_dispatched` means Cra never star
 input, while `unknown` means some or all of it may have reached the page. `dispatchAttempted`
 counts even the first pointer move. It can be false on success, as when the requested option
 was already selected. Preparation can still scroll the page. No status guarantees a site
-accepted an action or that repeating it is safe. A missing result (including a connection
-timeout) gives no dispatch information.
+accepted an action or that repeating it is safe. A call that ran past its time limit
+(`structuredContent.error.code` is `timed_out`) may carry no `input`, and a lost connection
+gives no result at all: neither says whether input reached the page, so read it before
+trying again.
 
 On tool errors, `structuredContent.error` gives a stable `code` across all tools (`tool_disabled`,
 `authorization`, `tab_unavailable`, `tab_busy`, `page_unavailable`, `reference_unavailable`,
@@ -949,12 +951,15 @@ calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default 
 (covering a wait timeout up to 30,000 ms plus waking a sleeping tab); `tab_handoff` `wait` up to `timeoutMs` + 5 s
 (6–125 s, default 35 s for a 30,000 ms wait); `browser_repl` up to `timeoutMs` + 10 s (11–130 s,
 default 40 s for a 30,000 ms script); everything else 20. If a single request times out,
-Cra cancels the operation, answers with a `-32002` error, and keeps the connection open. Each
+Cra cancels the operation and keeps the connection open: a `tools/call` gets a tool error
+(`isError: true`, `structuredContent.error.code` `timed_out`), any other method a `-31002` error. Each
 connection may hold up to 32 requests in flight at once; excess requests receive a `-32003` error
-while the connection stays open and `notifications/cancelled` still passes through. A per-tab
+while the connection stays open and `notifications/cancelled` still passes through. A client more than
+1 MiB behind on reading its replies isn't read from until it catches up, cancellations included. A per-tab
 lease keeps two calls from interleaving input in one tab; other tabs and `ping` stay responsive.
 `notifications/cancelled` stops an input call between events and stops `page_wait` on its next
-poll (within 100 ms); closing the connection stops them too.
+poll (within 100 ms); closing the connection stops them too. A cancelled request that then runs past its
+time limit gets no answer.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome
 extension UI, and passkey or Touch ID sheets. Native permission cards, external-app prompts and
