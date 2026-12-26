@@ -1710,6 +1710,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if !isIncognito, let sourceTab, let sourceBrowser, !sourceBrowser.isIncognito, !sourceBrowser.isAgent {
                 MCPServer.shared.noteDownload(id: download.identifier, state: .removed, firstReport: false, tabID: sourceTab, browser: sourceBrowser)
             }
+            agentDownloadTabs[download.identifier] = nil
             CraLog.note("Download \(download.identifier) removed from Chrome's list")
             DownloadHistory.shared.removedByChrome(id: download.identifier)
             downloadWatchdog.refresh()
@@ -1755,9 +1756,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             @unknown default: .interrupted
             }
             let firstReport = inserted && known == nil
-            if firstReport || state == .cancelled || state == .interrupted || state == .removed {
+            // A resumed download is in progress again; the rest of its progress is no news to an agent.
+            let resumed = state == .inProgress && known?.running == false
+            if firstReport || resumed || state != .inProgress {
                 MCPServer.shared.noteDownload(id: download.identifier, state: state, firstReport: firstReport, tabID: sourceTab, browser: sourceBrowser)
             }
+            agentDownloadTabs[download.identifier] = state == .inProgress ? sourceTab : nil
+        } else if reportFromCra, let tab = agentDownloadTabs.removeValue(forKey: download.identifier),
+                  let browser = browsers.runtime(for: tab)?.browser {
+            // The watchdog's report comes from no tab; an agent waiting for this download is told all the same.
+            MCPServer.shared.noteDownload(id: download.identifier, state: download.state == .complete ? .complete : .cancelled, firstReport: false,
+                                             tabID: tab, browser: browser)
         }
         // Progress and failures show in the downloads list, as in Arc (it has no download toast).
         if placed {
@@ -1885,6 +1894,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var finishedDownloadCount: Int { finishedDownloads.count }
     /// Downloads whose file flew to the bin: once each, after a save panel's answer when it asks (#1645).
     private var flownDownloads: Set<UInt32> = []
+    /// The tab each running download came from, for the watchdog's report. None from an incognito window.
+    private var agentDownloadTabs: [UInt32: UUID] = [:]
 
     /// Keeps the Library button's file current: its path once known, its Quick Look
     /// thumbnail once the download is complete (Arc showed a text file's page).

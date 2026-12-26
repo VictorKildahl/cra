@@ -1757,9 +1757,9 @@ try:
     excess = subprocess.run([str(executable), "--mcp", str(socket_path)],
                             input=b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n',
                             capture_output=True, timeout=5)
-    # The refusal comes first. When the ping was sent before it, the bridge answers that too.
-    refused = excess.stdout.splitlines()
-    check("33rd client is refused", excess.returncode != 0 and refused and json.loads(refused[0]).get("error", {}).get("code") == -32001, excess)
+    # One answer, by the ping's id: Cra reads the ping before it refuses, however late it comes (MCPConnection.admit).
+    refused = [json.loads(line) for line in excess.stdout.splitlines()]
+    check("33rd client is refused", excess.returncode != 0 and [(r.get("id"), r.get("error", {}).get("code")) for r in refused] == [(1, -32001)], excess)
     for peer in peers:
         peer.close()
     check("existing client survives capacity limit", client.call("ping")["result"] == {})

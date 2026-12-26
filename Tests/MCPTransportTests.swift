@@ -114,6 +114,7 @@ enum MCPTransportTests {
         precondition(MCPConnection.formattedTimeout(0.25) == "0.25")
         print("MCP transport: fragmentation, batching, Unicode, limits and EOF passed")
         try fullServerSaysWhy()
+        try fullServerWaitsForTheFirstMessage()
         bridgeWithoutStderr()
         try doctorPreflightChecks()
         readStdinChecks()
@@ -193,6 +194,28 @@ enum MCPTransportTests {
         let signal = status & 0x7f, code = (status >> 8) & 0xff
         precondition(signal == 0 && code == 1, "a bridge without stderr exits 1, not on signal \(signal) (code \(code))")
         print("MCP bridge without stderr: Cra unavailable exits 1, no crash")
+    }
+
+    /// Cra makes each connection non-blocking before it looks for room (MCPServer.acceptClient). Past the limit it then
+    /// read nothing unless the agent's first message was already there: the error came without the request's id, and the
+    /// bridge answered the request a second time (Tests/mcp_integration.py's 33rd client, 25 Dec 2026).
+    static func fullServerWaitsForTheFirstMessage() throws {
+        var pair: [Int32] = [-1, -1]
+        precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0)
+        let agent = pair[1]
+        defer { close(agent) }
+        var one: Int32 = 1
+        setsockopt(agent, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        var patience = timeval(tv_sec: 10, tv_usec: 0)
+        setsockopt(agent, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
+        _ = fcntl(pair[0], F_SETFL, fcntl(pair[0], F_GETFL) | O_NONBLOCK)
+        precondition(!MCPConnection.admit(pair[0], open: MCPProtocol.clientLimit))
+        usleep(300_000)
+        _ = MCPConnection.write(Data((#"{"jsonrpc":"2.0","id":7,"method":"initialize","params":{}}"# + "\n").utf8), to: agent)
+        let line = MCPConnection.Reader().next(agent) ?? Data()
+        let reply = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
+        precondition(reply?["id"] as? Int == 7, "a full Cra reads the first message before it answers: \(String(decoding: line, as: UTF8.self))")
+        print("MCP full server: waits for a first message that comes a moment later, and answers it by its id")
     }
 
     // promise: #459

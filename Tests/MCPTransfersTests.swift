@@ -83,8 +83,29 @@ enum MCPTransfersTests {
         testReattachCancelsOldTimeoutAndTracksLiveHelper()
         testOwnedHelperEightDownloadLimit()
         testSettlingCancellationAndPostClose()
+        testLatestDownloadForPageWait()
         print("MCPTransfersTests: \(passed) passed, \(failed) failed")
         if failed > 0 { exit(1) }
+    }
+
+    /// page_wait event=download on a windowless tab: running until the last page_download ends, then what download_status says.
+    static func testLatestDownloadForPageWait() {
+        let root = makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let browser = CraBrowser(isAgent: true)
+        let transfers = MCPTransfers(browser)
+        defer { transfers.close() }
+        check("nothing to wait for before a page_download", transfers.latest == nil)
+        let started = decode(try! transfers.run("page_download", arguments: ["url": "https://example.test/latest"]))
+        let id = started["downloadId"] as? String
+        check("a started download is waited for", transfers.latest?.running == true && transfers.latest?.result["downloadId"] as? String == id)
+        browser.emit(makeInfo(state: .interrupted, received: 5, total: 10))
+        let status = decode(try! transfers.run("download_status", arguments: ["downloadId": id ?? ""]))
+        let ended = transfers.latest
+        check("a failed one ends the wait with download_status' answer, error included",
+              ended?.running == false && ended?.result["status"] as? String == "failed"
+                  && ended?.result["error"] as? String != nil
+                  && ended?.result["error"] as? String == status["error"] as? String, "\(String(describing: ended)) \(status)")
     }
 
     static func testCompletedValidationAndErrors() {

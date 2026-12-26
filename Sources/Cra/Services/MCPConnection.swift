@@ -110,6 +110,9 @@ enum MCPConnection {
     static func admit(_ client: Int32, open: Int) -> Bool {
         guard open >= MCPProtocol.clientLimit else { return true }
         Thread.detachNewThread {
+            // It comes non-blocking (MCPServer.acceptClient), and the wait below is only for a socket that blocks: without
+            // this, a first message that hadn't arrived yet was answered without its id.
+            _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
             var wait = timeval(tv_sec: 5, tv_usec: 0)
             setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
             let first = Reader().next(client) ?? Data()
