@@ -29,6 +29,21 @@ enum MCPInputTests {
         await checkClosedBrowserClearsSuppressionSynchronously()
         await checkCrossBrowserSuppressionIsolation()
         await checkDeallocatedBrowserDoesNotRetainOrCrash()
+        await checkChooserStageFailureDoesNotInterceptOrClick()
+        await checkChooserPreStagedDiscardOnCheckFailureAfterStaging()
+        await checkChooserPreStagedDiscardOnInterceptError()
+        await checkChooserPreStagedDiscardOnInspectFailure()
+        await checkChooserPreStagedDiscardOnDialogOpenedDuringClick()
+        await checkChooserPreStagedDiscardOnCancelledDuringChooserWait()
+        await checkChooserPreStagedDiscardOnNoChooserTimeout()
+        await checkChooserPreStagedDiscardOnMultipleRefusal()
+        await checkChooserPreStagedDiscardOnResolveNodeFailure()
+        await checkChooserPreStagedDiscardOnListenerInstallFailure()
+        await checkChooserPreStagedDiscardOnCancelledRightBeforeSetFileInputFiles()
+        await checkChooserHappyPathStagesBeforeInterceptAndPreservesFiles()
+        await checkChooserPreservesFilesWhenSetFileInputFilesThrows()
+        await checkChooserPreservesFilesWhenCancelledAfterSetFileInputFiles()
+        await checkChooserFrameRefusalDoesNotStage()
         if !failures.isEmpty {
             for message in failures { fputs("FAIL: \(message)\n", stderr) }
             fputs("MCP input: \(failures.count) failed, \(checks) checks\n", stderr)
@@ -471,5 +486,453 @@ enum MCPInputTests {
         expect(timers.count == 1, "deallocation test must capture 1 reset timer, got \(timers.count)")
         expect(weakBrowser == nil, "scheduled reset timer must not strongly retain CraBrowser (yields=\(yields))")
         timers[0]()
+    }
+
+    @MainActor
+    private static func installChooserHandler(browser: CraBrowser,
+                                              chooser: (node: Int, multiple: Bool)? = (42, true),
+                                              events: UnsafeMutablePointer<[String]>? = nil,
+                                              interceptError: String? = nil,
+                                              inspectOverride: [String: Any]? = nil,
+                                              resolveError: String? = nil,
+                                              listenerError: String? = nil,
+                                              setFilesError: String? = nil,
+                                              changeConfirmed: Bool = true,
+                                              onMethod: ((String, [String: Any]) -> Void)? = nil) {
+        browser.handler = { [weak browser] method, params in
+            onMethod?(method, params)
+            switch method {
+            case "Page.getFrameTree":
+                return (json(["frameTree": ["frame": ["id": "frame-1", "loaderId": "loader-1"]]]), nil)
+            case "Page.createIsolatedWorld":
+                return (json(["executionContextId": 7]), nil)
+            case "Page.setInterceptFileChooserDialog":
+                let enabled = params["enabled"] as? Bool == true
+                events?.pointee.append("intercept:\(enabled)")
+                if enabled, let interceptError { return (nil, interceptError) }
+                return ("{}", nil)
+            case "DOM.scrollIntoViewIfNeeded":
+                events?.pointee.append("scroll")
+                return ("{}", nil)
+            case "DOM.resolveNode":
+                events?.pointee.append("resolve")
+                if let resolveError { return (nil, resolveError) }
+                return (json(["object": ["objectId": "obj-file-input"]]), nil)
+            case "DOM.setFileInputFiles":
+                events?.pointee.append("setFileInputFiles")
+                if let setFilesError { return (nil, setFilesError) }
+                return ("{}", nil)
+            case "Runtime.evaluate":
+                let expr = params["expression"] as? String ?? ""
+                if expr.contains("requestAnimationFrame") { return (json(["result": ["value": 1]]), nil) }
+                return (json(["result": ["objectId": "obj-chooser-btn"]]), nil)
+            case "Runtime.callFunctionOn":
+                let fn = params["functionDeclaration"] as? String ?? ""
+                if fn.contains("uploadCandidates") {
+                    return (json(["result": ["value": [
+                        "isFileInput": false, "labelsFileInput": false, "isOtherField": false,
+                        "inside": 0, "components": [0], "isButton": true, "submitsForm": false
+                    ]]]), nil)
+                }
+                if fn == "function(){return this.node}" {
+                    return (json(["result": ["objectId": "obj-chooser-node"]]), nil)
+                }
+                if fn.contains("this.craUploadListener") {
+                    events?.pointee.append("listener")
+                    if let listenerError { return (nil, listenerError) }
+                    return (json(["result": ["value": true]]), nil)
+                }
+                if fn == "function(){return this.craUpload}" {
+                    let files: [[String: Any]] = changeConfirmed ? [["name": "sample.txt", "size": 12], ["name": "other.txt", "size": 8]] : []
+                    let counts = ["change": changeConfirmed ? 1 : 0]
+                    return (json(["result": ["value": ["files": files, "counts": counts]]]), nil)
+                }
+                if fn.contains("this.stop") {
+                    return (json(["result": ["value": true]]), nil)
+                }
+                if let inspectOverride {
+                    return (json(["result": ["value": inspectOverride]]), nil)
+                }
+                return (json(["result": ["value": [
+                    "x": 100.0, "y": 100.0, "hasHitPoint": true, "covered": false, "inViewport": true,
+                    "counts": [:], "kind": "none", "editable": false, "value": "",
+                    "multiline": false, "focused": false, "src": "", "inputType": "",
+                    "autocomplete": "", "autofilled": false
+                ]]]), nil)
+            case "Input.dispatchMouseEvent":
+                if params["type"] as? String == "mousePressed" {
+                    events?.pointee.append("click:mousePressed")
+                }
+                if params["type"] as? String == "mouseReleased", let browser, let chooser {
+                    MCPPage.fileChoosers[ObjectIdentifier(browser)] = chooser
+                }
+                return ("{}", nil)
+            default:
+                return ("{}", nil)
+            }
+        }
+    }
+
+    private static func inputOutcome(from reported: [String: Any]) -> [String: Any] {
+        (reported["structuredContent"] as? [String: Any])?["input"] as? [String: Any] ?? [:]
+    }
+
+    private static func resultText(from result: [String: Any]) -> String {
+        ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+    }
+
+    @MainActor
+    private static func checkChooserStageFailureDoesNotInterceptOrClick() async {
+        let browser = CraBrowser()
+        var events: [String] = []
+        var stagedCalls: [[String]] = []
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, events: &events)
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { paths, _ in
+                                 stagedCalls.append(paths)
+                                 events.append("stage")
+                                 throw MCPInput.Failure(message: "File does not exist.")
+                             },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/missing.txt"]])
+        let reported = input.reportingOutcome(in: result)
+        let outcome = inputOutcome(from: reported)
+        expect(reported["isError"] as? Bool == true, "stage failure on chooser must return error")
+        expect(stagedCalls == [["/tmp/missing.txt"]], "stageUploads must be called with requested paths")
+        expect(!browser.calls.contains { $0.method == "Page.setInterceptFileChooserDialog" },
+               "stage failure must NEVER call Page.setInterceptFileChooserDialog")
+        expect(!browser.calls.contains { $0.method == "Input.dispatchMouseEvent" },
+               "stage failure must NEVER dispatch mouse events")
+        expect(!browser.calls.contains { $0.method == "DOM.scrollIntoViewIfNeeded" },
+               "stage failure must NEVER scroll target before staging succeeds")
+        expect(outcome["status"] as? String == "not_dispatched",
+               "stage failure must report not_dispatched, got \(outcome["status"] ?? "nil")")
+        expect(outcome["dispatchAttempted"] as? Bool == false,
+               "stage failure must report dispatchAttempted == false")
+        expect(resultText(from: reported).contains("No input was sent."),
+               "stage failure must report no input was sent, got: \(resultText(from: reported))")
+        expect(discardedCalls.isEmpty, "stage failure must not call discardUploads")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnCheckFailureAfterStaging() async {
+        let browser = CraBrowser()
+        var alive = true
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser)
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in
+                                 alive = false
+                                 return ["/staged/one.txt"]
+                             },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { alive })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        let reported = input.reportingOutcome(in: result)
+        let outcome = inputOutcome(from: reported)
+        expect(reported["isError"] as? Bool == true, "check failure after staging must fail")
+        expect(!browser.calls.contains { $0.method == "Page.setInterceptFileChooserDialog" },
+               "check failure after staging must not intercept chooser")
+        expect(!browser.calls.contains { $0.method == "Input.dispatchMouseEvent" },
+               "check failure after staging must not click")
+        expect(outcome["status"] as? String == "not_dispatched" && outcome["dispatchAttempted"] as? Bool == false,
+               "check failure after staging must report not_dispatched")
+        expect(discardedCalls == [["/staged/one.txt"]], "check failure after staging must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnInterceptError() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, interceptError: "intercept denied")
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/intercept.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        let reported = input.reportingOutcome(in: result)
+        let outcome = inputOutcome(from: reported)
+        expect(reported["isError"] as? Bool == true, "intercept error must fail")
+        expect(!browser.calls.contains { $0.method == "Input.dispatchMouseEvent" },
+               "intercept error must not click")
+        expect(outcome["status"] as? String == "not_dispatched" && outcome["dispatchAttempted"] as? Bool == false,
+               "intercept error must report not_dispatched")
+        expect(discardedCalls == [["/staged/intercept.txt"]], "intercept error must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnInspectFailure() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, inspectOverride: ["reason": "disabled", "message": "Error: Target is disabled or inert."])
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/disabled.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "inspect failure must fail")
+        expect(!browser.calls.contains { $0.method == "Input.dispatchMouseEvent" },
+               "inspect failure must not click")
+        expect(discardedCalls == [["/staged/disabled.txt"]], "inspect failure must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnDialogOpenedDuringClick() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser)
+        let previous = browser.handler
+        browser.handler = { method, params in
+            if method == "Input.dispatchMouseEvent", params["type"] as? String == "mousePressed" {
+                browser.pendingDialog = ["type": "alert", "message": "Pick a file first"]
+                return (nil, "A JavaScript dialog is open.")
+            }
+            return previous?(method, params) ?? ("{}", nil)
+        }
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/dialog.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#alert-late-button", "paths": ["/tmp/one.txt"]])
+        let reported = input.reportingOutcome(in: result)
+        let outcome = inputOutcome(from: reported)
+        expect(outcome["status"] as? String == "dialog_opened", "dialog during chooser click must report dialog_opened, got \(outcome)")
+        expect(discardedCalls == [["/staged/dialog.txt"]], "dialog during chooser click must discard staged files once, got \(discardedCalls)")
+        expect(browser.calls.contains { $0.method == "Page.setInterceptFileChooserDialog" && $0.params["enabled"] as? Bool == false },
+               "dialog during chooser click must disable chooser interception in cleanup")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnCancelledDuringChooserWait() async {
+        let browser = CraBrowser()
+        var alive = true
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, chooser: nil) { method, params in
+            if method == "Input.dispatchMouseEvent", params["type"] as? String == "mouseReleased" {
+                alive = false
+            }
+        }
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/wait-cancel.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { alive })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "cancel during chooser wait must fail")
+        expect(!browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "cancel during chooser wait must not call DOM.setFileInputFiles")
+        expect(discardedCalls == [["/staged/wait-cancel.txt"]], "cancel during chooser wait must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnNoChooserTimeout() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, chooser: nil)
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/timeout.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#idle-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "no chooser timeout must fail")
+        expect(resultText(from: result).contains("opened no file chooser"),
+               "no chooser timeout must explain failure, got: \(resultText(from: result))")
+        expect(!browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "no chooser timeout must not call DOM.setFileInputFiles")
+        expect(discardedCalls == [["/staged/timeout.txt"]], "no chooser timeout must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnMultipleRefusal() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, chooser: (42, false))
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/a.txt", "/staged/b.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/a.txt", "/tmp/b.txt"]])
+        expect(result["isError"] as? Bool == true, "single-file chooser given two files must fail")
+        expect(resultText(from: result).contains("does not accept multiple files"),
+               "single-file refusal must explain failure, got: \(resultText(from: result))")
+        expect(!browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "single-file refusal must not call DOM.setFileInputFiles")
+        expect(discardedCalls == [["/staged/a.txt", "/staged/b.txt"]], "single-file refusal must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnResolveNodeFailure() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, resolveError: "No node with given id")
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/resolve.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "DOM.resolveNode failure must fail")
+        expect(!browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "DOM.resolveNode failure must not call DOM.setFileInputFiles")
+        expect(discardedCalls == [["/staged/resolve.txt"]], "DOM.resolveNode failure must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnListenerInstallFailure() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, listenerError: "Execution context was destroyed.")
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/listener.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "listener install failure must fail")
+        expect(!browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "listener install failure must not call DOM.setFileInputFiles")
+        expect(discardedCalls == [["/staged/listener.txt"]], "listener install failure must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreStagedDiscardOnCancelledRightBeforeSetFileInputFiles() async {
+        let browser = CraBrowser()
+        var alive = true
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser) { method, params in
+            if method == "Runtime.callFunctionOn", (params["functionDeclaration"] as? String)?.contains("this.craUploadListener") == true {
+                alive = false
+            }
+        }
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/pre-set.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { alive })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "cancellation before DOM.setFileInputFiles must fail")
+        expect(!browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "cancellation before DOM.setFileInputFiles must not call DOM.setFileInputFiles")
+        expect(discardedCalls == [["/staged/pre-set.txt"]], "cancellation before DOM.setFileInputFiles must discard staged files once, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserHappyPathStagesBeforeInterceptAndPreservesFiles() async {
+        let browser = CraBrowser()
+        var events: [String] = []
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, events: &events)
+        let staged = ["/staged/sample.txt", "/staged/other.txt"]
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in
+                                 events.append("stage")
+                                 return staged
+                             },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/sample.txt", "/tmp/other.txt"]])
+        let reported = input.reportingOutcome(in: result)
+        let outcome = inputOutcome(from: reported)
+        expect(reported["isError"] as? Bool != true, "happy path chooser upload should succeed, got: \(resultText(from: reported))")
+        expect(outcome["status"] as? String == "completed", "happy path chooser upload should report completed")
+        let stageIndex = events.firstIndex(of: "stage")
+        let interceptIndex = events.firstIndex(of: "intercept:true")
+        let scrollIndex = events.firstIndex(of: "scroll")
+        let clickIndex = events.firstIndex(of: "click:mousePressed")
+        expect(stageIndex != nil && interceptIndex != nil && stageIndex! < interceptIndex!,
+               "stageUploads must run BEFORE Page.setInterceptFileChooserDialog, events=\(events)")
+        expect(stageIndex != nil && scrollIndex != nil && stageIndex! < scrollIndex!,
+               "stageUploads must run BEFORE scrolling, events=\(events)")
+        expect(stageIndex != nil && clickIndex != nil && stageIndex! < clickIndex!,
+               "stageUploads must run BEFORE clicking, events=\(events)")
+        let setFiles = browser.calls.first { $0.method == "DOM.setFileInputFiles" }
+        expect((setFiles?.params["backendNodeId"] as? NSNumber)?.intValue == 42,
+               "DOM.setFileInputFiles must target chooser backendNodeId 42")
+        expect(setFiles?.params["files"] as? [String] == staged,
+               "DOM.setFileInputFiles must receive exact staged files")
+        expect(discardedCalls.isEmpty, "happy path chooser upload must NOT discard staged files")
+    }
+
+    @MainActor
+    private static func checkChooserPreservesFilesWhenSetFileInputFilesThrows() async {
+        let browser = CraBrowser()
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser, setFilesError: "IPC lost")
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/keep-throw.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "DOM.setFileInputFiles throw must fail")
+        expect(browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "DOM.setFileInputFiles must have been called")
+        expect(discardedCalls.isEmpty, "files must be preserved once DOM.setFileInputFiles is called even if it throws, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserPreservesFilesWhenCancelledAfterSetFileInputFiles() async {
+        let browser = CraBrowser()
+        var alive = true
+        var discardedCalls: [[String]] = []
+        installChooserHandler(browser: browser) { method, _ in
+            if method == "DOM.setFileInputFiles" { alive = false }
+        }
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             stageUploads: { _, _ in ["/staged/keep-cancel.txt"] },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { alive })
+        let result = await input.run(name: "page_upload", arguments: ["selector": "#late-button", "paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "cancel after DOM.setFileInputFiles must fail")
+        expect(browser.calls.contains { $0.method == "DOM.setFileInputFiles" },
+               "DOM.setFileInputFiles must have been called")
+        expect(discardedCalls.isEmpty, "files must be preserved if cancelled after DOM.setFileInputFiles, got \(discardedCalls)")
+    }
+
+    @MainActor
+    private static func checkChooserFrameRefusalDoesNotStage() async {
+        let browser = CraBrowser()
+        var stagedCalls: [[String]] = []
+        var discardedCalls: [[String]] = []
+        var resolveAttempts = 0
+        browser.handler = { method, params in
+            switch method {
+            case "Page.getFrameTree":
+                return (json(["frameTree": ["frame": ["id": "frame-1", "loaderId": "loader-1"], "childFrames": [["frame": ["id": "child-1", "loaderId": "loader-child"]]]]]), nil)
+            case "Page.createIsolatedWorld":
+                return (json(["executionContextId": params["frameId"] as? String == "child-1" ? 8 : 7]), nil)
+            case "DOM.resolveNode":
+                resolveAttempts += 1
+                if resolveAttempts == 1 { return (nil, "Node cannot be found in the current context") }
+                return (json(["object": ["objectId": "obj-frame-node"]]), nil)
+            case "DOM.describeNode":
+                return (json(["node": ["backendNodeId": 99]]), nil)
+            case "Runtime.callFunctionOn":
+                let fn = params["functionDeclaration"] as? String ?? ""
+                if fn.contains("uploadCandidates") {
+                    return (json(["result": ["value": [
+                        "isFileInput": false, "labelsFileInput": false, "isOtherField": false,
+                        "inside": 0, "components": [0], "isButton": true, "submitsForm": false
+                    ]]]), nil)
+                }
+                if fn.contains("this.stop") { return (json(["result": ["value": true]]), nil) }
+                return (json(["result": ["objectId": "obj-frame-state"]]), nil)
+            default:
+                return ("{}", nil)
+            }
+        }
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
+                             reference: (99, "loader-1"),
+                             stageUploads: { paths, _ in
+                                 stagedCalls.append(paths)
+                                 return ["/staged/never.txt"]
+                             },
+                             discardUploads: { discardedCalls.append($0) },
+                             canContinue: { true })
+        let result = await input.run(name: "page_upload", arguments: ["paths": ["/tmp/one.txt"]])
+        expect(result["isError"] as? Bool == true, "chooser in a frame must be refused")
+        expect(resultText(from: result).contains("That ref is in a frame."),
+               "frame chooser refusal must explain why, got: \(resultText(from: result))")
+        expect(stagedCalls.isEmpty, "frame chooser refusal must NEVER call stageUploads")
+        expect(discardedCalls.isEmpty, "frame chooser refusal must NEVER call discardUploads")
+        expect(!browser.calls.contains { $0.method == "Page.setInterceptFileChooserDialog" },
+               "frame chooser refusal must NEVER intercept choosers")
     }
 }

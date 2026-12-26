@@ -34,7 +34,11 @@ final class MCPCDP {
                 continuation.resume(returning: (v, e))
             }
         }
-        if let error { throw Failure(message: error) }
+        if let error {
+            let dialog = browser.pendingDialog
+            browser.pendingDialog = nil
+            throw Failure(message: error, dialog: dialog)
+        }
         guard let text = value?.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: text)) as? [String: Any] else {
             throw Failure(message: "Invalid Chromium response.")
