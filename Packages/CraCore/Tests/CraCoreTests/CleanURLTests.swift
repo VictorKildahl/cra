@@ -70,6 +70,37 @@ struct CleanURLTests {
             == "https://example.com/?b=2&a=1#top")
     }
 
+    @Test func leavesQuestionMarksInsideTheFragmentAlone() {
+        #expect(CleanURL.withoutTrackers("https://example.com/?utm_source=1#section")
+            == "https://example.com/#section")
+        #expect(CleanURL.withoutTrackers("https://example.com/#/route?utm_source=1")
+            == "https://example.com/#/route?utm_source=1")
+        #expect(CleanURL.withoutTrackers("https://example.com/?utm_source=1&keep=2#/route?utm_medium=3")
+            == "https://example.com/?keep=2#/route?utm_medium=3")
+        #expect(CleanURL.withoutTrackers("https://example.com/#?utm_source=1")
+            == "https://example.com/#?utm_source=1")
+        #expect(CleanURL.withoutTrackers("https://example.com/?keep=1#/route?utm_source=2")
+            == "https://example.com/?keep=1#/route?utm_source=2")
+        #expect(CleanURL.withoutTrackers("https://example.com/?#?utm_source=1")
+            == "https://example.com/?#?utm_source=1")
+        #expect(CleanURL.withoutTrackers("http://#?utm_source=1")
+            == "http://#?utm_source=1")
+        #expect(CleanURL.withoutTrackers("https://www.reddit.com/#/r/swift?share_id=Xy12")
+            == "https://www.reddit.com/#/r/swift?share_id=Xy12")
+        #expect(CleanURL.withoutTrackers("https://www.reddit.com/r/swift/?share_id=Xy12#/tab?share_id=keep&utm_source=keep")
+            == "https://www.reddit.com/r/swift/#/tab?share_id=keep&utm_source=keep")
+        #expect(CleanURL.withoutTrackers("https://example.com/?utm_source=1#a#b?utm_medium=2")
+            == "https://example.com/#a#b?utm_medium=2")
+        #expect(CleanURL.withoutTrackers("https://example.com/#a?utm_source=1#b?utm_medium=2")
+            == "https://example.com/#a?utm_source=1#b?utm_medium=2")
+        #expect(CleanURL.markdown(title: "SPA", url: "https://example.com/#/route?utm_source=1")
+            == "[SPA](https://example.com/#/route?utm_source=1)")
+        #expect(CleanURL.links([
+            "https://example.com/#/route?utm_source=1",
+            "https://example.com/?utm_source=1#/route?utm_medium=2",
+        ]) == "https://example.com/#/route?utm_source=1\nhttps://example.com/#/route?utm_medium=2")
+    }
+
     @Test(arguments: ["https://example.com/", "https://example.com/?q=utm_source", "https://www.google.com/search?q=cra+browser",
                       "file:///Users/me/a.html", "chrome://settings", "not a url", "https://example.com/?utm=1"])
     func leavesEverythingElseAlone(url: String) {
