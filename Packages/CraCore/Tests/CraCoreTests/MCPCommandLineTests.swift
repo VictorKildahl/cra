@@ -1591,4 +1591,218 @@ struct MCPCommandLineTests {
         }
     }
 
+    @Test func builtInSubcommandsAcceptTrailingJSONAndCompact() throws {
+        let jsonCases: [([String], MCPCommandLine.Command)] = [
+            (["help", "--json"], .help),
+            (["help", "page_read", "--json"], .usage("page_read")),
+            (["-h", "--json"], .help),
+            (["--help", "--json"], .help),
+            (["tools", "--json"], .tools(schema: false)),
+            (["tools", "--schema", "--json"], .tools(schema: true)),
+            (["tools", "-h", "--json"], .usage("tools")),
+            (["tools", "--help", "--json"], .usage("tools")),
+            (["open", "-h", "--json"], .usage("open")),
+            (["open", "--help", "--json"], .usage("open")),
+            (["schema", "page_read", "--json"], .schema("page_read")),
+            (["doctor", "--mcp", "--json"], .doctorMCP),
+            (["sessions", "--json"], .sessions),
+            (["close", "--json"], .close(session: nil)),
+            (["close", "research", "--json"], .close(session: "research")),
+            (["keepalive", "60", "--json"], .keepalive(session: nil, seconds: 60)),
+            (["keepalive", "research", "60", "--json"], .keepalive(session: "research", seconds: 60)),
+            (["skill", "--json"], .skill),
+            (["install", "--json"], .install),
+            (["open", "https://example.com", "--json"], .open([try #require(URL(string: "https://example.com"))])),
+        ]
+        for (words, expected) in jsonCases {
+            let inv = try MCPCommandLine.invocation(words, environment: [:],
+                                                    currentDirectory: "/work", homeDirectory: "/tmp/userdir",
+                                                    fileExists: { _ in false }).get()
+            #expect(inv.command == expected && inv.json && !inv.compact, "failed for \(words)")
+        }
+
+        // Trailing --compact matches leading --compact (and overrides CRA_COMPACT=0).
+        let compactCases: [([String], MCPCommandLine.Command)] = [
+            (["tools", "--compact"], .tools(schema: false)),
+            (["doctor", "--mcp", "--compact"], .doctorMCP),
+            (["skill", "--compact"], .skill),
+            (["sessions", "--compact"], .sessions),
+            (["help", "--compact"], .help),
+        ]
+        for (words, expected) in compactCases {
+            let inv = try MCPCommandLine.invocation(words, environment: ["CRA_COMPACT": "0"],
+                                                    currentDirectory: "/work", homeDirectory: "/tmp/userdir",
+                                                    fileExists: { _ in false }).get()
+            #expect(inv.command == expected && !inv.json && inv.compact, "failed for \(words)")
+        }
+
+        // Precedence: --json always wins over --compact regardless of order.
+        for words in [
+            ["tools", "--compact", "--json"],
+            ["tools", "--json", "--compact"],
+            ["--json", "tools", "--compact"],
+            ["--compact", "tools", "--json"],
+        ] {
+            let inv = try MCPCommandLine.invocation(words, environment: ["CRA_COMPACT": "1"]).get()
+            #expect(inv.command == .tools(schema: false) && inv.json && !inv.compact, "failed for \(words)")
+        }
+
+        // Duplicate flags remain idempotent (matching the leading option loop).
+        for words in [["tools", "--json", "--json"], ["--json", "tools", "--json"]] {
+            let inv = try MCPCommandLine.invocation(words, environment: [:]).get()
+            #expect(inv.command == .tools(schema: false) && inv.json && !inv.compact, "failed for \(words)")
+        }
+        for words in [["tools", "--compact", "--compact"], ["--compact", "tools", "--compact"]] {
+            let inv = try MCPCommandLine.invocation(words, environment: [:]).get()
+            #expect(inv.command == .tools(schema: false) && !inv.json && inv.compact, "failed for \(words)")
+        }
+    }
+
+    @Test func trailingJSONFailurePropagationAndNonTrailingRejection() {
+        let existing: Set<String> = ["/work/report.html", "/work/--json"]
+        func invoke(_ words: [String], env: [String: String] = [:], files: Set<String> = ["/work/report.html"])
+            -> Result<MCPCommandLine.Invocation, MCPCommandLine.Failure> {
+            MCPCommandLine.invocation(words, environment: env, currentDirectory: "/work",
+                                      homeDirectory: "/tmp/userdir", fileExists: { files.contains($0) })
+        }
+
+        // Built-in failures and leading-option failures with trailing --json propagate Failure.json == true.
+        let jsonTrueFailures: [([String], [String: String])] = [
+            (["doctor", "--bad", "--json"], [:]),
+            (["tools", "--unknown", "--json"], [:]),
+            (["close", "../bad", "--json"], [:]),
+            (["schema", "--json"], [:]),
+            (["doctor", "--json"], [:]),
+            (["help", "--unknown", "--json"], [:]),
+            (["doctor", "--mcp", "--json"], ["CRA_SESSION": "../bad"]),
+            (["tools", "--json"], ["CRA_SESSION_KEEP": "bad"]),
+            (["--bad", "tools", "--json"], [:]),
+            (["--timeout", "0", "doctor", "--mcp", "--json"], [:]),
+            (["--bad", "-h", "--json"], [:]),
+            (["--bad", "--help", "--json"], [:]),
+            (["--bad", "tools", "--json", "--compact"], [:]),
+            (["--bad", "open", "https://example.com", "--json"], [:]),
+        ]
+        for (words, env) in jsonTrueFailures {
+            guard case .failure(let err) = invoke(words, env: env) else {
+                Issue.record("expected failure for \(words) with env \(env)")
+                continue
+            }
+            #expect(err.json, "expected Failure.json == true for \(words) with env \(env)")
+        }
+
+        // Leading-option failures where trailing --json is NOT a subcommand option keep Failure.json == false.
+        let jsonFalseLeadingFailures: [([String], Set<String>)] = [
+            (["--bad", "tabs_list", "--json"], ["/work/report.html"]),
+            (["--timeout", "0", "tabs_list", "--json"], ["/work/report.html"]),
+            (["--bad", "open", "--", "--json"], existing),
+            (["--bad", "open", "--json"], existing),
+            (["--bad", "doctor", "--json", "--mcp"], ["/work/report.html"]),
+            (["--bad", "./report.html", "--json"], ["/work/report.html"]),
+        ]
+        for (words, files) in jsonFalseLeadingFailures {
+            guard case .failure(let err) = invoke(words, files: files) else {
+                Issue.record("expected failure for \(words)")
+                continue
+            }
+            #expect(!err.json, "expected Failure.json == false for \(words)")
+        }
+
+        // Non-trailing / extra-trailing subcommand flags remain rejected with Failure.json == false.
+        for words in [
+            ["doctor", "--json", "--mcp"],
+            ["tools", "--json", "--schema"],
+            ["doctor", "--mcp", "--json", "--bad"],
+            ["schema", "--json", "page_read"],
+            ["help", "--json", "page_read"],
+        ] {
+            guard case .failure(let err) = invoke(words) else {
+                Issue.record("expected failure for \(words)")
+                continue
+            }
+            #expect(!err.json, "expected Failure.json == false for \(words)")
+            if words == ["doctor", "--json", "--mcp"] {
+                #expect(err.message == "Usage: cra [--json] doctor --mcp")
+            }
+        }
+
+        // Tool call argument parsing remains strictly unchanged.
+        for (words, prefix) in [
+            (["tabs_list", "--json"], "--json: arguments are name=value."),
+            (["tabs_list", "--compact"], "--compact: arguments are name=value."),
+        ] {
+            guard case .failure(let err) = invoke(words) else {
+                Issue.record("expected failure for \(words)")
+                continue
+            }
+            #expect(!err.json && err.message.hasPrefix(prefix), "unexpected failure for \(words): \(err)")
+        }
+
+        // Direct open targets remain excluded from trailing flag peeling.
+        for words in [["./report.html", "--json"], ["https://example.com", "--json"]] {
+            guard case .failure(let err) = invoke(words) else {
+                Issue.record("expected failure for \(words)")
+                continue
+            }
+            #expect(!err.json && err.message == "File not found: --json", "unexpected failure for \(words): \(err)")
+        }
+    }
+
+    @Test func openTrailingFlagsRespectDashDashAndLiteralFilenames() throws {
+        let withLiteral: Set<String> = ["/work/report.html", "/work/--json", "/work/-h"]
+        let withoutLiteral: Set<String> = ["/work/report.html"]
+        func invoke(_ words: [String], env: [String: String] = [:], files: Set<String>)
+            -> Result<MCPCommandLine.Invocation, MCPCommandLine.Failure> {
+            MCPCommandLine.invocation(words, environment: env, currentDirectory: "/work",
+                                      homeDirectory: "/tmp/userdir", fileExists: { files.contains($0) })
+        }
+
+        // After `--`, nothing is peeled even when it looks like `--json`.
+        let dashDash = try invoke(["open", "--", "--json"], files: withLiteral).get()
+        #expect(dashDash.command == .open([URL(fileURLWithPath: "/work/--json")]) && !dashDash.json)
+        let dashDashTwo = try invoke(["open", "--", "-h", "--json"], files: withLiteral).get()
+        #expect(dashDashTwo.command == .open([URL(fileURLWithPath: "/work/-h"), URL(fileURLWithPath: "/work/--json")]) && !dashDashTwo.json)
+
+        // When a literal file named `--json` exists, `open` does not peel it.
+        let literalOnly = try invoke(["open", "--json"], files: withLiteral).get()
+        #expect(literalOnly.command == .open([URL(fileURLWithPath: "/work/--json")]) && !literalOnly.json)
+        let literalSecond = try invoke(["open", "./report.html", "--json"], files: withLiteral).get()
+        #expect(literalSecond.command == .open([URL(fileURLWithPath: "/work/report.html"), URL(fileURLWithPath: "/work/--json")]) && !literalSecond.json)
+
+        // When `./--json` exists and `--compact` does not, peeling stops at `--json` and rejects `--compact` with json: false.
+        guard case .failure(let literalThenCompact) = invoke(["open", "--json", "--compact"], files: withLiteral) else {
+            Issue.record("expected rejection for open --json --compact")
+            return
+        }
+        #expect(!literalThenCompact.json && literalThenCompact.message.contains("apply to MCP commands"))
+
+        // When `./--json` does not exist, `open --json` peels `--json` and returns JSON usage error.
+        guard case .failure(let openNoTarget) = invoke(["open", "--json"], files: withoutLiteral) else {
+            Issue.record("expected usage failure for open --json")
+            return
+        }
+        #expect(openNoTarget.json && openNoTarget.message == "Usage: cra open <file-or-url> [...]")
+
+        // Trailing --json succeeds with bad ambient MCP env vars (matching leading --json).
+        let ambient = try invoke(["open", "./report.html", "--json"], env: [
+            "CRA_SESSION": "bad name",
+            "CRA_SESSION_KEEP": "not-a-number",
+            "CRA_COMPACT": "1",
+        ], files: withoutLiteral).get()
+        #expect(ambient.command == .open([URL(fileURLWithPath: "/work/report.html")]) && ambient.json)
+
+        // Trailing --compact is rejected for open, with json: true when combined with trailing --json.
+        for (words, expectJSON) in [
+            (["open", "--compact"], false),
+            (["open", "./report.html", "--compact"], false),
+            (["open", "./report.html", "--compact", "--json"], true),
+        ] {
+            guard case .failure(let err) = invoke(words, files: withoutLiteral) else {
+                Issue.record("expected rejection for \(words)")
+                continue
+            }
+            #expect(err.json == expectJSON && err.message.contains("apply to MCP commands"), "failed for \(words): \(err)")
+        }
+    }
+
 }

@@ -176,7 +176,10 @@ public enum MCPCommandLine {
         subcommands.first { $0.allNames.contains(name) }
     }
 
-    private static func hasJSONOption(_ slice: ArraySlice<String>) -> Bool {
+    private static func hasJSONOption(_ slice: ArraySlice<String>,
+                                      currentDirectory: String,
+                                      homeDirectory: String,
+                                      fileExists: (String) -> Bool) -> Bool {
         var remaining = slice
         while let word = remaining.first, word.hasPrefix("--"), word != "--help" {
             remaining = remaining.dropFirst()
@@ -185,7 +188,34 @@ public enum MCPCommandLine {
                 remaining = remaining.dropFirst()
             }
         }
-        return false
+        var restWords = Array(remaining)
+        var json = false, compact = false, nonVersionOption = false
+        peelTrailingSubcommandOptions(&restWords, json: &json, compact: &compact, nonVersionOption: &nonVersionOption,
+                                      currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)
+        return json
+    }
+
+    private static func peelTrailingSubcommandOptions(_ restWords: inout [String],
+                                                      json: inout Bool,
+                                                      compact: inout Bool,
+                                                      nonVersionOption: inout Bool,
+                                                      currentDirectory: String,
+                                                      homeDirectory: String,
+                                                      fileExists: (String) -> Bool) {
+        guard let first = restWords.first, subcommand(first) != nil else { return }
+        if first == "open", restWords.dropFirst().first == "--" { return }
+        while restWords.count > 1, let last = restWords.last, last == "--json" || last == "--compact" {
+            if first == "open", fileExists(localFileURL(for: last, currentDirectory: currentDirectory, homeDirectory: homeDirectory).path) {
+                break
+            }
+            restWords.removeLast()
+            if last == "--json" {
+                json = true
+            } else {
+                compact = true
+                nonVersionOption = true
+            }
+        }
     }
 
     /// What reading `-` from stdin produced, keeping size-limit overflow, invalid UTF-8 and read errors distinct from empty input.
@@ -269,7 +299,7 @@ public enum MCPCommandLine {
                 if word == "--timeout" { rest = rest.dropFirst() }
                 guard let seconds = value.flatMap(TimeInterval.init), seconds > 0, seconds <= 3600 else {
                     return .failure(Failure(message: "--timeout is seconds, more than 0 and up to 3600: \(value ?? "")",
-                                            json: json || hasJSONOption(rest)))
+                                            json: json || hasJSONOption(rest, currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)))
                 }
                 timeout = seconds
                 nonVersionOption = true
@@ -280,7 +310,7 @@ public enum MCPCommandLine {
                 if word == "--session" { rest = rest.dropFirst() }
                 guard let name, !name.isEmpty else {
                     return .failure(Failure(message: "--session needs a name: cra --session research <tool> ...",
-                                            json: json || hasJSONOption(rest)))
+                                            json: json || hasJSONOption(rest, currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)))
                 }
                 session = name
                 nonVersionOption = true
@@ -291,14 +321,14 @@ public enum MCPCommandLine {
                 if word == "--keep" { rest = rest.dropFirst() }
                 guard let seconds = value.flatMap(TimeInterval.init), seconds.isFinite, seconds >= 0 else {
                     return .failure(Failure(message: "--keep must be non-negative seconds: \(value ?? "")",
-                                            json: json || hasJSONOption(rest)))
+                                            json: json || hasJSONOption(rest, currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)))
                 }
                 keep = seconds
                 nonVersionOption = true
                 continue
             }
             return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --compact, --session NAME, --keep S, --timeout S, --no-wait, --version.",
-                                    json: json || hasJSONOption(rest)))
+                                    json: json || hasJSONOption(rest, currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)))
         }
         if version {
             guard rest.isEmpty, !nonVersionOption else {
@@ -306,7 +336,9 @@ public enum MCPCommandLine {
             }
             return .success(Invocation(command: .version, json: json))
         }
-        let restWords = Array(rest)
+        var restWords = Array(rest)
+        peelTrailingSubcommandOptions(&restWords, json: &json, compact: &compact, nonVersionOption: &nonVersionOption,
+                                      currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)
         let isOpenRequest = isDirectOpenInvocation(restWords, currentDirectory: currentDirectory,
                                                    homeDirectory: homeDirectory, fileExists: fileExists)
         if isOpenRequest {
