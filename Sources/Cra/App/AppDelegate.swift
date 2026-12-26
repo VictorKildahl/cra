@@ -3621,7 +3621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let row = bar.isOpen && bar.result.items.indices.contains(bar.selectedIndex) ? bar.result.items[bar.selectedIndex] : nil
             if case .commandBarRow(let url) = CopyURL.source(commandBarOpen: bar.isOpen, rowURL: row?.url, rowIsPage: row?.isPage == true) {
                 let clean = CleanURL.withoutTrackers(url)
-                copy(clean)
+                CopyURL.put(clean, on: Self.pasteboard)
                 CraLog.note("copy url: the command bar's row, \(CraLog.host(clean))")
                 bar.close()
                 main.showToast(L10n.tr("Copied Current URL"), action: .share(clean))
@@ -3636,7 +3636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 copy(CleanURL.links(urls))
                 main.showToast(L10n.tr("Copied item links"))  // Arc's wording, lower case as in Arc
             } else if let url = urls.first.map(CleanURL.withoutTrackers) {
-                copy(url)
+                CopyURL.put(url, on: Self.pasteboard)
                 main.showToast(L10n.tr("Copied Current URL"), action: .share(url))
             }
         case "copyURLMarkdown":
