@@ -95,6 +95,7 @@ enum StoreTests {
             { chromiumProfile() },
             { try firefoxImport() },
             { try zenImport() },
+            { try zenImporterBreaksSplitFolderCycles() },
             { try safariImport() },
             { try bookmarksFileImport() },
             { bookmarksFileIsAlwaysOfferedAndTakesAFile() },
@@ -2458,6 +2459,54 @@ enum StoreTests {
                "Zen's tabs come over whatever their address; about:blank, about:newtab and blob: left out")
         expect(home?.pinned.compactMap(\.url) == ["https://status.example.com/now"] && home?.pinned.first?.pageTitle == "Status now",
                "a tab pinned with a new tab page comes over pinned, at the page it shows and that page's title")
+    }
+
+    /// Cyclic splitViewGroup chains terminate without hanging while non-cyclic splitViewGroup flattening and
+    /// normal folder cycles keep their folder hierarchy.
+    private static func zenImporterBreaksSplitFolderCycles() throws {
+        let sidebar = try mozLz4([
+            "spaces": [["uuid": "s1", "name": "Work", "position": 0]],
+            "folders": [
+                ["id": "self-split", "name": "Self Split", "parentId": "self-split", "splitViewGroup": true],
+                ["id": "split-a", "name": "Split A", "parentId": "split-b", "splitViewGroup": true],
+                ["id": "split-b", "name": "Split B", "parentId": "split-a", "splitViewGroup": true],
+                ["id": "reg-in-cycle", "name": "Regular", "parentId": "split-a", "splitViewGroup": false],
+                ["id": "outer", "name": "Outer", "splitViewGroup": false],
+                ["id": "mid-split", "name": "Mid Split", "parentId": "outer", "splitViewGroup": true],
+                ["id": "inner", "name": "Inner", "parentId": "mid-split", "splitViewGroup": false],
+                ["id": "norm-a", "name": "Norm A", "parentId": "norm-b", "splitViewGroup": false],
+                ["id": "norm-b", "name": "Norm B", "parentId": "norm-a", "splitViewGroup": false],
+            ],
+            "tabs": [
+                ["zenWorkspace": "s1", "groupId": "self-split", "entries": [["url": "https://example.com/self", "title": "Self"]], "index": 1],
+                ["zenWorkspace": "s1", "groupId": "split-a", "pinned": true, "entries": [["url": "https://example.com/mutual", "title": "Mutual"]], "index": 1],
+                ["zenWorkspace": "s1", "groupId": "reg-in-cycle", "entries": [["url": "https://example.com/reg", "title": "Reg"]], "index": 1],
+                ["zenWorkspace": "s1", "groupId": "mid-split", "entries": [["url": "https://example.com/mid", "title": "Mid"]], "index": 1],
+                ["zenWorkspace": "s1", "groupId": "inner", "entries": [["url": "https://example.com/inner", "title": "Inner"]], "index": 1],
+                ["zenWorkspace": "s1", "groupId": "norm-a", "entries": [["url": "https://example.com/norm", "title": "Norm"]], "index": 1],
+            ],
+        ])
+        let (root, _) = firefoxProfile(["zen-sessions.jsonlz4": sidebar])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let plan = try ZenImporter.plan(root: root)
+        guard let space = plan.spaces.first else { return expect(false, "Zen plan keeps Work space") }
+        expect(space.today.compactMap(\.url) == ["https://example.com/self"],
+               "tab only in a self-cyclic splitViewGroup lands in Today: \(space.today.compactMap(\.url))")
+        expect(space.pinned.map { $0.isFolder ? $0.pageTitle : ($0.url ?? "") }
+               == ["https://example.com/mutual", "Regular", "Outer", "Norm B"],
+               "top-level pinned order preserves flattened split views and breaks cycles: \(space.pinned.map { $0.isFolder ? $0.pageTitle : ($0.url ?? "") })")
+        let regular = space.pinned.first { $0.isFolder && $0.pageTitle == "Regular" }
+        expect(regular?.children.compactMap(\.url) == ["https://example.com/reg"],
+               "regular folder parented to a splitViewGroup cycle keeps its tab")
+        let outer = space.pinned.first { $0.isFolder && $0.pageTitle == "Outer" }
+        expect(outer?.children.map { $0.isFolder ? $0.pageTitle : ($0.url ?? "") } == ["https://example.com/mid", "Inner"],
+               "non-cyclic splitViewGroup flattens into its outer folder")
+        let inner = outer?.children.first { $0.isFolder && $0.pageTitle == "Inner" }
+        expect(inner?.children.compactMap(\.url) == ["https://example.com/inner"],
+               "folder nested inside a non-cyclic splitViewGroup stays under its outer folder")
+        let normB = space.pinned.first { $0.isFolder && $0.pageTitle == "Norm B" }
+        expect(normB?.children.first?.pageTitle == "Norm A" && normB?.children.first?.children.compactMap(\.url) == ["https://example.com/norm"],
+               "normal folder cycle still terminates in outermost-to-innermost order")
     }
 
     // promise: #742
