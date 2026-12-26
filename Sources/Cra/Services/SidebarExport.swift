@@ -80,7 +80,8 @@ enum SidebarExport {
     /// (CRA_TEST_EXPORT_DATA) gets the file in its own data folder, as data-export.md, instead of the panel.
     @MainActor
     static func runDataExport(_ store: SidebarStore, in window: NSWindow?) {
-        let text = ArcDataExport.markdown(store.document)
+        // A locked or incognito space stays out: the file would show its tabs (#929).
+        let text = ArcDataExport.markdown(store.document, hiding: store.lockedSpaces)
         let env = ProcessInfo.processInfo.environment
         if env["CRA_TEST_EXPORT_DATA"] == "1", env["CRA_DATA_DIR"]?.isEmpty == false {
             write(text, to: AppPaths.file("data-export.md"), over: window)

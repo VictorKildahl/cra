@@ -103,4 +103,152 @@ struct ArcDataExportTests {
         doc.spaces[1].rename(to: "")
         #expect(ArcDataExport.markdown(doc).contains("\n# Space 2\n\n## Favorites\n- https://shop.example.com/\n"))
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/929"))
+    func hidesLockedSpacesAndHandlesAllHidden() {
+        var items: [SidebarItem] = []
+        func add(_ item: SidebarItem) -> UUID {
+            items.append(item)
+            if let p = item.parentID, let i = items.firstIndex(where: { $0.id == p }) { items[i].children.append(item.id) }
+            return item.id
+        }
+        func space(_ title: String, theme: SpaceTheme = SpaceTheme.presets[0]) -> Space {
+            let id = UUID()
+            let fav = add(.container(.favorites(spaceID: id)))
+            let pinned = add(.container(.pinned(spaceID: id)))
+            let today = add(.container(.today(spaceID: id)))
+            return Space(id: id, title: title, emoji: "", theme: theme, favoritesContainerID: fav, pinnedContainerID: pinned,
+                         todayContainerID: today, createdAt: Date(timeIntervalSince1970: 0))
+        }
+        let secret = space("Secret")
+        let incognito = space("Incognito", theme: .incognito)
+        let unnamed = space("")
+        let work = space("Work")
+        _ = add(.tab("https://secret.example.com/fav", parent: secret.favoritesContainerID))
+        _ = add(.tab("https://secret.example.com/pinned", parent: secret.pinnedContainerID))
+        let folder = add(.folder("Vault", parent: secret.pinnedContainerID))
+        _ = add(.tab("https://secret.example.com/folder", parent: folder))
+        let split = add(.split(parent: secret.pinnedContainerID))
+        _ = add(.tab("https://secret.example.com/split", parent: split))
+        _ = add(.tab("https://secret.example.com/today", parent: secret.todayContainerID))
+        _ = add(.tab("https://incognito.example.com/", parent: incognito.pinnedContainerID))
+        _ = add(.tab("https://unnamed.example.com/", parent: unnamed.pinnedContainerID))
+        _ = add(.tab("https://work.example.com/", parent: work.pinnedContainerID))
+
+        let doc = SidebarDocument(spaceOrder: [secret.id, incognito.id, unnamed.id, work.id],
+                                  spaces: [secret, incognito, unnamed, work], items: items)
+        #expect(ArcDataExport.markdown(doc, hiding: [secret.id]) == """
+        # Space 1
+
+        ## Favorites
+        - https://unnamed.example.com/
+
+        # Work
+
+        ## Favorites
+        - https://work.example.com/
+
+        """)
+        #expect(ArcDataExport.markdown(doc).contains("# Secret\n"))
+        #expect(!ArcDataExport.markdown(doc).contains("# Incognito"))
+        #expect(!ArcDataExport.markdown(doc).contains("incognito.example.com"))
+        #expect(ArcDataExport.markdown(doc, hiding: [secret.id, unnamed.id, work.id]) == "\n")
+    }
+
+    @Test func hidesIncognitoSpacesAndRenumbersUnnamedSpaces() {
+        var items: [SidebarItem] = []
+        func add(_ item: SidebarItem) -> UUID {
+            items.append(item)
+            if let p = item.parentID, let i = items.firstIndex(where: { $0.id == p }) { items[i].children.append(item.id) }
+            return item.id
+        }
+        func space(_ title: String, theme: SpaceTheme = SpaceTheme.presets[0]) -> Space {
+            let id = UUID()
+            let fav = add(.container(.favorites(spaceID: id)))
+            let pinned = add(.container(.pinned(spaceID: id)))
+            let today = add(.container(.today(spaceID: id)))
+            return Space(id: id, title: title, emoji: "", theme: theme, favoritesContainerID: fav, pinnedContainerID: pinned,
+                         todayContainerID: today, createdAt: Date(timeIntervalSince1970: 0))
+        }
+        let incognito = space("Incognito", theme: .incognito)
+        let unnamed = space("")
+        _ = add(.tab("https://secret-incognito.example.com/", parent: incognito.pinnedContainerID))
+        _ = add(.tab("https://secret-incognito.example.com/today", parent: incognito.todayContainerID))
+        _ = add(.tab("https://visible.example.com/", parent: unnamed.pinnedContainerID))
+
+        let doc = SidebarDocument(spaceOrder: [incognito.id, unnamed.id], spaces: [incognito, unnamed], items: items)
+        #expect(ArcDataExport.markdown(doc) == """
+        # Space 1
+
+        ## Favorites
+        - https://visible.example.com/
+
+        """)
+    }
+
+    @Test func resolvesTargetURLBeforeFilteringEasels() {
+        var items: [SidebarItem] = []
+        func add(_ item: SidebarItem) -> UUID {
+            items.append(item)
+            if let p = item.parentID, let i = items.firstIndex(where: { $0.id == p }) { items[i].children.append(item.id) }
+            return item.id
+        }
+        func moved(_ item: SidebarItem, to url: String) -> SidebarItem {
+            var item = item, tab = item.tab!
+            tab.url = url
+            item.data = .tab(tab)
+            return item
+        }
+        func withoutSavedURL(_ url: String, parent: UUID) -> SidebarItem {
+            var item = SidebarItem.tab(url, parent: parent), tab = item.tab!
+            tab.savedURL = ""
+            item.data = .tab(tab)
+            return item
+        }
+        let id = UUID()
+        let fav = add(.container(.favorites(spaceID: id)))
+        let pinned = add(.container(.pinned(spaceID: id)))
+        let today = add(.container(.today(spaceID: id)))
+        let work = Space(id: id, title: "Work", emoji: "", theme: SpaceTheme.presets[0], favoritesContainerID: fav,
+                         pinnedContainerID: pinned, todayContainerID: today, createdAt: Date(timeIntervalSince1970: 0))
+
+        // Favorites: navigated pinned Easel stays out; pinned web tab currently on an Easel stays in.
+        _ = add(moved(.tab("easel://\(UUID().uuidString)", parent: fav), to: "https://example.com/fav-from-easel"))
+        _ = add(moved(.tab("https://example.com/fav-home", parent: fav), to: "easel://\(UUID().uuidString)"))
+
+        // Pinned: same rules, plus direct Easel, empty savedURL, split panes and folders.
+        _ = add(moved(.tab("easel://\(UUID().uuidString)", parent: pinned), to: "https://example.com/pinned-from-easel"))
+        _ = add(moved(.tab("https://example.com/pinned-home", parent: pinned), to: "easel://\(UUID().uuidString)"))
+        _ = add(.tab("easel://\(UUID().uuidString)", parent: pinned))
+        _ = add(withoutSavedURL("https://example.com/no-saved", parent: pinned))
+        _ = add(withoutSavedURL("easel://\(UUID().uuidString)", parent: pinned))
+
+        let split = add(.split(parent: pinned))
+        _ = add(moved(.tab("easel://\(UUID().uuidString)", parent: split), to: "https://example.com/split-from-easel"))
+        _ = add(moved(.tab("https://example.com/split-home", parent: split), to: "easel://\(UUID().uuidString)"))
+
+        let folder = add(.folder("Docs", parent: pinned))
+        _ = add(moved(.tab("easel://\(UUID().uuidString)", parent: folder), to: "https://example.com/folder-from-easel"))
+        _ = add(moved(.tab("https://example.com/folder-home", parent: folder), to: "easel://\(UUID().uuidString)"))
+
+        // Today uses the current URL, not savedURL.
+        _ = add(moved(.tab("https://example.com/today-home", parent: today), to: "easel://\(UUID().uuidString)"))
+        _ = add(moved(.tab("easel://\(UUID().uuidString)", parent: today), to: "https://example.com/today-web"))
+
+        let doc = SidebarDocument(spaceOrder: [work.id], spaces: [work], items: items)
+        #expect(ArcDataExport.markdown(doc) == """
+        # Work
+
+        ## Favorites
+        - https://example.com/fav-home
+        - https://example.com/pinned-home
+        - https://example.com/no-saved
+        - https://example.com/split-home
+        - https://example.com/today-web
+
+        ## Docs
+        - https://example.com/folder-home
+
+        """)
+    }
 }
