@@ -299,10 +299,15 @@ struct CustomBlocklistTests {
         plain.example ## note
         *.wild.example ## note
         address=/dns.example/0.0.0.0 # ## comment
+        0.0.0.0\ttab2.example\t##note
+        plain2.example\t##note
+        plain3.example#note##.ad
+        plain4.example#näme##.ad
         """
         let expectedDomains = [
             "tracker.example", "ads.example", "ipv6.example", "exc.example",
             "tab.example", "plain.example", "wild.example", "dns.example",
+            "tab2.example", "plain2.example", "plain3.example", "plain4.example",
         ]
 
         let desktopPure = DesktopHidingRules.read(hostsText, address: "https://lists.example/hosts", fetched: .distantPast)

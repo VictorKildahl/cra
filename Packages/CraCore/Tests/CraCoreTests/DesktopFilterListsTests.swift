@@ -541,7 +541,7 @@ struct DesktopFilterListsTests {
                 if let marker = markers.first(where: { rest.hasPrefix($0) }) {
                     let selector = String(rest.dropFirst(marker.count))
                     let domains = line[..<hash]
-                    if domains.contains(where: { $0 == " " || $0 == "/" }) { return nil }
+                    if domains.contains(where: { " \t/#".contains($0) }) { return nil }
                     guard let first = selector.first, first != " ", first != "\t" else { return nil }
                     if first == "#" {
                         guard let second = selector.dropFirst().first, second.isLetter || second == "_" || second == "-" else { return nil }
@@ -556,7 +556,7 @@ struct DesktopFilterListsTests {
         let cosmeticCases = [
             "", "#", "##", "###", "####", "a##", "a#@#", "## .ad", "a##\t.ad", "a##.ad", "a#@#.ad",
             "a#?#.ad", "a#@?#.ad", "a#$#x", "a#@$#x", "a#%#x", "a#@%#x", "a#@x", "a#@?x", "a#?x",
-            "a###id", "a###_id", "a###-id", "a###1bad", "a b##.ad", "a/b##.ad", "a#foo##.ad",
+            "a###id", "a###_id", "a###-id", "a###1bad", "a b##.ad", "a/b##.ad", "a#foo##.ad", "a\t##.ad", "a\t##ü", "a#foo##ü",
             "example.com##span:has-text(Spónsored)",
             "exämple.com##.ad",
             "a##ü",
