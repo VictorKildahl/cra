@@ -129,6 +129,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         seen_paths.add(self.path)
         if self.path == "/slow-navigation": time.sleep(.5)
+        if self.path == "/no-content":
+            self.send_response(204)
+            self.end_headers()
+            return
         page = (Path(__file__).parent / "Fixtures/MCP/index.html").read_text()
         if self.path == "/transfers":
             page = (Path(__file__).parent / "Fixtures/MCP/transfers.html").read_text()
@@ -1003,6 +1007,14 @@ try:
     pdf = value(client.tool("page_pdf", {"tabId": tab}))
     pdf_path = Path(pdf["path"])
     check("PDF export is private and valid", pdf_path.read_bytes().startswith(b"%PDF-") and pdf_path.stat().st_mode & 0o777 == 0o600 and pdf_path.parent.resolve() == (profile / "mcp-exports").resolve())
+    # A tab whose first load was a 204 never showed a page: it was exported as an empty PDF.
+    no_page = value(client.tool("tab_open", {"url": url + "/no-content", "windowless": True}))["tabId"]
+    asked = time.monotonic()
+    refused_pdf = client.tool("page_pdf", {"tabId": no_page})["result"]
+    check("PDF export of a tab that never showed a page is refused at once",
+          refused_pdf["isError"] and refused_pdf.get("structuredContent", {}).get("error", {}).get("code") == "page_unavailable"
+          and time.monotonic() - asked < 10, refused_pdf)
+    value(client.tool("tab_close", {"tabId": no_page}))
     # Set up a replacement deliberately; a previously retained ref must never follow it.
     value(evaluate(client, tab, "document.querySelector('#name').replaceWith(document.querySelector('#name').cloneNode(true)); true"))
     check("detached ref cannot retarget replacement", client.tool("page_click", {"tabId": tab, "ref": name_ref})["result"]["isError"])
