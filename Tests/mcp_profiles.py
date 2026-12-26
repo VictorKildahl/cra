@@ -256,7 +256,8 @@ try:
           and value(agent.tool("site_notes", action="get", tabId=home))["notes"] == "shared notes")
     check("All profiles brings Claude in Chrome back", eventually(claude_host.exists))
     command("cra://debug?mcpProfile=off&profile=all")
-    eventually(lambda: home not in listed())
+    # The tabs go before mcp.json is written.
+    eventually(lambda: home not in listed() and "profiles" in saved())
     check("unchecking All profiles brings the last selection back", office in listed() and saved()["profiles"] == [work])
     agent.close()
     command("cra://debug?quit=1")
