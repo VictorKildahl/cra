@@ -903,6 +903,15 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "folder_delete", arguments: ["folder": "Old", "moveTabsToToday": "yes"]) == "moveTabsToToday must be true or false.")
     }
 
+    @Test func tabMoveRejectsSelfAsAfterCaseInsensitively() {
+        let id = "00000000-0000-4000-8000-00000000000a"
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": id, "after": id]) == "after must be another tab from tabs_list.")
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": id, "after": id.uppercased(), "space": "Work"]) == "after must be another tab from tabs_list.")
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": id, "after": "00000000-0000-4000-8000-00000000000b"]) == nil)
+        // Non-UUID tabIds stay open for MCPServer's unknownTab reply instead of turning into -32602.
+        #expect(MCPProtocol.problem(name: "tab_move", arguments: ["tabId": "id", "after": "id"]) == nil)
+    }
+
     @Test func toolsListWireSizeStaysWithinBudget() throws {
         // Match MCPSession.swift wire serialization (compact JSON, sorted keys).
         let fullResponse = MCPProtocol.result(id: 1, value: ["tools": MCPProtocol.tools])

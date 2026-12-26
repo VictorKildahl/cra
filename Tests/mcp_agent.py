@@ -2133,6 +2133,20 @@ try:
     value(client.tool("tab_move", tabId=spare, section="today"))
     check("tab_move unpins it again", row()["section"] == "today" and "folder" not in row())
     check("tab_move names the spaces when one isn't found", "Spaces:" in failure(client.tool("tab_move", tabId=spare, space="Nowhere")))
+    origin = row()
+    check("tab_move atomic test starts outside Agent Split", origin["space"] != "Agent Split", origin)
+    check("tab_move to another space with a missing folder leaves the tab put",
+          "No folder is called Missing folder" in failure(client.tool("tab_move", tabId=spare, space="Agent Split", folder="Missing folder"))
+          and (row()["space"], row()["section"], row().get("folder")) == (origin["space"], origin["section"], origin.get("folder")),
+          row())
+    check("tab_move with self as after leaves space and section unchanged",
+          "another tab" in failure(client.tool("tab_move", tabId=spare, space="Agent Split", section="pinned", after=spare))
+          and (row()["space"], row()["section"], row().get("folder")) == (origin["space"], origin["section"], origin.get("folder")),
+          row())
+    check("tab_move with uppercase self UUID as after leaves folder unchanged",
+          "another tab" in failure(client.tool("tab_move", tabId=spare, folder="Agent work", after=spare.upper()))
+          and (row()["space"], row()["section"], row().get("folder")) == (origin["space"], origin["section"], origin.get("folder")),
+          row())
     # promise: #2133
     # Folders an agent makes can be renamed and deleted; a delete never archives the user's tabs unasked.
     value(client.tool("tab_move", tabId=spare, folder="Agent work"))
