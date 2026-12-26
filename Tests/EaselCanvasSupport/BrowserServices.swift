@@ -28,12 +28,9 @@ final class JSONStore<T: Codable> {
         return value
     }
     func save(_ value: T) { saveNow(value) }
-    func saveNow(_ value: T) { try! JSONEncoder().encode(value).write(to: url) }
-}
-
-enum EaselFolder {
-    static func remove(_ id: UUID, in folder: URL) {
-        for name in [id.uuidString + ".json", id.uuidString] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+    @discardableResult func saveNow(_ value: T) -> Bool {
+        try! JSONEncoder().encode(value).write(to: url)
+        return true
     }
 }
 

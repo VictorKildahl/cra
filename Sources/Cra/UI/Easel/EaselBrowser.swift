@@ -290,17 +290,16 @@ enum EaselFiles {
     }
 
     /// Every easel on disk, newest edit first, for Library ▸ Easels.
-    static func all() -> [(id: UUID, title: String, edited: Date)] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        let decoder = JSONDecoder()
-        var listed = files.filter { $0.pathExtension == "json" }.compactMap { url -> (id: UUID, title: String, edited: Date)? in
-            guard let data = try? Data(contentsOf: url), let e = try? decoder.decode(Easel.self, from: data) else { return nil }
-            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            // An easel open in a tab has the name on its canvas; its file gets it a moment later.
-            return (e.id, canvas(for: e.id)?.document.title ?? e.title, date)
-        }
-        for id in open.keys where !deleted.contains(id) && !listed.contains(where: { $0.id == id }) {
-            if let canvas = canvas(for: id) { listed.append((id, canvas.document.title, Date())) }
+    static func all(onDisk: [EaselEntry]? = nil) -> [EaselEntry] {
+        var listed = (onDisk ?? EaselFolder.entries(in: folder)).filter { !deleted.contains($0.id) }
+        // A live title can be newer than the file or the entire scan.
+        for id in open.keys where !deleted.contains(id) {
+            guard let canvas = canvas(for: id) else { continue }
+            if let i = listed.firstIndex(where: { $0.id == id }) {
+                listed[i].title = canvas.document.title
+            } else {
+                listed.append(EaselEntry(id: id, title: canvas.document.title, edited: Date()))
+            }
         }
         return listed.sorted { $0.edited > $1.edited }
     }
