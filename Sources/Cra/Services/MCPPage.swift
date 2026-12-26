@@ -888,10 +888,29 @@ final class MCPPage {
                     capturingConsole = false
                     throw error
                 }
-                _ = try? await cdp.call("Log.enable", timeout: 5)
-                try await Task.sleep(for: .milliseconds(200))
+                do {
+                    _ = try await cdp.call("Log.enable", timeout: 5)
+                } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                    throw failure
+                } catch {
+                    try cdp.check()
+                }
+                do {
+                    try await Task.sleep(for: .milliseconds(200))
+                } catch is CancellationError {
+                    try cdp.check()
+                    throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
+                }
+                try cdp.check()
+                if let dialog = Self.dialog(of: browser) {
+                    throw MCPCDP.Failure(message: Self.dialogMessage(dialog), dialog: dialog, code: .tabBusy)
+                }
+                guard capturingConsole else {
+                    throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
+                }
                 note = "Capture started with this call; it includes the messages Chromium kept from before. Call again for new ones."
             }
+            try cdp.check()
             let level = arguments["level"] as? String ?? "all"
             let clear = arguments["clear"] as? Bool == true
             let sinceId = (arguments["sinceId"] as? NSNumber)?.intValue
@@ -2239,6 +2258,10 @@ final class MCPPage {
 
     private func networkList(writesOnly: Bool, failedOnly: Bool, resourceTypes: [String]?, urlFilter: String?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
         let started = try await enableNetworkCapture(cdp)
+        try cdp.check()
+        guard networkLog.isCapturing else {
+            throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
+        }
         return networkLog.list(writesOnly: writesOnly, failedOnly: failedOnly, resourceTypes: resourceTypes, urlFilter: urlFilter, clear: clear,
                                note: MCPNetworkLog.listNote(startedOnThisCall: started))
     }
