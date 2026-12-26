@@ -224,6 +224,12 @@ enum DialogTests {
         let window = dialog.prepareWindow()
         defer { window.close() }
         expect((window.contentView?.bounds.width ?? 0) > dialog.width, "the French quit buttons widen the card to keep their margins")
+        let english = AppDialog(title: "Quit Cra?", actions: [
+            DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)
+        ], icon: .application, buttonSpacing: 45.5)
+        let arcs = english.prepareWindow()
+        defer { arcs.close() }
+        expect(arcs.contentView?.bounds.width == 450, "the English Quit card keeps Arc's 450 pt")
     }
 
     // promise: #876
@@ -551,6 +557,9 @@ enum DialogTests {
             ("long-message", AppDialog(title: "Move these spaces to their Arc profiles?", message: Array(repeating: "Work → Work Profile", count: 80).joined(separator: "\n"),
                                        actions: [DialogAction("Move and Restart"), .cancel])),
             ("last-space", AppDialog(title: "You need at least one space.")),
+            ("quit-fr", AppDialog(title: "Quitter Cra ?", actions: [DialogAction("Quitter"), DialogAction("Annuler", role: .cancel),
+                                                                      DialogAction("Quitter et ne plus demander", role: .secondary)],
+                                  icon: .application, buttonSpacing: 49.5, buttonOutset: 10.5)),
             ("share-link", .shareLink()),
             ("share-link-ticked", { let d = AppDialog.shareLink(); d.isSuppressed = true; return d }()),
             ("extension-install", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Snake"), icon: nil)),
