@@ -21,7 +21,7 @@ final class ExtensionInstallPrompts {
     @discardableResult
     func offer(_ ask: ExtensionInstallAsk, icon: NSImage?, over window: NSWindow,
                acceptDelay: TimeInterval = ExtensionInstallDialogText.acceptDelay, answer: @escaping (Bool) -> Void) -> AppDialog? {
-        guard ExtensionInstallDialogText.takes(ask), window.attachedSheet == nil else { return nil }
+        guard ExtensionInstallDialogText.takes(ask), DialogPanel.host(for: window).attachedSheet == nil else { return nil }
         let dialog = Self.sheet(for: ask, icon: icon)
         dialog.holdsDefault = true
         shown = (dialog, ExtensionInstallDialogText(ask))

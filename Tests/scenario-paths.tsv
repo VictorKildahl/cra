@@ -53,3 +53,6 @@
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
 ^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card
 ^Sources/Cra/UI/Sidebar/List/SpacePagerView\.swift	favorite-interrupted-space-swipe,interrupted-space-swipe-buttons,interrupted-space-swipe-card,new-space-swipe
+^Sources/Cra/Services/PasswordSavePrompts\.swift	page-save-password,password-save-dialog-drawn
+^Sources/Cra/Services/ExtensionInstallPrompts\.swift	extension-dialogs,extension-install-dialog-drawn
+^Sources/Cra/Services/TranslatedSitePrompts\.swift	settings-translate-reset

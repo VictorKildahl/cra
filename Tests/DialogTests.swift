@@ -107,6 +107,7 @@ enum DialogTests {
         checkExtensionInstallSheet(over: parent)
         checkPasswordSaveSheet(over: parent)
         checkPasswordSaveSheetOnChildPanel(over: parent)
+        checkExtensionInstallSheetOnChildPanel(over: parent)
 
         let confirmation = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel])
         RunLoop.current.perform(inModes: [.modalPanel]) {
@@ -558,6 +559,32 @@ enum DialogTests {
         expect(sheet(over: host).sheetParent === host, "the child panel's prompt hangs on its host")
         overChild.close()
         expect(childAnswers == [.dismissed] && host.attachedSheet == nil, "closing it answers once")
+    }
+
+    /// A page in a panel (a Peek) asks for an install: its sheet hangs on the browser window, so with one up there the
+    /// question is left to Chromium, unanswered.
+    @MainActor
+    private static func checkExtensionInstallSheetOnChildPanel(over host: NSWindow) {
+        let child = NSPanel(contentRect: NSRect(x: -9900, y: -9900, width: 420, height: 320),
+                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        child.isReleasedWhenClosed = false
+        host.addChildWindow(child, ordered: .above)
+        defer { host.removeChildWindow(child); child.close() }
+        let prompts = ExtensionInstallPrompts(clock: ManualScheduler())
+        var hostAnswers: [Bool] = [], childAnswers: [Bool] = []
+        guard let first = prompts.offer(ExtensionInstallAsk(name: "Snake"), icon: nil, over: host, answer: { hostAnswers.append($0) }) else {
+            fatalError("an install on the host shows Cra's sheet")
+        }
+        expect(prompts.offer(ExtensionInstallAsk(name: "Claude"), icon: nil, over: child, answer: { childAnswers.append($0) }) == nil,
+               "a panel leaves the install to Chromium when its host already has a sheet")
+        expect(childAnswers.isEmpty && prompts.readout().contains("Snake"), "that is no answer, and the host's sheet is still the one shown")
+        first.close()
+        guard let second = prompts.offer(ExtensionInstallAsk(name: "Claude"), icon: nil, over: child, answer: { childAnswers.append($0) }) else {
+            fatalError("a panel whose host has no sheet shows Cra's sheet")
+        }
+        expect(sheet(over: host).sheetParent === host, "the panel's install question hangs on its host")
+        second.close()
+        expect(hostAnswers == [false] && childAnswers == [false] && host.attachedSheet == nil, "closing each answers no, once")
     }
 
     // promise: #2320
