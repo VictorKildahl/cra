@@ -2750,34 +2750,41 @@ extension MCPServer {
         guard let app else { return }
         let store = app.store
         guard store.splitContaining(id) == nil else { completion(MCPError.content("This tab is in a split; move the split in Cra.", code: .failed)); return }
-        var sid = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: nil)
-        // A tab of a profile closed to agents is no place to move beside, and nothing moves first (Discussion #1183).
+        let currentSpaceID = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: nil)
+        // Validate every target before mutating the sidebar (Discussion #1183): neither a disallowed `after` nor a
+        // missing `folder` or `space` may leave the tab moved elsewhere.
+        var afterID: UUID?
         if let text = arguments["after"] as? String {
-            guard let after = UUID(uuidString: text), allows(tab: after, store: store) else {
+            guard let after = UUID(uuidString: text), after != id, allows(tab: after, store: store),
+                  let parent = store.item(after)?.parentID, store.item(parent)?.children.firstIndex(of: after) != nil else {
                 completion(MCPError.content("after must be another tab from tabs_list.", code: .invalidArgument)); return
             }
+            afterID = after
         }
+        var sid = currentSpaceID
         if let name = arguments["space"] as? String {
             let found = space(named: name, window: nil)
             if let error = found.error { completion(MCPError.content(error, code: found.code ?? .invalidArgument)); return }
-            if found.id != sid { store.moveTab(id, toSpace: found.id); sid = found.id }
+            sid = found.id
         }
         guard let space = store.space(sid) else { return }
+        var targetFolder: SidebarItem?
         if let name = arguments["folder"] as? String {
             let all = folders(in: sid)
             guard let folder = all.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
                 completion(MCPError.content("No folder is called \(name) in \(space.title). Folders: " + (all.isEmpty ? "none" : all.map(\.displayTitle).joined(separator: ", ")) + ". folder_create makes one.", code: .invalidArgument)); return
             }
-            store.moveItem(id, to: folder.id, index: nil)
+            targetFolder = folder
+        }
+        if sid != currentSpaceID { store.moveTab(id, toSpace: sid) }
+        if let targetFolder {
+            store.moveItem(id, to: targetFolder.id, index: nil)
         } else if let section = arguments["section"] as? String {
             let container = section == "favorites" ? space.favoritesContainerID : section == "pinned" ? space.pinnedContainerID : space.todayContainerID
             store.moveItem(id, to: container, index: section == "today" ? 0 : nil)
         }
-        if let text = arguments["after"] as? String {
-            guard let after = UUID(uuidString: text), after != id, allows(tab: after, store: store), let parent = store.item(after)?.parentID,
-                  let index = store.item(parent)?.children.firstIndex(of: after) else {
-                completion(MCPError.content("after must be another tab from tabs_list.", code: .invalidArgument)); return
-            }
+        if let after = afterID, let parent = store.item(after)?.parentID,
+           let index = store.item(parent)?.children.firstIndex(of: after) {
             let current = store.item(parent)?.children.firstIndex(of: id)
             store.moveItem(id, to: parent, index: current.map { $0 < index ? index : index + 1 } ?? index + 1)
         }

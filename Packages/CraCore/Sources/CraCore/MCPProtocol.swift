@@ -517,7 +517,13 @@ public enum MCPProtocol {
         }
         if let issue = MCPHandoffValidation.problem(name: name, arguments: arguments) { return issue }
         if name == "tab_update", arguments.count == 1 { return "tab_update needs title, sleep or muted." }
-        if name == "tab_move", arguments.count == 1 { return "tab_move needs space, section, folder or after." }
+        if name == "tab_move" {
+            if arguments.count == 1 { return "tab_move needs space, section, folder or after." }
+            if let tabId = arguments["tabId"] as? String, let after = arguments["after"] as? String,
+               let tabUUID = UUID(uuidString: tabId), UUID(uuidString: after) == tabUUID {
+                return "after must be another tab from tabs_list."
+            }
+        }
         if name == "folder_rename", let given = arguments["name"] as? String, label(given).isEmpty { return "name must not be empty." }
         return nil
     }
