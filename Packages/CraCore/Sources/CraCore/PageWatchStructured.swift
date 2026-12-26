@@ -42,8 +42,11 @@ public enum PageWatchStructured {
         }
         if price == nil {
             let amounts = values("product:price:amount", "og:price:amount", microdataPrefix + "price").compactMap(amount)
-            let currency = single(values("product:price:currency", "og:price:currency", microdataPrefix + "pricecurrency").compactMap(Self.currency))
-            price = single(amounts.map { Price(amount: $0, currency: currency) })
+            let currencies = values("product:price:currency", "og:price:currency", microdataPrefix + "pricecurrency").compactMap(Self.currency)
+            let currency = single(currencies)
+            if currencies.isEmpty || currency != nil {
+                price = single(amounts.map { Price(amount: $0, currency: currency) })
+            }
         }
         if availability == nil {
             availability = single(values("product:availability", "og:availability", microdataPrefix + "availability").compactMap(Self.availability))
@@ -66,11 +69,14 @@ public enum PageWatchStructured {
     }
 
     static func single(_ prices: [Price]) -> Price? {
-        // "279.99" and "279.990" are one price; a currency stated on one offer only is still its currency.
+        // "279.99" and "279.990" are one price; a currency stated on one offer only is still its currency, while
+        // stated currencies that disagree reject the price.
         guard let first = prices.first, let value = PageWatchAmount.value(first.amount),
               prices.allSatisfy({ PageWatchAmount.value($0.amount) == value }) else { return nil }
         let currencies = prices.compactMap(\.currency)
-        return Price(amount: first.amount, currency: single(currencies))
+        let currency = single(currencies)
+        guard currencies.isEmpty || currency != nil else { return nil }
+        return Price(amount: first.amount, currency: currency)
     }
 
     private static func collect(_ value: Any, depth: Int, budget: inout Int, into offers: inout [Offer]) {
@@ -107,17 +113,49 @@ public enum PageWatchStructured {
         return Offer(price: price, currency: currency, availability: availability)
     }
 
+    private static let posixLocale = Locale(identifier: "en_US_POSIX")
+
     /// A price as JSON has it, a number or a string, when it reads as one amount.
     static func amount(_ value: Any?) -> String? {
         let text: String
         switch value {
         // JSON's true and false are NSNumbers too.
-        case let number as NSNumber where CFGetTypeID(number) != CFBooleanGetTypeID(): text = number.stringValue
-        case let string as String: text = PageWatch.oneLine(string)
+        case let number as NSNumber:
+            guard let formatted = format(number) else { return nil }
+            text = formatted
+        case let string as String:
+            let line = PageWatch.oneLine(string)
+            guard !line.isEmpty, line.count <= 32, let normalized = normalizeScientificString(line) else { return nil }
+            text = normalized
         default: return nil
         }
         guard !text.isEmpty, text.count <= 32, PageWatchAmount.value(text) != nil else { return nil }
         return text
+    }
+
+    /// Formats a finite, non-boolean JSON number without scientific notation, so `PageWatchAmount.value` reads the
+    /// whole value instead of stopping at `e`.
+    private static func format(_ number: NSNumber) -> String? {
+        guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        let decimal: Decimal
+        if number is NSDecimalNumber || !CFNumberIsFloatType(number) {
+            decimal = number.decimalValue
+        } else {
+            let double = number.doubleValue
+            guard double.isFinite, let parsed = Decimal(string: String(double), locale: posixLocale) else { return nil }
+            decimal = parsed
+        }
+        guard !decimal.isNaN else { return nil }
+        return decimal.description
+    }
+
+    /// Expands a standalone scientific-notation string ("5e-05" -> "0.00005") and rejects strings containing an
+    /// embedded exponent that `PageWatchAmount.value` would misread by stopping at `e`.
+    private static func normalizeScientificString(_ text: String) -> String? {
+        guard text.range(of: #"[0-9][eE][+-]?[0-9]"#, options: .regularExpression) != nil else { return text }
+        guard text.range(of: #"^[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)[eE][+-]?[0-9]+$"#, options: .regularExpression) != nil,
+              let decimal = Decimal(string: text, locale: posixLocale), !decimal.isNaN else { return nil }
+        return decimal.description
     }
 
     /// "usd" as "USD"; anything that isn't a short run of letters is no currency.
