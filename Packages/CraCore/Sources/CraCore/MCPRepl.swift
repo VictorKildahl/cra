@@ -1234,7 +1234,8 @@ public struct MCPReplLedger: Sendable {
     public static func buildOverflowResult(
         summary: MCPReplSafetySummary,
         notices: [String] = [],
-        message: String = "browser_repl output exceeded the MCP response size limit. Return a smaller summary from JavaScript."
+        message: String = "browser_repl output exceeded the MCP response size limit. Return a smaller summary from JavaScript.",
+        breakdown: MCPReplOverflowBreakdown? = nil
     ) -> [String: Any] {
         let summaryDict = summary.payload()
         var resultNotices = notices.map { truncateUTF8($0, maxBytes: 300) }
@@ -1245,9 +1246,24 @@ public struct MCPReplLedger: Sendable {
         if let unclosedNotice, !resultNotices.contains(unclosedNotice) {
             resultNotices.append(unclosedNotice)
         }
-        let primaryText = truncateUTF8(message, maxBytes: 512)
+        let primaryText: String
+        if let breakdown {
+            let fullDetail = breakdown.plainTextSummary(maxBytes: 380)
+            if message.isEmpty {
+                primaryText = truncateUTF8(fullDetail, maxBytes: 512)
+            } else if message.utf8.count + fullDetail.utf8.count + 3 <= 512 {
+                primaryText = "\(message) (\(fullDetail))"
+            } else {
+                let compactDetail = breakdown.plainTextSummary(maxBytes: 280)
+                let messageBudget = max(0, 512 - compactDetail.utf8.count - 3)
+                let shortMessage = truncateUTF8(message, maxBytes: messageBudget)
+                primaryText = truncateUTF8("\(shortMessage) (\(compactDetail))", maxBytes: 512)
+            }
+        } else {
+            primaryText = truncateUTF8(message, maxBytes: 512)
+        }
 
-        func assemble(_ includedNotices: [String]) -> [String: Any] {
+        func assemble(_ includedNotices: [String], includeBreakdown: Bool, maxTopKeys: Int) -> [String: Any] {
             var content: [[String: Any]] = [["type": "text", "text": primaryText]]
             if let safetyNotice = summary.plainTextNotice() {
                 content.append(["type": "text", "text": safetyNotice])
@@ -1261,6 +1277,9 @@ public struct MCPReplLedger: Sendable {
                 "overflow": true,
                 "repl": summaryDict,
             ]
+            if includeBreakdown, let breakdown {
+                structured["breakdown"] = breakdown.payload(maxTopKeys: maxTopKeys)
+            }
             if !includedNotices.isEmpty {
                 structured["notices"] = includedNotices
             }
@@ -1271,10 +1290,20 @@ public struct MCPReplLedger: Sendable {
             ]
         }
 
-        var candidate = assemble(resultNotices)
-        while !fitsOverflowLimit(candidate) && !resultNotices.isEmpty {
-            resultNotices.removeLast()
-            candidate = assemble(resultNotices)
+        var includeBreakdown = breakdown != nil
+        var maxTopKeys = breakdown?.topValueKeys.count ?? 0
+        var candidate = assemble(resultNotices, includeBreakdown: includeBreakdown, maxTopKeys: maxTopKeys)
+        while !fitsOverflowLimit(candidate) {
+            if !resultNotices.isEmpty {
+                resultNotices.removeLast()
+            } else if maxTopKeys > 0 {
+                maxTopKeys -= 1
+            } else if includeBreakdown {
+                includeBreakdown = false
+            } else {
+                break
+            }
+            candidate = assemble(resultNotices, includeBreakdown: includeBreakdown, maxTopKeys: maxTopKeys)
         }
         if !fitsOverflowLimit(candidate) {
             candidate = [
@@ -1399,7 +1428,8 @@ public struct MCPReplLedger: Sendable {
         }
 
         guard let baseResult = assemble(included: [], omitted: []) else {
-            return (buildOverflowResult(summary: summary, notices: ledgerNotices), true)
+            let breakdown = MCPReplOverflowBreakdown.measure(hasValue: hasValue, value: value, logs: logs)
+            return (buildOverflowResult(summary: summary, notices: ledgerNotices, breakdown: breakdown), true)
         }
         if candidates.isEmpty && omitted.isEmpty {
             return (baseResult, false)
@@ -1477,7 +1507,8 @@ public struct MCPReplLedger: Sendable {
 
         result = attachReplNotices(summary: summary, ledgerNotices: ledgerNotices, includeUnclosedTabsNotice: true, to: result)
         guard MCPReplJSON.fitsEnvelopeLimits(result: result) else {
-            return buildOverflowResult(summary: summary, notices: ledgerNotices, message: message)
+            let breakdown = MCPReplOverflowBreakdown.measure(hasValue: false, value: nil, logs: logs)
+            return buildOverflowResult(summary: summary, notices: ledgerNotices, message: message, breakdown: breakdown)
         }
         return result
     }
@@ -1522,6 +1553,20 @@ public struct MCPReplLedger: Sendable {
         return truncateUTF8(String(String.UnicodeScalarView(filtered)), maxBytes: maxBytes)
     }
 
+    /// Strips C0/DEL/C1 controls, bidi overrides/isolates, and zero-width format scalars before UTF-8 truncation.
+    fileprivate static func sanitizeOverflowKey(_ text: String, maxBytes: Int) -> String {
+        let filtered = text.unicodeScalars.filter { scalar in
+            guard scalar.properties.generalCategory != .control else { return false }
+            switch scalar.value {
+            case 0x061C, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069, 0xFEFF:
+                return false
+            default:
+                return true
+            }
+        }
+        return truncateUTF8(String(String.UnicodeScalarView(filtered)), maxBytes: maxBytes)
+    }
+
     fileprivate static func truncateUTF8(_ text: String, maxBytes: Int) -> String {
         guard maxBytes > 0 else { return "" }
         if text.utf8.count <= maxBytes { return text }
@@ -1547,6 +1592,163 @@ public struct MCPReplLedger: Sendable {
             charBounded = text
         }
         return truncateUTF8(charBounded, maxBytes: maxBytes)
+    }
+}
+
+/// Sanitized, key-only byte size entry for a top-level dictionary key in an overflowed `browser_repl` result.
+public struct MCPReplOverflowKeySize: Equatable, Sendable {
+    public let key: String
+    public let bytes: Int
+
+    public init(key: String, bytes: Int) {
+        self.key = key
+        self.bytes = bytes
+    }
+
+    public func toDictionary() -> [String: Any] {
+        ["key": key, "bytes": bytes]
+    }
+}
+
+/// Key-only byte breakdown emitted when a `browser_repl` result overflows MCP payload limits.
+/// Contains only integer byte counts and sanitized, truncated top-level dictionary keys — never untrusted values.
+public struct MCPReplOverflowBreakdown: Equatable, Sendable {
+    public static let maxTopValueKeys = 5
+    public static let maxKeyBytes = 48
+
+    public let valueBytes: Int
+    public let logsBytes: Int
+    public let topValueKeys: [MCPReplOverflowKeySize]
+
+    public init(valueBytes: Int, logsBytes: Int, topValueKeys: [MCPReplOverflowKeySize] = []) {
+        self.valueBytes = max(0, valueBytes)
+        self.logsBytes = max(0, logsBytes)
+        self.topValueKeys = Array(topValueKeys.prefix(Self.maxTopValueKeys)).map { entry in
+            MCPReplOverflowKeySize(
+                key: MCPReplLedger.sanitizeOverflowKey(entry.key, maxBytes: Self.maxKeyBytes),
+                bytes: max(0, entry.bytes)
+            )
+        }
+    }
+
+    public func payload(maxTopKeys: Int = Self.maxTopValueKeys) -> [String: Any] {
+        var dict: [String: Any] = [
+            "valueBytes": valueBytes,
+            "logsBytes": logsBytes,
+        ]
+        let kept = Array(topValueKeys.prefix(max(0, maxTopKeys)))
+        if !kept.isEmpty {
+            dict["topValueKeys"] = kept.map { $0.toDictionary() }
+        }
+        return dict
+    }
+
+    public func plainTextSummary(maxBytes: Int = 380) -> String {
+        let base = "value \(valueBytes) B, logs \(logsBytes) B"
+        guard !topValueKeys.isEmpty else {
+            return MCPReplLedger.truncateUTF8(base, maxBytes: maxBytes)
+        }
+        let prefix = "\(base); top keys: "
+        var used = prefix.utf8.count
+        var entries: [String] = []
+        for item in topValueKeys {
+            let formatted = "\"\(item.key)\" \(item.bytes) B"
+            let cost = formatted.utf8.count + (entries.isEmpty ? 0 : 2)
+            if used + cost > maxBytes {
+                break
+            }
+            entries.append(formatted)
+            used += cost
+        }
+        guard !entries.isEmpty else {
+            return MCPReplLedger.truncateUTF8(base, maxBytes: maxBytes)
+        }
+        return MCPReplLedger.truncateUTF8(prefix + entries.joined(separator: ", "), maxBytes: maxBytes)
+    }
+
+    public static func measure(
+        hasValue: Bool,
+        value: Any?,
+        logs: [[String: Any]]
+    ) -> MCPReplOverflowBreakdown {
+        let valueBytes = hasValue ? (safeJSONByteSize(value ?? NSNull()) ?? 0) : 0
+        let logsBytes = logs.isEmpty ? 0 : (safeJSONByteSize(logs) ?? 0)
+        var ranked: [(rawKey: String, bytes: Int)] = []
+        if hasValue, let dict = value as? [String: Any] {
+            ranked.reserveCapacity(dict.count)
+            for (rawKey, entryValue) in dict {
+                guard let encoded = safeJSONByteSize([rawKey: entryValue]) else { continue }
+                ranked.append((rawKey: rawKey, bytes: max(0, encoded - 2)))
+            }
+            ranked.sort { lhs, rhs in
+                if lhs.bytes != rhs.bytes { return lhs.bytes > rhs.bytes }
+                return lhs.rawKey < rhs.rawKey
+            }
+        }
+        let topKeys = ranked.prefix(maxTopValueKeys).map { entry in
+            MCPReplOverflowKeySize(
+                key: MCPReplLedger.sanitizeOverflowKey(entry.rawKey, maxBytes: maxKeyBytes),
+                bytes: entry.bytes
+            )
+        }
+        return MCPReplOverflowBreakdown(valueBytes: valueBytes, logsBytes: logsBytes, topValueKeys: topKeys)
+    }
+
+    /// Validates plain finite JSON iteratively before calling `JSONSerialization` to avoid Obj-C exceptions on `NaN`/`Infinity`/`Date`.
+    private static func isSafePlainJSON(_ root: Any, maxDepth: Int = 256) -> Bool {
+        var stack: [(value: Any, depth: Int)] = [(root, 0)]
+        while let current = stack.popLast() {
+            let value = current.value
+            if value is NSNull || value is String {
+                continue
+            }
+            if let number = value as? NSNumber {
+                if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                    continue
+                }
+                if !number.doubleValue.isFinite {
+                    return false
+                }
+                continue
+            }
+            if let dict = value as? [String: Any] {
+                let nextDepth = current.depth + 1
+                if nextDepth > maxDepth { return false }
+                for item in dict.values {
+                    stack.append((item, nextDepth))
+                }
+                continue
+            }
+            if let array = value as? [Any] {
+                let nextDepth = current.depth + 1
+                if nextDepth > maxDepth { return false }
+                for item in array {
+                    stack.append((item, nextDepth))
+                }
+                continue
+            }
+            return false
+        }
+        return true
+    }
+
+    private static func safeJSONByteSize(_ value: Any) -> Int? {
+        guard isSafePlainJSON(value) else { return nil }
+        let options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes]
+        if value is [String: Any] || value is [Any] {
+            guard JSONSerialization.isValidJSONObject(value),
+                  let data = try? JSONSerialization.data(withJSONObject: value, options: options) else {
+                return nil
+            }
+            return data.count
+        }
+        let wrapped: [Any] = [value]
+        guard JSONSerialization.isValidJSONObject(wrapped),
+              let data = try? JSONSerialization.data(withJSONObject: wrapped, options: options),
+              data.count >= 2 else {
+            return nil
+        }
+        return data.count - 2
     }
 }
 
