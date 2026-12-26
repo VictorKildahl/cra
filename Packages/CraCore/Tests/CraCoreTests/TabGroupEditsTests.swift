@@ -829,6 +829,209 @@ struct TabGroupEditsTests {
         #expect(splitCopy.split?.grid == SplitGridFactors(columns: [0.3, 0.7], rows: [0.6, 0.4]))
     }
 
+    /// Duplicating a group keeps each tab's container (`TabData.containerID`) across loose tabs, nested groups and split
+    /// panes, matching `SidebarStore.duplicateTab` (#1535), while tabs without a container stay in the default profile.
+    @Test func duplicateKeepsEachTabsContainerID() throws {
+        let work = UUID(), banking = UUID()
+        var today = SidebarItem.container(.today(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        var inner = SidebarItem.folder("Accounts", parent: trip.id)
+        var split = SidebarItem.split(parent: trip.id)
+
+        let workTab = Self.editing(SidebarItem.tab("https://work.example", parent: trip.id)) { $0.containerID = work }
+        let defaultTab = SidebarItem.tab("https://plain.example", parent: trip.id)
+        let bankTab = Self.editing(SidebarItem.tab("https://bank.example", parent: inner.id)) { $0.containerID = banking }
+        let paneWork = Self.editing(SidebarItem.tab("https://pw.example", parent: split.id)) { $0.containerID = work }
+        let paneBank = Self.editing(SidebarItem.tab("https://pb.example", parent: split.id)) { $0.containerID = banking }
+        let paneDefault = SidebarItem.tab("https://pd.example", parent: split.id)
+
+        inner.children = [bankTab.id]
+        split.children = [paneWork.id, paneBank.id, paneDefault.id]
+        trip.children = [workTab.id, defaultTab.id, inner.id, split.id]
+        today.children = [trip.id]
+
+        let copy = try #require(TabGroupEdits.duplicate(
+            trip.id,
+            item: lookup([today, trip, inner, split, workTab, defaultTab, bankTab, paneWork, paneBank, paneDefault]),
+            opener: nil,
+            now: Date(timeIntervalSince1970: 0)
+        ))
+        let copiedByOriginal = Dictionary(uniqueKeysWithValues: copy.items.compactMap { item in
+            copy.originals[item.id].map { ($0, item) }
+        })
+        #expect(copiedByOriginal[workTab.id]?.tab?.containerID == work)
+        #expect(copiedByOriginal[defaultTab.id]?.tab?.containerID == nil)
+        #expect(copiedByOriginal[bankTab.id]?.tab?.containerID == banking)
+        #expect(copiedByOriginal[paneWork.id]?.tab?.containerID == work)
+        #expect(copiedByOriginal[paneBank.id]?.tab?.containerID == banking)
+        #expect(copiedByOriginal[paneDefault.id]?.tab?.containerID == nil)
+    }
+
+    /// Duplicating a group remaps stacked split layouts (`SplitData.stacks`: `lines`, `lineFactors`, `paneFactors`) to
+    /// the copied pane IDs, inside nested groups as well, while leaving unstacked splits with `stacks == nil`.
+    @Test func duplicateRemapsStackedSplitLayoutAndSizes() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+        var outerSplit = SidebarItem.split(parent: trip.id)
+        let a = SidebarItem.tab("https://a.example", parent: outerSplit.id)
+        let b = SidebarItem.tab("https://b.example", parent: outerSplit.id)
+        let c = SidebarItem.tab("https://c.example", parent: outerSplit.id)
+        var outerData = SplitData()
+        outerData.orientation = .horizontal
+        outerData.stacks = SplitStacks(lines: [[a.id, c.id], [b.id]], lineFactors: [0.35, 0.65], paneFactors: [a.id: 0.4, c.id: 0.6])
+        outerSplit.data = .split(outerData)
+        outerSplit.children = [a.id, c.id, b.id]
+
+        var inner = SidebarItem.folder("Nested", parent: trip.id)
+        var nestedSplit = SidebarItem.split(parent: inner.id)
+        let d = SidebarItem.tab("https://d.example", parent: nestedSplit.id)
+        let e = SidebarItem.tab("https://e.example", parent: nestedSplit.id)
+        let f = SidebarItem.tab("https://f.example", parent: nestedSplit.id)
+        var nestedData = SplitData()
+        nestedData.orientation = .vertical
+        nestedData.stacks = SplitStacks(lines: [[d.id, e.id], [f.id]], lineFactors: [0.25, 0.75], paneFactors: [d.id: 0.3, e.id: 0.7])
+        nestedSplit.data = .split(nestedData)
+        nestedSplit.children = [d.id, e.id, f.id]
+        inner.children = [nestedSplit.id]
+
+        var plainSplit = SidebarItem.split(parent: trip.id)
+        let p0 = SidebarItem.tab("https://p0.example", parent: plainSplit.id)
+        let p1 = SidebarItem.tab("https://p1.example", parent: plainSplit.id)
+        plainSplit.children = [p0.id, p1.id]
+
+        trip.children = [outerSplit.id, inner.id, plainSplit.id]
+        today.children = [trip.id]
+
+        let copy = try #require(TabGroupEdits.duplicate(
+            trip.id,
+            item: lookup([today, trip, outerSplit, a, b, c, inner, nestedSplit, d, e, f, plainSplit, p0, p1]),
+            opener: nil,
+            now: Date(timeIntervalSince1970: 0)
+        ))
+        let copiedByOriginal = Dictionary(uniqueKeysWithValues: copy.items.compactMap { item in
+            copy.originals[item.id].map { ($0, item) }
+        })
+        let aCopy = try #require(copiedByOriginal[a.id]?.id)
+        let bCopy = try #require(copiedByOriginal[b.id]?.id)
+        let cCopy = try #require(copiedByOriginal[c.id]?.id)
+        let outerSplitCopy = try #require(copiedByOriginal[outerSplit.id])
+        #expect(outerSplitCopy.split?.stacks == SplitStacks(
+            lines: [[aCopy, cCopy], [bCopy]],
+            lineFactors: [0.35, 0.65],
+            paneFactors: [aCopy: 0.4, cCopy: 0.6]
+        ))
+        #expect(SplitStacks.applies(outerSplitCopy.split?.stacks, ids: outerSplitCopy.children, enabled: true))
+
+        let dCopy = try #require(copiedByOriginal[d.id]?.id)
+        let eCopy = try #require(copiedByOriginal[e.id]?.id)
+        let fCopy = try #require(copiedByOriginal[f.id]?.id)
+        let nestedSplitCopy = try #require(copiedByOriginal[nestedSplit.id])
+        #expect(nestedSplitCopy.split?.stacks == SplitStacks(
+            lines: [[dCopy, eCopy], [fCopy]],
+            lineFactors: [0.25, 0.75],
+            paneFactors: [dCopy: 0.3, eCopy: 0.7]
+        ))
+
+        let plainSplitCopy = try #require(copiedByOriginal[plainSplit.id])
+        #expect(plainSplitCopy.split?.stacks == nil)
+    }
+
+    /// Stale, duplicate or missing pane IDs and mismatched `lineFactors` in `SplitData.stacks` are pruned before remapping
+    /// so surviving lines keep their relative `lineFactors` and copied panes are never lost.
+    @Test func duplicatePrunesStaleAndMissingTabsInSplitStacks() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id)
+
+        // 1. Stale tab inside a line and a wholly stale middle line drop cleanly with the middle line's factor.
+        var staleSplit = SidebarItem.split(parent: trip.id)
+        let a = SidebarItem.tab("https://a.example", parent: staleSplit.id)
+        let b = SidebarItem.tab("https://b.example", parent: staleSplit.id)
+        let c = SidebarItem.tab("https://c.example", parent: staleSplit.id)
+        let staleInLine = UUID(), staleLine = UUID()
+        var staleData = SplitData()
+        staleData.stacks = SplitStacks(
+            lines: [[a.id, staleInLine, c.id], [staleLine], [b.id]],
+            lineFactors: [0.3, 0.2, 0.5],
+            paneFactors: [a.id: 0.4, staleInLine: 0.1, c.id: 0.6, staleLine: 1.0]
+        )
+        staleSplit.data = .split(staleData)
+        staleSplit.children = [a.id, c.id, b.id]
+
+        // 2. Duplicate pane ID is deduplicated and a copied pane omitted from `lines` gets its own line with scaled factors.
+        var missingSplit = SidebarItem.split(parent: trip.id)
+        let m0 = SidebarItem.tab("https://m0.example", parent: missingSplit.id)
+        let m1 = SidebarItem.tab("https://m1.example", parent: missingSplit.id)
+        let m2 = SidebarItem.tab("https://m2.example", parent: missingSplit.id)
+        let m3 = SidebarItem.tab("https://m3.example", parent: missingSplit.id)
+        var missingData = SplitData()
+        missingData.stacks = SplitStacks(
+            lines: [[m0.id, m0.id, m1.id], [m2.id]],
+            lineFactors: [0.4, 0.6],
+            paneFactors: [m0.id: 0.25, m1.id: 0.75]
+        )
+        missingSplit.data = .split(missingData)
+        missingSplit.children = [m0.id, m1.id, m2.id, m3.id]
+
+        // 3. Mismatched `lineFactors` count clears to equal shares (`[]`) while keeping lines and `paneFactors`.
+        var mismatchedSplit = SidebarItem.split(parent: trip.id)
+        let x = SidebarItem.tab("https://x.example", parent: mismatchedSplit.id)
+        let y = SidebarItem.tab("https://y.example", parent: mismatchedSplit.id)
+        let z = SidebarItem.tab("https://z.example", parent: mismatchedSplit.id)
+        var mismatchedData = SplitData()
+        mismatchedData.stacks = SplitStacks(
+            lines: [[x.id, y.id], [z.id]],
+            lineFactors: [0.5],
+            paneFactors: [x.id: 0.3, y.id: 0.7]
+        )
+        mismatchedSplit.data = .split(mismatchedData)
+        mismatchedSplit.children = [x.id, y.id, z.id]
+
+        trip.children = [staleSplit.id, missingSplit.id, mismatchedSplit.id]
+        today.children = [trip.id]
+
+        let copy = try #require(TabGroupEdits.duplicate(
+            trip.id,
+            item: lookup([today, trip, staleSplit, a, b, c, missingSplit, m0, m1, m2, m3, mismatchedSplit, x, y, z]),
+            opener: nil,
+            now: Date(timeIntervalSince1970: 0)
+        ))
+        let copiedByOriginal = Dictionary(uniqueKeysWithValues: copy.items.compactMap { item in
+            copy.originals[item.id].map { ($0, item) }
+        })
+
+        let aCopy = try #require(copiedByOriginal[a.id]?.id)
+        let bCopy = try #require(copiedByOriginal[b.id]?.id)
+        let cCopy = try #require(copiedByOriginal[c.id]?.id)
+        let staleStacks = try #require(copiedByOriginal[staleSplit.id]?.split?.stacks)
+        #expect(staleStacks == SplitStacks(
+            lines: [[aCopy, cCopy], [bCopy]],
+            lineFactors: [0.3, 0.5],
+            paneFactors: [aCopy: 0.4, cCopy: 0.6]
+        ))
+
+        let m0Copy = try #require(copiedByOriginal[m0.id]?.id)
+        let m1Copy = try #require(copiedByOriginal[m1.id]?.id)
+        let m2Copy = try #require(copiedByOriginal[m2.id]?.id)
+        let m3Copy = try #require(copiedByOriginal[m3.id]?.id)
+        let missingStacks = try #require(copiedByOriginal[missingSplit.id]?.split?.stacks)
+        #expect(missingStacks.lines == [[m0Copy, m1Copy], [m2Copy], [m3Copy]])
+        #expect(missingStacks.lineFactors.count == 3)
+        #expect(abs(missingStacks.lineFactors[0] - (0.4 * 2.0 / 3.0)) < 1e-9)
+        #expect(abs(missingStacks.lineFactors[1] - (0.6 * 2.0 / 3.0)) < 1e-9)
+        #expect(abs(missingStacks.lineFactors[2] - (1.0 / 3.0)) < 1e-9)
+        #expect(missingStacks.paneFactors == [m0Copy: 0.25, m1Copy: 0.75])
+
+        let xCopy = try #require(copiedByOriginal[x.id]?.id)
+        let yCopy = try #require(copiedByOriginal[y.id]?.id)
+        let zCopy = try #require(copiedByOriginal[z.id]?.id)
+        let mismatchedStacks = try #require(copiedByOriginal[mismatchedSplit.id]?.split?.stacks)
+        #expect(mismatchedStacks == SplitStacks(
+            lines: [[xCopy, yCopy], [zCopy]],
+            lineFactors: [],
+            paneFactors: [xCopy: 0.3, yCopy: 0.7]
+        ))
+    }
+
     /// A Tidy Tabs group's copy is a plain group of its name; a tab, a live folder and an unknown id give none.
     @Test func duplicateMakesAPlainGroupOfATidyTabsGroup() throws {
         var today = SidebarItem.container(.today(spaceID: space))
