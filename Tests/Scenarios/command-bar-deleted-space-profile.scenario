@@ -1,0 +1,30 @@
+# promise: #2811
+# The tabs of a deleted space are suggested in ⌘T on the profile they were on only: one open in Work (its own profile) as
+# the space is deleted, and one closed there before, aren't in Home's bar (Default). Once the space was gone, nothing told
+# their profile and they counted as Default's. Their own profile's bar still has them (StoreTests,
+# deletedSpacesArchiveKeepsItsProfile). A tab closed in Home is still suggested there.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+profile ${FIXTURES}/TwoProfiles
+cra://open?url=${PAGE}?n=closed2811&space=A0000000-0000-0000-0000-000000000002
+expect-log n=closed2811 HTTP
+# The page's title and its visit are in before it closes.
+wait 1
+cra://action/closeTab
+cra://open?url=${PAGE}?n=open2811&space=A0000000-0000-0000-0000-000000000002
+expect-log n=open2811 HTTP
+cra://open?url=${PAGE}?n=home2811&space=A0000000-0000-0000-0000-000000000001
+expect-log n=home2811 HTTP
+# As above.
+wait 1
+cra://action/closeTab
+
+# Work first in the list, then deleted, as Delete Space does it.
+cra://debug?spacesMenuChange=moveLastFirst
+cra://debug?spacesMenuChange=deleteFirst
+cra://commandbar?query=2811
+until-log cra://debug?commandBarRows=home Cra command bar rows home: .*(archived|history):\S*n=home2811
+reject-log Cra command bar rows home:.*(archived|history):\S*n=(closed|open)2811
+cra://dismiss
+cra://debug?checkStore=1
+reject-log fault:

@@ -579,9 +579,9 @@ final class SuggestionEngine {
                             urlSet: urlSet, typedPages: typedPages, typedEntries: typedEntries)
     }
 
-    /// An archived tab is suggested on the profile of the space it was closed in (#609).
+    /// An archived tab is suggested on the profile of the space it was closed in (#609), also once that space is deleted (#2811).
     private func suggests(_ entry: ArchivedItem, on profile: UUID?) -> Bool {
-        CommandBarProfileScope.suggests(entry, spaceProfile: { store.profileID(space: $0) }, on: profile)
+        CommandBarProfileScope.suggests(entry, spaceProfile: { store.liveProfile(space: $0) }, on: profile)
     }
 
     /// Which invalidation generation an async build belongs to: an older build is dropped.

@@ -24,12 +24,24 @@ public enum CommandBarProfileScope {
     }
 
     /// Whether an archived tab is suggested in a bar on `profile`: by the profile of the space it was closed in
-    /// (`spaceProfile`, for its sourceSpaceID), else by the profile a Little Window recorded for it (#1019), else
-    /// everywhere (a Little Window page archived before Cra kept its profile).
-    public static func suggests(_ entry: ArchivedItem, spaceProfile: (UUID) -> UUID?, on profile: UUID?) -> Bool {
-        if let space = entry.sourceSpaceID { return suggests(archivedFrom: .some(spaceProfile(space)), on: profile) }
+    /// (`spaceProfile`, for its sourceSpaceID; nil when that space is gone), else by the profile it was archived on
+    /// (a Little Window's page, #1019, or a deleted space's tab, #2811), else everywhere (a Little Window page archived
+    /// before Cra kept its profile). A deleted space's tab archived before Cra kept its profile stays on Default.
+    public static func suggests(_ entry: ArchivedItem, spaceProfile: (UUID) -> UUID??, on profile: UUID?) -> Bool {
+        if let space = entry.sourceSpaceID, let current = spaceProfile(space) { return suggests(archivedFrom: .some(current), on: profile) }
         if let source = entry.sourceProfile { return source == key(profile) }
-        return true
+        return entry.sourceSpaceID == nil || profile == nil
+    }
+
+    /// `archive` as space `space`, on `profile` (`key`), is deleted: what was archived from it before Cra kept the
+    /// profile gets it now, while the space can still tell (#2811).
+    public static func keeping(profile: String, ofSpace space: UUID, in archive: [ArchivedItem]) -> [ArchivedItem] {
+        archive.map { entry in
+            guard entry.sourceSpaceID == space, entry.sourceProfile == nil else { return entry }
+            var entry = entry
+            entry.sourceProfile = profile
+            return entry
+        }
     }
 }
 
