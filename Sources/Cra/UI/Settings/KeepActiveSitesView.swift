@@ -138,10 +138,10 @@ struct KeepActiveSitesView: View {
         }
     }
 
-    /// Hosts of the open tabs that no entry covers yet, most tabs first. Incognito tabs aren't offered.
+    /// Hosts of the open tabs that no entry covers yet, most tabs first. Incognito tabs and a locked space's aren't offered.
     private var openSites: [String] {
         var counts: [String: Int] = [:]
-        for item in store.allTabs() where !store.isIncognito(item: item.id) {
+        for item in store.allTabs() where !store.isIncognito(item: item.id) && !store.isLocked(item: item.id) {
             // www. dropped: example.com with its subdomains covers www.example.com and the rest.
             guard let url = item.tab?.url, url.hasPrefix("http"), let host = AppSettings.siteKey(for: url),
                   !store.settings[keyPath: list].contains(where: { $0.matches(url: url) }) else { continue }

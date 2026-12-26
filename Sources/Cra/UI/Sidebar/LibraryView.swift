@@ -714,7 +714,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     private func observe() {
         withObservationTracking {
-            _ = store.archive
+            _ = store.shownArchive
             _ = DownloadHistory.shared.entries
             _ = DownloadHistory.shared.live
             _ = DownloadHistory.shared.thumbnails.count
@@ -830,7 +830,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         case .archive:
             let filter = archiveFilter
             let text = needle
-            let shown = text.isEmpty && filter.isEmpty ? store.archive : store.archive.filter {
+            let archive = store.shownArchive
+            let shown = text.isEmpty && filter.isEmpty ? archive : archive.filter {
                 filter.shows($0) && (text.isEmpty || $0.item.displayTitle.lowercased().contains(text)
                     || ($0.item.tab?.url.lowercased().contains(text) ?? false))
             }
@@ -840,8 +841,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
                 out.append(.header(label))
                 for i in indices { out.append(.archived(shown[i])) }
             }
-            empty.show(symbol: "archivebox", title: store.archive.isEmpty ? L10n.tr("Nothing here yet!") : L10n.tr("No matches"),
-                       detail: store.archive.isEmpty ? L10n.tr("Tabs you close end up here.") : nil)
+            empty.show(symbol: "archivebox", title: store.shownArchive.isEmpty ? L10n.tr("Nothing here yet!") : L10n.tr("No matches"),
+                       detail: store.shownArchive.isEmpty ? L10n.tr("Tabs you close end up here.") : nil)
         }
         let inPlace = !pageChanged && (page == .downloads || page == .boosts)
             && ListRefresh.inPlace(old: rows.map(\.refreshKey), new: out.map(\.refreshKey))
@@ -1048,7 +1049,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         case .archive:
             let m = NSMenu()
             m.autoenablesItems = false
-            MenuItems.add(m, L10n.tr("Clear Archive"), enabled: !store.archive.isEmpty) { SidebarMenus.confirmClearArchive(store, in: window) }
+            MenuItems.add(m, L10n.tr("Clear Archive"), enabled: !store.shownArchive.isEmpty) { SidebarMenus.confirmClearArchive(store, in: window) }
             return m
         default: return nil
         }

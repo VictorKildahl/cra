@@ -249,7 +249,8 @@ extension LittleWindowController {
     func archivePage() {
         // A Peek is a look at a link, not a page to keep. Agent handoff pages stay out of the user's Library too.
         guard hasPage, !promoted, !isPeek, !isHandoff else { return }
-        store.archiveLittleWindowPage(url: currentURL, title: browser?.currentTitle ?? state.title, profile: state.profileID)
+        store.archiveLittleWindowPage(url: currentURL, title: browser?.currentTitle ?? state.title, profile: state.profileID,
+                                      origin: originSpaceID)
         if let favicon, let key = FaviconKey.key(for: currentURL) { app.favicons.store(favicon, forKey: key) }
         promoted = true  // archived once; a later close must not archive again
     }

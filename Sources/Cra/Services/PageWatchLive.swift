@@ -32,6 +32,7 @@ extension AppDelegate {
     /// the checks. Nothing is asked of the person here.
     func startNotifyMe() {
         let notifier = PageWatchNotifier.shared
+        notifier.isHidden = { [weak self] in self?.isPageHidden($0) ?? false }
         if let system = PageWatchNotifier.system {
             system.appIsActive = { NSApp.isActive }
             system.opened = { [weak self] info in
@@ -53,6 +54,7 @@ extension AppDelegate {
     /// turns into the page.
     func showPageWatchMatch(_ watch: PageWatch, content: PageWatchNotification.Content) {
         if let tab = sidebarTab(showing: watch) { store.markUnread(tab) }
+        guard !isPageHidden(watch) else { return }
         guard NSApp.isActive, let main, main.window?.isVisible == true else { return }
         main.showToast("\(content.title): \(content.body)") { [weak self] in
             self?.openWatchedPage(watch.url, profileID: watch.profileID)
@@ -87,6 +89,11 @@ extension AppDelegate {
         }
         main.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// The watched page is a locked space's (#929): its title and address go in no toast and no notification.
+    func isPageHidden(_ watch: PageWatch) -> Bool {
+        sidebarTab(showing: watch).map { store.isLocked(item: $0) } ?? false
     }
 
     /// The sidebar tab on `watch`'s page in its profile, outside incognito windows.

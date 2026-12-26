@@ -246,6 +246,25 @@ try:
     command("cra://debug?mcpProfile=on&profile=all")
     eventually(lambda: home in listed())
     check("All profiles gives every profile back", "profiles" not in saved() and saved()["rememberedProfiles"] == [work])
+    # A locked space (Discussion #929): closed to agents whatever its profile, until the person unlocks it.
+    command("cra://debug?focusSpace=Work")
+    command("cra://debug?spaceLockAnswer=yes")
+    command("cra://debug?spaceLockDo=lock")
+    time.sleep(1)
+    command("cra://debug?answerDialog=Lock%20Space")
+    eventually(lambda: office not in listed())
+    check("a locked space's tabs leave tabs_list, another space's stay", home in listed())
+    check("tabs_search finds nothing of it either", value(agent.tool("tabs_search", query="work-visit"))["count"] == 0)
+    check("its tab is refused by id", all(failure(agent.tool(name, tabId=office, **args)) for name, args in (
+        ("page_read", {}), ("page_screenshot", {}), ("tab_show", {}), ("tab_close", {}), ("tab_move", {"space": "Home"}))))
+    errors = [failure(agent.tool("tab_open", url=url + "/agent.html", space="Work")), failure(agent.tool("tab_open", url=url + "/agent.html")),
+              failure(agent.tool("folder_create", name="Taken", space="Work")), failure(agent.tool("tab_move", tabId=home, space="Work"))]
+    check("nothing opens or moves there, named or in front", all(e and "is locked" in e for e in errors), errors)
+    command("cra://debug?spaceLockDo=press")
+    eventually(lambda: office in listed())
+    check("unlocked, its tabs are back", listed()[office]["space"] == "Work" and listed()[home]["space"] == "Home")
+    command("cra://debug?focusSpace=Home")
+
     spotless = value(agent.tool("tab_open", url=url + "/agent.html?clean-all", windowless=True, clean=True))["tabId"]
     eventually(lambda: ready(spotless), timeout=30)
     error = failure(agent.tool("site_notes", action="get", tabId=spotless))

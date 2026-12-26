@@ -88,7 +88,10 @@ extension AppDelegate {
                 let space = store.spaceID(ofItem: tabID, window: windowID)
                 let page = MediaPause.Page(id: tabID, window: windowID, space: space,
                                            profile: space.flatMap { store.space($0)?.profileID }, loaded: !rt.discarded)
-                list.append(.init(page: page, browser: rt.browser, title: store.item(tabID)?.displayTitle ?? rt.browser.currentTitle,
+                // A locked space's page goes by its space's name (#929).
+                let title = store.isLocked(item: tabID) ? space.flatMap { store.space($0)?.title } ?? ""
+                    : store.item(tabID)?.displayTitle ?? rt.browser.currentTitle
+                list.append(.init(page: page, browser: rt.browser, title: title,
                                   soundNow: { [weak rt] in rt?.soundPlaying ?? false },
                                   show: { [weak self, weak w] in
                                       guard let self, let w else { return }

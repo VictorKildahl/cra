@@ -1,0 +1,11 @@
+#929   Tests/BrowserManagerLifecycleTests.swift::lockedSpacePagesCase  08d6c241435b
+#929   Tests/CommandBarIndexTests.swift::lockCommandsFollowTheSpace  2a7e862a988f
+#929   Tests/KeyBindingsTests.swift::lockSpaceKey  0499df7122bc
+#929   Tests/Scenarios/space-lock-media.scenario  855add6a35b0
+#929   Tests/Scenarios/space-lock-pale-theme.scenario  3d1cf2d7273a
+#929   Tests/Scenarios/space-lock.scenario  2b6236422672
+#929   Tests/StoreTests.swift::aLockTakenOffOnAnotherMacTellsTheWindows  5323cba99337
+#929   Tests/StoreTests.swift::lockedSpaceHidesItsTabs  52b9b66c67f7
+#929   Tests/StoreTests.swift::lockedSpaceKeepsClosedTabsHidden  64a4525b0b40
+#929   Tests/StoreTests.swift::lockedSpaceLocksAgain  61c5c0a369db
+#929   Tests/StoreTests.swift::spaceLockIsKept  66e2c278eecb

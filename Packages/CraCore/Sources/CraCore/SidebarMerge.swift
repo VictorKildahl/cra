@@ -13,6 +13,12 @@ public enum SidebarMerge {
         result.version = max(local.version, remote.version)
         result.items = mergeItems(base: base.items, local: local.items, remote: remote.items)
         result.spaces = mergeByID(base: base.spaces, local: local.spaces, remote: remote.spaces)
+        // A space both Macs changed is the other Mac's whole; its lock isn't lost with it (#929).
+        let was = table(base.spaces), here = table(local.spaces), there = table(remote.spaces)
+        for i in result.spaces.indices {
+            guard let l = here[result.spaces[i].id], let r = there[l.id] else { continue }
+            result.spaces[i].locked = SpaceLock.merged(base: was[l.id], local: l, remote: r)
+        }
         let spaceIDs = Set(result.spaces.map(\.id))
         var order = mergeList(base: base.spaceOrder, local: local.spaceOrder, remote: remote.spaceOrder).filter { spaceIDs.contains($0) }
         order += result.spaces.map(\.id).filter { !order.contains($0) }

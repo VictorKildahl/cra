@@ -212,6 +212,7 @@ enum StoreTests {
             { commandWOnAGroupsLastTabTakesTheGroup() },
             { emptyTabGroupsPrunedByTrackedIDs() },
             { try appPathsHonorsExplicitUserDataDir() },
+            { lockedSpaceHidesItsTabs() }, { aLockTakenOffOnAnotherMacTellsTheWindows() }, { lockedSpaceKeepsClosedTabsHidden() }, { lockedSpaceLocksAgain() }, { spaceLockIsKept() },
             { closeAndCommandWOnCardsReopenTheGroupWhole() },
             { aNameFromTidyGroupNamesIsNoRename() },
             { pickedTabsBecomeAGroupOnCards() },
@@ -13890,6 +13891,140 @@ enum StoreTests {
             supportDir: resolvedSupport)
         expect(ignored == resolvedSupport.appendingPathComponent("Chromium", isDirectory: true),
                "--user-data-dir after -- falls back to supportDir/Chromium")
+    }
+
+    /// A store with a space "Private" in front, a tab selected in it, and "Open" beside it.
+    @MainActor
+    private static func storeWithPrivateSpace() -> (store: SidebarStore, clock: ManualScheduler, secret: UUID, open: UUID, tab: UUID) {
+        let clock = ManualScheduler()
+        let store = SidebarStore(clock: clock)
+        let open = store.createSpace(title: "Open", emoji: "").id
+        let secret = store.createSpace(title: "Private", emoji: "").id
+        store.focusSpace(secret)
+        let tab = store.createTab(url: "https://private.example/a", in: secret, select: true).id
+        return (store, clock, secret, open, tab)
+    }
+
+    // promise: #929
+    /// A locked space (Discussion #929) gives none of its tabs to the page, the switcher, the command bar or agents, and gives
+    /// back the tab that was open when it opens.
+    @MainActor
+    private static func lockedSpaceHidesItsTabs() {
+        let (store, _, secret, open, tab) = storeWithPrivateSpace()
+        let other = store.createTab(url: "https://open.example/", in: open, select: false).id
+        var told: [Set<UUID>] = []
+        store.onLocksChanged = { told.append($0) }
+        expect(store.lockState(space: secret) == .off && store.selectedTabID(in: secret) == tab, "a space starts without a lock")
+        store.setLocked(true, forSpace: secret)
+        expect(store.lockState(space: secret) == .locked, "Lock Space locks it at once")
+        expect(told == [[secret]], "the windows are told as it locks")
+        expect(store.selectedTabID(in: secret) == nil, "no page is its selected one")
+        expect(store.visibleTabs(in: secret).isEmpty && store.pickableRows(in: secret).isEmpty, "its rows list nowhere")
+        expect(store.mcpTab(tab) == nil, "agents don't reach its tab")
+        expect(store.mcpTab(other) != nil && !store.isLocked(item: other), "another space's tab isn't touched")
+        expect(store.item(tab) != nil, "the tab itself is kept")
+        store.unlock(space: secret)
+        expect(store.lockState(space: secret) == .open && store.selectedTabID(in: secret) == tab, "unlocked, the same tab is open again")
+        expect(store.mcpTab(tab) != nil, "and agents reach it again")
+        store.lock(space: secret)
+        expect(store.isLocked(item: tab), "Lock Space Now hides it again")
+        store.setLocked(false, forSpace: secret)
+        expect(store.lockState(space: secret) == .off && store.selectedTabID(in: secret) == tab, "Remove Space Lock gives everything back")
+        store.setLocked(true, forSpace: open)
+        store.setLocked(true, forSpace: open)
+        expect(told.count == 5, "locking a locked space again says nothing")
+    }
+
+    // promise: #929
+    /// Remove Space Lock on another Mac opens the space here too: the windows are told, so its Little Windows come back and its
+    /// pages play again (#929). A sync that changes no lock tells nothing.
+    @MainActor
+    private static func aLockTakenOffOnAnotherMacTellsTheWindows() {
+        let (store, _, secret, _, tab) = storeWithPrivateSpace()
+        store.setLocked(true, forSpace: secret)
+        var told: [Set<UUID>] = []
+        store.onLocksChanged = { told.append($0) }
+        var synced = store.document
+        store.replace(document: synced)
+        expect(told.isEmpty && store.isLocked(item: tab), "a sync that changes no lock tells nothing")
+        for i in synced.spaces.indices where synced.spaces[i].id == secret { synced.spaces[i].locked = false }
+        store.replace(document: synced)
+        expect(told == [[]] && !store.isLocked(item: tab), "the windows are told that a space opened")
+        for i in synced.spaces.indices where synced.spaces[i].id == secret { synced.spaces[i].locked = true }
+        store.replace(document: synced)
+        expect(told == [[], [secret]] && store.isLocked(item: tab), "and that one locked")
+    }
+
+    // promise: #929
+    /// What was closed in a locked space stays out of the Library, ⇧⌘T and Clear Archive until it opens (#929).
+    @MainActor
+    private static func lockedSpaceKeepsClosedTabsHidden() {
+        let (store, _, secret, open, tab) = storeWithPrivateSpace()
+        store.archiveTab(tab, reason: .manual)
+        let visible = store.createTab(url: "https://open.example/closed", in: open, select: false).id
+        store.archiveTab(visible, reason: .manual)
+        store.archiveLittleWindowPage(url: "https://private.example/little", title: "Little", profile: nil, origin: secret)
+        store.archiveLittleWindowPage(url: "https://open.example/little", title: "Little", profile: nil, origin: open)
+        func shown() -> [String] { store.shownArchive.compactMap { $0.item.tab?.url }.filter { $0.contains("private.example") } }
+        // The Little Window was closed before the space had a lock: only what closes from then on is known to be the space's.
+        expect(shown().count == 2, "with no lock the Library lists them all")
+        store.setLocked(true, forSpace: secret)
+        store.unlock(space: secret)
+        store.archiveLittleWindowPage(url: "https://private.example/later", title: "Little", profile: nil, origin: secret)
+        store.lock(space: secret)
+        expect(shown() == ["https://private.example/little"], "locked, its closed tab and its Little Window's page are gone from it")
+        store.focusSpace(open)
+        for _ in 0..<4 { _ = store.reopenLastArchived() }
+        expect(store.item(tab) == nil, "⇧⌘T in another space doesn't bring its tab back")
+        store.clearArchive()
+        expect(store.archive.contains { $0.id == tab }, "Clear Archive leaves what it doesn't show")
+        store.unlock(space: secret)
+        expect(shown().contains("https://private.example/a"), "unlocked, the Library lists it again")
+    }
+
+    // promise: #929
+    /// Fifteen minutes in another space or app, or the Mac asleep, lock it; in front it stays open (#929).
+    @MainActor
+    private static func lockedSpaceLocksAgain() {
+        let (store, clock, secret, open, _) = storeWithPrivateSpace()
+        store.setLocked(true, forSpace: secret)
+        store.unlock(space: secret)
+        clock.advance(by: 3 * 3600)
+        expect(!store.isLocked(space: secret), "in front it stays open however long")
+        store.focusSpace(open)
+        clock.advance(by: 14 * 60)
+        store.focusSpace(secret)
+        clock.advance(by: 20 * 60)
+        expect(!store.isLocked(space: secret), "back within fifteen minutes, it stays open")
+        store.focusSpace(open)
+        clock.advance(by: 15 * 60 + 1)
+        expect(store.isLocked(space: secret), "fifteen minutes in another space lock it")
+        store.focusSpace(secret)
+        store.unlock(space: secret)
+        store.appInUse = false
+        clock.advance(by: 15 * 60 + 1)
+        expect(store.isLocked(space: secret), "so do fifteen in another app")
+        store.appInUse = true
+        store.unlock(space: secret)
+        store.lockAllSpaces()
+        expect(store.isLocked(space: secret), "the Mac's sleep locks it in front too")
+    }
+
+    // promise: #929
+    /// The lock is in the saved file, a relaunch starts locked, and Remove Space Lock works then (#929).
+    @MainActor
+    private static func spaceLockIsKept() {
+        let (store, _, secret, open, tab) = storeWithPrivateSpace()
+        store.setLocked(true, forSpace: secret)
+        store.unlock(space: secret)
+        store.saveAll()
+        let again = AppComposition(clock: ManualScheduler()).store
+        expect(again.isLocked(space: secret) && again.selectedTabID(in: secret) == nil, "unlocked at quit, it is locked at launch")
+        expect(again.lockState(space: open) == .off, "the other space has no lock")
+        again.setLocked(false, forSpace: secret)
+        expect(again.lockState(space: secret) == .off && again.item(tab) != nil, "the lock comes off after a restart, the tab still there")
+        again.saveAll()
+        expect(AppComposition(clock: ManualScheduler()).store.lockState(space: secret) == .off, "and stays off")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

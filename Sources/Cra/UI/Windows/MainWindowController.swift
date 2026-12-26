@@ -143,6 +143,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var hasHomePage = false
     /// Whether a card shows the home page now.
     var homeShown = false
+    /// In the card while the space in front is locked (syncLockedPage, #929).
+    var lockedPage: LockedSpaceView?
     /// The New Tab ⌘T made for the home page, until it gets a page or closes.
     var homeTabID: UUID?
     /// The bar is open in the home page, its field and rows drawn there, not in the middle of the window.
@@ -223,7 +225,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var sidebarPresentation: SidebarPresentation {
         SidebarPresentation(sidebarVisible: sidebarVisible, hasSelectedTab: selectedTabID != nil,
                             folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
-                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens),
+                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens)
+                                && !store.isLocked(space: focusedSpaceID),
                             hiddenByToggle: sidebarHiddenInEmptySpace == focusedSpaceID && selectedTabID == nil)
     }
     /// The space whose empty window Toggle Sidebar last hid the sidebar in, until a tab or another space comes to the
@@ -1001,6 +1004,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.newProfile = { [weak self] id in self?.showNewProfileDialog(forSpace: id) }
         sidebarActions.manageSpaces = { [weak self] in self?.showManageSpaces() }
+        sidebarActions.lockSpace = { [weak self] s in self?.app.lockSpace(s, over: self?.window) }
+        sidebarActions.unlockSpace = { [weak self] id in self?.app.unlockSpace(id) }
+        sidebarActions.removeSpaceLock = { [weak self] id in self?.app.removeSpaceLock(id) }
         sidebarActions.deleteSpace = { [weak self] s in self?.app.confirmDeleteSpace(s, in: self?.window) }
         sidebarActions.toggleSidebar = { [weak self] in self?.toggleSidebar() }
         sidebarActions.toggleLibrary = { [weak self] in

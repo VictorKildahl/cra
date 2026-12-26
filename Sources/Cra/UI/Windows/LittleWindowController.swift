@@ -233,6 +233,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The tab the Peek came from: links that leave the Peek open as tabs placed from it, and
     /// the Peek waits on it while another tab is on screen (#242).
     let peekSourceTab: UUID?
+    /// The space it was opened from (AppDelegate.originSpace): while that one is locked, the window is out of sight (#929).
+    var originSpaceID: UUID?
+    private(set) var hiddenWithSpace = false
     /// Names this window's page for Pause All Media (#438), as a tab's id names a tab's.
     let pageID = UUID()
     /// The page's sound as it starts or stops (the speaker's audible state holds 2 s), for Pause
@@ -780,6 +783,24 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     /// Shows the window without making it key (a link opened in the background).
+    /// Its space locked, or opened again: the window goes and comes back with its page as it was. A Peek waits with its
+    /// tab instead (MainWindowController.syncPeeks).
+    func hideWithSpace(_ hidden: Bool) {
+        guard hidden != hiddenWithSpace, let window else { return }
+        hiddenWithSpace = hidden
+        if hidden { browser?.quietForLock() } else { browser?.setAudioMuted(false) }
+        guard !isPeek else { return }
+        if hidden {
+            commandBar.close()
+            finder.close()
+            closePopup()
+            window.orderOut(nil)
+        } else {
+            window.orderFront(nil)
+            rejoinPage()
+        }
+    }
+
     func orderFrontInBackground() {
         window?.orderFront(nil)
         rejoinPage()
