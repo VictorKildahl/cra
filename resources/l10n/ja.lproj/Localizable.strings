@@ -699,13 +699,14 @@
 "A closed folder keeps its loaded tabs in sight." = "フォルダーを閉じても、読み込み済みのタブは見えたままになります。";
 "More folder icons" = "フォルダーのアイコンの種類を増やす";
 "Change Icon… offers emoji and suggested symbols." = "“アイコンを変更…”で、絵文字やおすすめの記号も選べます。";
-"Player" = "プレーヤー";
 "Sidebar player" = "サイドバーのプレーヤー";
 "Shows what other tabs are playing at the bottom of the sidebar." = "ほかのタブで再生中の音楽や動画を、サイドバーの下部に表示します。";
 "Player in the space’s colour" = "プレーヤーをスペースの色にする";
 "The player takes your space’s colour." = "プレーヤーがスペースの色になります。";
 "Player with artwork" = "アートワーク付きのプレーヤー";
 "A slim player with artwork, progress and 15-second skips." = "アートワークと再生位置を表示し、15秒ずつスキップできる細いプレーヤーです。";
+"Artwork gradient" = "アートワークのグラデーション";
+"The expanded player takes its colours from the album artwork." = "展開したプレーヤーの色を、アルバムのアートワークに合わせます。";
 
 /* Settings ▸ Design ▸ Pages */
 "Page edges" = "ページの余白";
@@ -3454,6 +3455,7 @@
 "Open Link" = "リンクを開く";
 "Open in Background Tab" = "バックグラウンドで開く";
 "Open in Incognito" = "シークレットで開く";
+"Download Linked File" = "リンク先のファイルをダウンロード";
 "Share Link" = "リンクを共有";
 "Favorite in App" = "アプリのお気に入り";
 "Pin to Space:" = "スペースに固定:";
