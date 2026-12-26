@@ -208,7 +208,7 @@ final class MCPPage {
     private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     private var networkLog = MCPNetworkLog()
-    private var networkRequestURLs: [String: String] = [:]
+    private var networkRequestURLs = MCPRequestURLMap()
     private var mockLifecycle = MCPMockLifecycle()
     var allowsScriptsProvider: () -> Bool = { false }
     var headerOwnersProvider: () -> Set<UUID> = { [] }
@@ -1028,6 +1028,7 @@ final class MCPPage {
             }
         }
         networkLog.clearAll()
+        networkRequestURLs.removeAll()
         if !browser.isClosed {
             browser.sendDevToolsMethod("Runtime.discardConsoleEntries", params: "{}") { _, _ in }
             browser.sendDevToolsMethod("Log.clear", params: "{}") { _, _ in }
@@ -2143,7 +2144,9 @@ final class MCPPage {
     }
 
     func stopNetwork(_ user: String) {
-        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !networkLog.isCapturing, !browser.isClosed else { return }
+        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !networkLog.isCapturing else { return }
+        networkRequestURLs.removeAll()
+        guard !browser.isClosed else { return }
         browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
     }
 
@@ -2179,12 +2182,11 @@ final class MCPPage {
     }
 
     private func networkEvent(_ method: String, _ object: [String: Any]) {
-        guard let requestID = object["requestId"] as? String else { return }
+        guard let requestID = object["requestId"] as? String, !requestID.isEmpty else { return }
         lastNetworkEvent = .now
         if method == "Network.requestWillBeSent",
            let reqURL = (object["request"] as? [String: Any])?["url"] as? String {
-            if networkRequestURLs.count >= 1000 { networkRequestURLs.removeAll() }
-            networkRequestURLs[requestID] = reqURL
+            networkRequestURLs.set(reqURL, for: requestID)
         }
         let url = (object["request"] as? [String: Any])?["url"] as? String
             ?? (object["response"] as? [String: Any])?["url"] as? String
