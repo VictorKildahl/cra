@@ -1687,7 +1687,8 @@ final class PictureInPictureOverlayView: NSView {
     var flightTarget: CGPoint? { flight?.target }
     /// Two fingers on the trackpad (or a Magic Mouse) move the window with them. Let go with the
     /// fingers still, it stays where they left it; flicked, it flies on into the corner of the
-    /// screen it was heading for, as Arc's does (#886). A wheel without phases (a plain mouse)
+    /// screen it was heading for, as Arc's does (#886). With the setting on, let go well past the left or right edge it
+    /// tucks away there, as from the mouse (#2680). A wheel without phases (a plain mouse)
     /// moves nothing. The recent finger speed decides where to land at lift; native
     /// momentum is useful only as a fallback signal if the lift itself was lost.
     override func scrollWheel(with event: NSEvent) {
@@ -1745,7 +1746,11 @@ final class PictureInPictureOverlayView: NSView {
         fingers.reset()
         releasePointer()
         guard s.hasMoved else { pressedOn = nil; return stopLink() }
-        if allowThrow, let speed = s.releaseVelocity(at: time) {
+        let speed = allowThrow ? s.releaseVelocity(at: time) : nil
+        if allowThrow, !interrupted, PictureInPictureChrome.shared.tucksAway(),
+           let t = PictureInPictureTuck(lifting: s, velocity: speed, from: pressedOn, displays: NSScreen.screens.map(PictureInPictureChrome.display)) {
+            tuckAway(t)
+        } else if let speed {
             throwWindow(target, aim: s.frame, velocity: speed)
         } else {
             // When the lift went missing, stop at the current visible frame instead of
