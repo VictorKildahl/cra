@@ -19,12 +19,13 @@ import Foundation
 /// addresses (no titles). A folder's own tabs come before its folders, whatever the order in the sidebar,
 /// since a list after a deeper heading would read as that folder's. Arc left Easels out, and archived tabs.
 /// Not seen in Arc's file, so Cra's choice: a split's panes are listed where the split is (as in
-/// SidebarExport), a blank tab is left out, a Blank Window's space too, and an unnamed space is "Space N".
+/// SidebarExport), a blank tab is left out, a Blank Window's, locked or incognito space too, and an unnamed
+/// space is "Space N".
 public enum ArcDataExport {
     /// The name the save panel offers: Arc's "Arc Data Export.md", saying Cra as Cra's Settings do.
     public static let fileName = "Cra Data Export.md"
 
-    public static func markdown(_ doc: SidebarDocument) -> String {
+    public static func markdown(_ doc: SidebarDocument, hiding locked: Set<UUID> = []) -> String {
         let items = Dictionary(doc.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let spaces = Dictionary(doc.spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func children(_ id: UUID) -> [SidebarItem] { (items[id]?.children ?? []).compactMap { items[$0] } }
@@ -34,9 +35,10 @@ public enum ArcDataExport {
         func links(in id: UUID, current: Bool = false) -> [String] {
             children(id).flatMap { item -> [String] in
                 if item.isSplit { return links(in: item.id, current: current) }
-                guard let tab = item.tab, !item.isEmptyTab, Easel.id(fromURL: tab.url) == nil else { return [] }
+                guard let tab = item.tab, !item.isEmptyTab else { return [] }
                 let url = current || tab.savedURL.isEmpty ? tab.url : tab.savedURL
-                return url.isEmpty ? [] : [url]
+                guard !url.isEmpty, Easel.id(fromURL: url) == nil else { return [] }
+                return [url]
             }
         }
 
@@ -53,7 +55,9 @@ public enum ArcDataExport {
             }
         }
 
-        let exported = doc.spaceOrder.compactMap { spaces[$0] }.filter { $0.standaloneWindowID == nil }
+        let exported = doc.spaceOrder.compactMap { spaces[$0] }.filter {
+            !locked.contains($0.id) && $0.standaloneWindowID == nil && $0.theme != .incognito
+        }
         for (index, space) in exported.enumerated() {
             section("# " + (space.title.isEmpty ? "Space \(index + 1)" : space.title), [])
             section("## Favorites", links(in: space.favoritesContainerID) + links(in: space.pinnedContainerID)
