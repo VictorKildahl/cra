@@ -556,6 +556,20 @@ try:
     fail('two inputs behind one button refused',client.tool('page_upload',{'tabId':shadow,'ref':shadow_ref('Browse either'),'paths':[str(files[0])]}))
     fail('text field near no uploader refused',client.tool('page_upload',{'tabId':shadow,'selector':'#note','paths':[str(files[0])]}))
     fail('plain text refused',client.tool('page_upload',{'tabId':shadow,'selector':'#plain-text','paths':[str(files[0])]}))
+    # Invalid paths on a chooser-opening button must fail during staging before any click or chooser interception.
+    js(client,shadow,'window.__lateButtonClicks=0;document.querySelector("#late-button").addEventListener("click",()=>{window.__lateButtonClicks++},true);')
+    late_symlink=folder/'late-symlink.txt'
+    late_symlink.symlink_to(files[0])
+    for label,bad_path in [('nonexistent',folder/'does-not-exist.txt'),('symlink',late_symlink)]:
+        bad_reply=client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(bad_path)]})
+        fail(f'chooser upload with {label} path refused',bad_reply)
+        bad_input=bad_reply.get('result',{}).get('structuredContent',{}).get('input',{})
+        check(f'chooser upload with {label} path did not click or dispatch',
+              js(client,shadow,'window.__lateButtonClicks')==0
+              and shown('#late-result')=='No file'
+              and bad_input.get('status')=='not_dispatched'
+              and bad_input.get('dispatchAttempted') is False,
+              detail=bad_reply)
     # A button that makes its input only on click (github.com's comment uploader): its chooser gets the files.
     result=value(client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(f) for f in files]}))
     check('button that opens a file chooser on click gets the files',shown('#late-result')=='trusted sample.txt,other.txt'
