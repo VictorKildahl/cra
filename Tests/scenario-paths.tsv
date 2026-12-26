@@ -52,3 +52,4 @@
 ^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
 ^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card
+^Sources/Cra/UI/Sidebar/List/SpacePagerView\.swift	favorite-interrupted-space-swipe,interrupted-space-swipe-buttons,interrupted-space-swipe-card,new-space-swipe

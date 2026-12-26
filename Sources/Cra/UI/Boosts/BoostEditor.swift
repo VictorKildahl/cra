@@ -215,9 +215,11 @@ final class BoostEditorController {
     }
 
     /// cra://debug?boostAdvanced=1|0: the Advanced color controls popover open or shut (#478).
-    /// With `dark`, the app is in Dark Mode meanwhile. Logs "boost advanced: <appearance> below=<bool>".
-    func debugAdvanced(_ on: Bool, dark: Bool) {
+    /// With `dark`, the app is in Dark Mode meanwhile; `lift` moves the panel up that far first, so the popover has
+    /// room below its button on a small screen too. Logs "boost advanced: <appearance> below=<bool>".
+    func debugAdvanced(_ on: Bool, dark: Bool, lift: CGFloat = 0) {
         let before = NSApp.appearance
+        if lift != 0, let panel { panel.setFrameOrigin(NSPoint(x: panel.frame.minX, y: panel.frame.minY + lift)) }
         if dark { NSApp.appearance = NSAppearance(named: .darkAqua) }
         if model?.showingCode == true { model?.setCode(false) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.model?.showingColors = on }

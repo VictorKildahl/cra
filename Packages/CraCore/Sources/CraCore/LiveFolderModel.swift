@@ -112,10 +112,26 @@ public struct LiveFolderData: Codable, Equatable {
 
     public func repository(for url: String) -> String? {
         if source == .gitlab {
-            guard let server = serverURL.flatMap(GitLabLiveClient.serverURL), url.hasPrefix(server + "/"),
-                  let boundary = url.range(of: "/-/merge_requests/", options: .backwards) else { return nil }
-            let project = String(url[..<boundary.lowerBound].dropFirst(server.count + 1))
-            guard project.split(separator: "/").count >= 2 else { return nil }
+            guard let normalizedServer = serverURL.flatMap(GitLabLiveClient.serverURL),
+                  let server = URLComponents(string: normalizedServer),
+                  let serverScheme = server.scheme,
+                  let serverHost = server.host,
+                  let candidate = URLComponents(string: url),
+                  let scheme = candidate.scheme?.lowercased(), scheme == serverScheme,
+                  candidate.host?.lowercased() == serverHost,
+                  candidate.user == nil, candidate.password == nil,
+                  normalizedPort(candidate, scheme: scheme) == normalizedPort(server, scheme: serverScheme) else { return nil }
+            let prefix = server.percentEncodedPath + "/"
+            guard candidate.percentEncodedPath.hasPrefix(prefix) else { return nil }
+            let rest = candidate.percentEncodedPath.dropFirst(prefix.count)
+            guard let boundary = rest.range(of: "/-/merge_requests/", options: .backwards) else { return nil }
+            let project = String(rest[..<boundary.lowerBound])
+            let parts = project.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count >= 2, !project.contains("/-/"),
+                  parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return nil }
+            let mrSegment = rest[boundary.upperBound...].split(separator: "/", omittingEmptySubsequences: false).first ?? ""
+            guard !mrSegment.isEmpty, mrSegment.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int(mrSegment), number > 0 else { return nil }
             return project
         }
         guard let components = URLComponents(string: url), components.host?.lowercased() == "github.com",
@@ -257,6 +273,15 @@ public struct LivePullRequest: Codable, Equatable, Identifiable {
     public var repository: String { "\(owner)/\(repo)" }
 }
 
+private func normalizedPort(_ components: URLComponents, scheme: String) -> Int? {
+    if let port = components.port { return port }
+    switch scheme {
+    case "http": return 80
+    case "https": return 443
+    default: return nil
+    }
+}
+
 /// Whether a live tab's page is still its item (a pull request, merge request or issue) or has gone
 /// somewhere else. A page under the item's address counts: its Files changed or Commits page, a comment
 /// link, a query, and owner and repository in another case (GitHub's own links don't always keep it).
@@ -266,7 +291,8 @@ public enum LiveItemPage {
     public static func shows(_ pageURL: String, item itemURL: String) -> Bool {
         guard let page = URLComponents(string: pageURL), let item = URLComponents(string: itemURL),
               let scheme = page.scheme?.lowercased(), scheme == item.scheme?.lowercased(),
-              page.host?.lowercased() == item.host?.lowercased(), page.port == item.port else { return false }
+              page.host?.lowercased() == item.host?.lowercased(),
+              normalizedPort(page, scheme: scheme) == normalizedPort(item, scheme: scheme) else { return false }
         if item.host?.lowercased() == "app.notion.com", let id = notionPage(item.path) { return notionPage(page.path) == id }
         let path = trimmed(page.percentEncodedPath.lowercased()), base = trimmed(item.percentEncodedPath.lowercased())
         return !base.isEmpty && (path == base || path.hasPrefix(base + "/"))
