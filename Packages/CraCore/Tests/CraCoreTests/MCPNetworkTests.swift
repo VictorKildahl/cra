@@ -904,4 +904,139 @@ struct MCPNetworkTests {
         #expect(cleared["count"] as? Int == 1 && cleared["note"] as? String == "done")
         #expect(log.list(writesOnly: false, clear: false, note: nil)["count"] as? Int == 0)
     }
+
+    @Test func requestExtraInfoPopulatesMissingContentTypeAndLengthWithoutOverwriting() throws {
+        var log = MCPNetworkLog()
+        _ = log.beginCapture()
+
+        // 1. Multipart Content-Type only in requestWillBeSentExtraInfo -> skip "multipart" (case-insensitive + params).
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-multi", method: "POST", headers: [:], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-multi",
+            "headers": ["content-type": "MULTIPART/FORM-DATA; boundary=----WebKitFormBoundary"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 1) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "multipart", note: nil))
+        } else { Issue.record("Expected entry 1") }
+
+        // 2. XML and binary Content-Type only in requestWillBeSentExtraInfo -> skip "xml" / "binary".
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-xml", method: "POST", headers: [:], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-xml",
+            "headers": ["Content-Type": "application/xml; charset=utf-8"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 2) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "xml", note: nil))
+        } else { Issue.record("Expected entry 2") }
+
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-bin", method: "POST", headers: [:], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-bin",
+            "headers": ["Content-Type": "application/octet-stream"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 3) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "binary", note: nil))
+        } else { Issue.record("Expected entry 3") }
+
+        // 3. Large Content-Length (string) only in requestWillBeSentExtraInfo -> skip "too_large".
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-big-str", method: "POST", headers: [:], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-big-str",
+            "headers": ["Content-Length": "2000000"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 4) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "too_large", note: nil))
+        } else { Issue.record("Expected entry 4") }
+
+        // 4. Inline postData + Content-Length (> requestBodyLimit, <= maxBodyFetchContentLength) in extraInfo -> fetchFromCDP with fallback.
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-inline-fetch", method: "POST", headers: [:], hasPostData: true, postData: "a=1"
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-inline-fetch",
+            "headers": ["content-length": NSNumber(value: 20_000)],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 5) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .fetchFromCDP(fallback: "a=1"))
+        } else { Issue.record("Expected entry 5") }
+
+        // 5. Existing non-nil requestContentType and requestContentLength from requestWillBeSent are preserved.
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-preserve-both",
+            method: "POST",
+            headers: ["Content-Type": "application/json", "Content-Length": "12"],
+            hasPostData: true,
+            postData: #"{"ok":true}"#
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-preserve-both",
+            "headers": ["Content-Type": "multipart/form-data; boundary=x", "Content-Length": "2000000"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 6) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .inline(#"{"ok":true}"#))
+        } else { Issue.record("Expected entry 6") }
+
+        // 6. Partial preservation: Content-Type from requestWillBeSent preserved while missing Content-Length fills from extraInfo.
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-partial-len", method: "POST", headers: ["Content-Type": "text/plain"], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-partial-len",
+            "headers": ["Content-Type": "multipart/form-data; boundary=x", "Content-Length": "2000000"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 7) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "too_large", note: nil))
+        } else { Issue.record("Expected entry 7") }
+
+        // 7. Partial preservation: Content-Length from requestWillBeSent preserved while missing Content-Type fills from extraInfo.
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-partial-ct", method: "POST", headers: ["Content-Length": "100"], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-partial-ct",
+            "headers": ["Content-Type": "multipart/form-data; boundary=x", "Content-Length": "2000000"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 8) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "multipart", note: nil))
+        } else { Issue.record("Expected entry 8") }
+
+        // 8. Pseudo-headers and invalid/negative Content-Length are ignored.
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-pseudo-invalid", method: "POST", headers: [:], hasPostData: true, postData: "ok=1"
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-pseudo-invalid",
+            "headers": [":content-type": "multipart/form-data", "Content-Length": "-5", "Accept": "application/json"],
+        ])
+        if case .found(let plan) = log.detailPlan(id: 9) {
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .inline("ok=1"))
+        } else { Issue.record("Expected entry 9") }
+
+        // 9. Content-Type/Content-Length are still extracted from filtered extraInfo even when >64 headers truncate requestHeaders.
+        var manyHeaders: [String: Any] = ["Content-Type": "multipart/form-data; boundary=trunc"]
+        for i in 0..<70 {
+            manyHeaders[String(format: "a-pad-%02d", i)] = "v\(i)"
+        }
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(
+            id: "ei-trunc", method: "POST", headers: [:], hasPostData: true
+        ))
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "ei-trunc",
+            "headers": manyHeaders,
+        ])
+        if case .found(let plan) = log.detailPlan(id: 10) {
+            let detail = plan.buildPayload(allowsScripts: true, includeBody: false)
+            #expect(detail["requestHeadersTruncated"] as? Bool == true)
+            #expect((detail["requestHeaders"] as? [String: String])?["content-type"] == nil)
+            #expect(plan.requestBodyPlan(allowsScripts: true) == .skip(reason: "multipart", note: nil))
+        } else { Issue.record("Expected entry 10") }
+    }
 }
