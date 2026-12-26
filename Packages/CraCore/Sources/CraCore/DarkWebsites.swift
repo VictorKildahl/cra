@@ -103,33 +103,44 @@ public enum AdaptiveDarkPolicy {
     }
 
     private static func schemeAndHost(of urlString: String) -> (scheme: String, host: String)? {
-        guard let components = URLComponents(string: urlString),
-              let scheme = components.scheme?.lowercased(), !scheme.isEmpty else { return nil }
-        var host = (components.host ?? "").lowercased()
+        // Use URL.host(percentEncoded: false) instead of URLComponents.host: on macOS Foundation,
+        // URLComponents.host decodes Punycode to Unicode, diverging from Chromium's GURL::host().
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(), !scheme.isEmpty else { return nil }
+        var host = (url.host(percentEncoded: false) ?? "").lowercased()
         if host.contains(":"), !host.hasPrefix("[") { host = "[\(host)]" }
         return (scheme, host)
     }
 
-    /// Normalizes a saved/synced host -> bool map: lowercases keys, drops invalid hosts, caps at `maxSites`.
-    /// When both mixed-case and lowercase variants appear, the already-lowercase entry wins.
+    private static func canonicalHost(_ rawHost: String) -> String? {
+        let lower = rawHost.lowercased()
+        guard isValidHost(lower) else { return nil }
+        guard !lower.utf8.allSatisfy({ $0 < 0x80 }) else { return lower }
+        guard !lower.contains(":"),
+              let encoded = URL(string: "https://\(lower)")?.host(percentEncoded: false)?.lowercased(),
+              isValidHost(encoded) else { return nil }
+        return encoded
+    }
+
+    /// Normalizes a saved/synced host -> bool map: lowercases and Punycode-encodes keys, drops invalid hosts,
+    /// and caps at `maxSites`. When mixed-case or Unicode variants share a host, the already-canonical key wins.
     public static func normalizedSites(_ raw: [String: Bool]) -> [String: Bool]? {
         var result: [String: Bool] = [:]
-        // Sort so lowercase keys are processed after mixed-case variants of the same host (overwriting them)
-        // and deterministic truncation applies if the input exceeds `maxSites`.
-        let entries = raw.sorted { lhs, rhs in
-            let lLower = lhs.key.lowercased()
-            let rLower = rhs.key.lowercased()
-            if lLower != rLower { return lLower < rLower }
-            let lhsIsLower = lhs.key == lLower
-            let rhsIsLower = rhs.key == rLower
-            if lhsIsLower != rhsIsLower { return !lhsIsLower }
+        // Sort so canonical lowercase ASCII keys are processed after mixed-case or Unicode variants
+        // of the same host (overwriting them) with deterministic truncation if input exceeds `maxSites`.
+        let entries = raw.compactMap { rawHost, enabled -> (key: String, canonical: String, enabled: Bool)? in
+            guard let canonical = canonicalHost(rawHost) else { return nil }
+            return (rawHost, canonical, enabled)
+        }.sorted { lhs, rhs in
+            if lhs.canonical != rhs.canonical { return lhs.canonical < rhs.canonical }
+            let lhsIsCanonical = lhs.key == lhs.canonical
+            let rhsIsCanonical = rhs.key == rhs.canonical
+            if lhsIsCanonical != rhsIsCanonical { return !lhsIsCanonical }
             return lhs.key < rhs.key
         }
-        for (rawHost, enabled) in entries {
-            let host = rawHost.lowercased()
-            guard isValidHost(host) else { continue }
-            if result[host] == nil && result.count >= maxSites { continue }
-            result[host] = enabled
+        for entry in entries {
+            if result[entry.canonical] == nil && result.count >= maxSites { continue }
+            result[entry.canonical] = entry.enabled
         }
         return result.isEmpty ? nil : result
     }
@@ -150,7 +161,7 @@ extension AppSettings {
     /// The per-site Adaptive Dark Mode choice for `url`, independent of the global switch.
     public func darkWebsiteSiteChoice(url: String) -> AdaptiveDarkPolicy.SiteChoice {
         guard let host = AdaptiveDarkPolicy.siteHost(of: url) else { return .default }
-        if let explicit = adaptiveDarkSites?[host] { return explicit ? .on : .off }
+        if let explicit = adaptiveDarkSites.flatMap(AdaptiveDarkPolicy.normalizedSites)?[host] { return explicit ? .on : .off }
         if keepsLight(url: url) { return .off }
         return .default
     }
@@ -171,21 +182,20 @@ extension AppSettings {
         var lightSubdomains: [String] = []
         if let light = lightWebsites {
             for entry in light {
-                let host = entry.host.lowercased()
-                guard AdaptiveDarkPolicy.isValidHost(host) else { continue }
-                if entry.includesSubdomains {
-                    if !lightSubdomains.contains(host), lightSubdomains.count < AdaptiveDarkPolicy.maxSites {
-                        lightSubdomains.append(host)
+                guard let parsed = KeepActiveSite.parse(entry.host),
+                      AdaptiveDarkPolicy.isValidHost(parsed.host) else { continue }
+                let subdomains = parsed.includesSubdomains ?? entry.includesSubdomains
+                if subdomains && !KeepActiveSite.isAddress(parsed.host) {
+                    if !lightSubdomains.contains(parsed.host), lightSubdomains.count < AdaptiveDarkPolicy.maxSites {
+                        lightSubdomains.append(parsed.host)
                     }
-                } else if sites.count < AdaptiveDarkPolicy.maxSites {
-                    sites[host] = false
+                } else if sites[parsed.host] != nil || sites.count < AdaptiveDarkPolicy.maxSites {
+                    sites[parsed.host] = false
                 }
             }
         }
-        if let overrides = adaptiveDarkSites {
-            for (rawHost, enabled) in overrides.sorted(by: { $0.key < $1.key }) {
-                let host = rawHost.lowercased()
-                guard AdaptiveDarkPolicy.isValidHost(host) else { continue }
+        if let overrides = adaptiveDarkSites.flatMap(AdaptiveDarkPolicy.normalizedSites) {
+            for (host, enabled) in overrides.sorted(by: { $0.key < $1.key }) {
                 if sites[host] == nil && sites.count >= AdaptiveDarkPolicy.maxSites { continue }
                 sites[host] = enabled
             }
@@ -198,14 +208,14 @@ extension AppSettings {
     /// with its subdomains) joins `lightWebsites`; on one kept light, every entry that keeps it so leaves. Pages
     /// with no web host change nothing. nil stays nil while the list is empty, so settings.json is as it was.
     public mutating func toggleDarkWebsite(url: String) {
-        guard let host = AppSettings.filterHost(url) else { return }
+        guard let host = AdaptiveDarkPolicy.siteHost(of: url) else { return }
         // The row flips what it shows: a site's own choice goes first, and the light list changes only if that wasn't
         // enough (a subdomain opted in under a site kept light goes light by losing its opt-in alone, #1529).
         // Read as while websites are dark, the only time the light list counts (#1452 toggles it with the switch off too).
         func darkWhileDark() -> Bool { darkWebsiteSiteChoice(url: url) != .off }
         let wasDark = darkWhileDark()
-        if let exactHost = AdaptiveDarkPolicy.siteHost(of: url), var overrides = adaptiveDarkSites {
-            overrides.removeValue(forKey: exactHost)
+        if var overrides = adaptiveDarkSites.flatMap(AdaptiveDarkPolicy.normalizedSites),
+           overrides.removeValue(forKey: host) != nil {
             adaptiveDarkSites = overrides.isEmpty ? nil : overrides
         }
         guard darkWhileDark() == wasDark else { return }
@@ -213,7 +223,10 @@ extension AppSettings {
         if !wasDark {
             sites.removeAll { $0.matches(url: url) }
         } else {
-            let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            var site = host
+            while site.hasSuffix(".") { site.removeLast() }
+            guard !site.isEmpty else { return }
+            if site.hasPrefix("www.") { site = String(site.dropFirst(4)) }
             sites.append(KeepActiveSite(host: site, includesSubdomains: true))
         }
         lightWebsites = sites.isEmpty ? nil : sites
@@ -229,7 +242,7 @@ extension AppSettings {
             return
         }
         guard let host = AdaptiveDarkPolicy.siteHost(of: url) else { return }
-        var overrides = adaptiveDarkSites ?? [:]
+        var overrides = adaptiveDarkSites.flatMap(AdaptiveDarkPolicy.normalizedSites) ?? [:]
         if overrides[host] == true {
             overrides.removeValue(forKey: host)
         } else {

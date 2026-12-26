@@ -47,13 +47,21 @@ public struct KeepActiveSite: Codable, Equatable, Hashable, Identifiable, Sendab
         guard !s.isEmpty, !s.contains(where: { $0.isWhitespace || $0 == "*" }) else { return nil }
         guard let host = URL(string: s.contains("://") ? s : "https://" + s)?.host(percentEncoded: false)?.lowercased() else { return nil }
         var h = host
+        // Preserve brackets on IPv6 literals so parsed hosts round-trip through parse(_:) and Chrome filter patterns.
+        if h.contains(":"), !h.hasPrefix("[") { h = "[\(h)]" }
         while h.hasSuffix(".") { h.removeLast() }
-        guard !h.isEmpty, !h.hasPrefix(".") else { return nil }
+        guard !h.isEmpty, !h.hasPrefix("."), !Self.hasInvalidHostCharacter(h) else { return nil }
         return (h, subdomains)
     }
 
+    /// Rejects control chars, whitespace, wildcards, and URL delimiters (including percent-encoded forms like `%2f` or `%00`).
+    private static func hasInvalidHostCharacter(_ host: String) -> Bool {
+        let check = host.removingPercentEncoding ?? host
+        return check.unicodeScalars.contains { $0.value <= 0x20 || $0.value == 0x7F || "*/?#@\\".unicodeScalars.contains($0) }
+    }
+
     /// An IP address has no subdomains: `0.0.1` must not count for `127.0.0.1`.
-    private static func isAddress(_ host: String) -> Bool {
+    static func isAddress(_ host: String) -> Bool {
         host.contains(":") || host.split(separator: ".").allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
     }
 
@@ -64,7 +72,15 @@ public struct KeepActiveSite: Codable, Equatable, Hashable, Identifiable, Sendab
     public func matches(host pageHost: String) -> Bool {
         guard let rule = Self.parse(host) else { return false }
         var page = pageHost.lowercased()
+        if page.contains(":"), !page.hasPrefix("[") { page = "[\(page)]" }
         while page.hasSuffix(".") { page.removeLast() }
+        guard !page.isEmpty, !Self.hasInvalidHostCharacter(page) else { return false }
+        if !page.utf8.allSatisfy({ $0 < 0x80 }), !page.contains(":"),
+           let encoded = URL(string: "https://\(page)")?.host(percentEncoded: false)?.lowercased() {
+            page = encoded
+            while page.hasSuffix(".") { page.removeLast() }
+            guard !page.isEmpty, !Self.hasInvalidHostCharacter(page) else { return false }
+        }
         if page == rule.host { return true }
         let subdomains = rule.includesSubdomains ?? includesSubdomains
         return subdomains && !Self.isAddress(rule.host) && page.hasSuffix("." + rule.host)
