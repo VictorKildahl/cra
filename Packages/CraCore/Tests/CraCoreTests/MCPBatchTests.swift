@@ -198,6 +198,61 @@ struct MCPBatchTests {
         #expect((stepSC["error"] as? [String: String]) == ["code": "timed_out"])
     }
 
+    @Test func nonPageToolsRejectedBeforeDisabledCheck() async throws {
+        let disabled: Set<String> = ["history_search", "browser_headers", "browser_repl", "page_batch", "page_evaluate", "page_mock"]
+        for tool in ["history_search", "browser_headers", "browser_repl", "page_batch"] {
+            let result = await MCPBatch.run([["tool": tool], ["tool": "page_read"]], on: UUID(),
+                                            disabledTools: { disabled }, canContinue: { true }) { _, _ in
+                Issue.record("Non-page step \(tool) ran")
+                return [:]
+            }
+            #expect(result["isError"] as? Bool == true)
+            #expect(try statuses(result) == ["failed", "not_run"])
+            let sc = try #require(result["structuredContent"] as? [String: Any])
+            #expect((sc["error"] as? [String: String]) == ["code": "invalid_argument"])
+            let rows = try #require(sc["steps"] as? [[String: Any]])
+            let stepSC = try #require(rows.first?["structuredContent"] as? [String: Any])
+            #expect((stepSC["error"] as? [String: String]) == ["code": "invalid_argument"])
+            let content = try #require(result["content"] as? [[String: String]])
+            let text = try #require(content.first?["text"])
+            #expect(!text.contains("(it is turned off)"))
+            #expect(text.contains("\(tool) can't run in a batch: only this tab's page_ tools."))
+        }
+
+        for tool in ["page_evaluate", "page_mock"] {
+            let result = await MCPBatch.run([["tool": tool], ["tool": "page_read"]], on: UUID(),
+                                            disabledTools: { disabled }, canContinue: { true }) { _, _ in
+                Issue.record("Disabled page step \(tool) ran")
+                return [:]
+            }
+            #expect(result["isError"] as? Bool == true)
+            #expect(try statuses(result) == ["failed", "not_run"])
+            let sc = try #require(result["structuredContent"] as? [String: Any])
+            #expect((sc["error"] as? [String: String]) == ["code": "tool_disabled", "setting": "allowsScripts"])
+            let rows = try #require(sc["steps"] as? [[String: Any]])
+            let stepSC = try #require(rows.first?["structuredContent"] as? [String: Any])
+            #expect((stepSC["error"] as? [String: String]) == ["code": "tool_disabled", "setting": "allowsScripts"])
+        }
+
+        for tool in ["history_search", "page_evaluate"] {
+            let result = await MCPBatch.run([["tool": tool, "arguments": ["tabId": UUID().uuidString]], ["tool": "page_read"]],
+                                            on: UUID(), disabledTools: { disabled }, canContinue: { true }) { _, _ in
+                Issue.record("Cross-tab step \(tool) ran")
+                return [:]
+            }
+            #expect(result["isError"] as? Bool == true)
+            #expect(try statuses(result) == ["failed", "not_run"])
+            let sc = try #require(result["structuredContent"] as? [String: Any])
+            #expect((sc["error"] as? [String: String]) == ["code": "invalid_argument"])
+            let rows = try #require(sc["steps"] as? [[String: Any]])
+            let stepSC = try #require(rows.first?["structuredContent"] as? [String: Any])
+            #expect((stepSC["error"] as? [String: String]) == ["code": "invalid_argument"])
+            let content = try #require(result["content"] as? [[String: String]])
+            let text = try #require(content.first?["text"])
+            #expect(text.contains("This step names another tab."))
+        }
+    }
+
     private func statuses(_ result: [String: Any]) throws -> [String] {
         let structured = try #require(result["structuredContent"] as? [String: Any])
         let rows = try #require(structured["steps"] as? [[String: Any]])
