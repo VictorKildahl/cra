@@ -9,5 +9,5 @@
 #91    Tests/PerfTests.swift::aHangIsWrittenWhileItLastsWithItsStack  6837e7bc526d
 #91    Tests/PerfTests.swift::aSecondCraWritesNothing  04cba6852f8e
 #91    Tests/PerfTests.swift::aSessionThatNeverQuitIsAbnormalNextLaunch  09333be9e42e
-#91    Tests/PerfTests.swift::recordingOffStopsSamplingAndWriting  cfed737c8876
+#91    Tests/PerfTests.swift::recordingOffStopsSamplingAndWriting  fd4df5a52811
 #91    Tests/PerfTests.swift::stallsAreRecordedWithTheirBreadcrumbs  32182f661f0d

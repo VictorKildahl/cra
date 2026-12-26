@@ -3,6 +3,15 @@ import Foundation
 import Testing
 
 struct BrowserHeadersTests {
+    @Test func handoffWaitsWhileHeaderRulesAreOnTheirWay() {
+        #expect(!BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: false))
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: true, hasPushedRules: true, isSyncing: false))
+        // Cleared or aborted: the store is empty, Chromium still has the rules.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: true, isSyncing: false))
+        // The first `set`: Chromium is getting the rules, the store has none yet.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: true))
+    }
+
     @Test func domainNormalizationAllowsGlobalWildcardsTLDsAndExactHosts() {
         if case .failure = BrowserHeaders.normalizeDomains(nil) {} else { Issue.record("Expected nil domains rejection") }
         if case .failure = BrowserHeaders.normalizeDomains([]) {} else { Issue.record("Expected empty domains rejection") }
@@ -324,5 +333,74 @@ struct BrowserHeadersTests {
         #expect(BrowserHeaders.bannerLayoutTier(width: 200) == .compactAll)
         #expect(BrowserHeaders.formatNotice(.pausedByUser).contains("paused"))
         #expect(BrowserHeaders.formatNotice(.resumedByUser).contains("resumed"))
+    }
+
+    /// Chromium's MV3 filter worker can take more than 5 s to confirm `updateSessionRules` on cold start or behind a
+    /// queued snapshot update; keep the wait at 10 s while preserving headroom inside MCP's 20 s default tool timeout.
+    @Test func dnrApplyTimeoutAbsorbsSlowConfirmationWithMCPHeadroom() {
+        #expect(
+            BrowserHeaders.dnrApplyTimeout > 5.0,
+            "dnrApplyTimeout must exceed 5.0 s to avoid flaky >5 s Chromium DNR confirmation timeouts"
+        )
+        #expect(BrowserHeaders.dnrApplyTimeout == 10.0)
+
+        for action in ["set", "clear"] {
+            let mcpTimeout = MCPProtocol.responseTimeout(parsed: [
+                "method": "tools/call",
+                "params": ["name": "browser_headers", "arguments": ["action": action]],
+            ])
+            #expect(
+                mcpTimeout - BrowserHeaders.dnrApplyTimeout >= 5.0,
+                "browser_headers \(action) needs >=5 s headroom inside MCP's \(mcpTimeout) s response timeout"
+            )
+        }
+
+        #expect(BrowserHeaders.dnrApplyTimeout <= Double(MCPReplLimits.defaultTimeoutMs) / 1000.0)
+    }
+
+    @Test func zeroScopedTabWarningAndListScopedTabCountContract() {
+        var zeroPayload: [String: Any] = ["ruleCount": 1]
+        BrowserHeaders.decorateAppliedSetPayload(&zeroPayload, scopedTabCount: 0)
+        #expect(zeroPayload["applied"] as? Bool == true)
+        #expect(zeroPayload["scopedTabCount"] as? Int == 0)
+        #expect(zeroPayload["warning"] as? String == BrowserHeaders.zeroScopedTabsWarning)
+
+        var negativePayload: [String: Any] = ["ruleCount": 1]
+        BrowserHeaders.decorateAppliedSetPayload(&negativePayload, scopedTabCount: -1)
+        #expect(negativePayload["applied"] as? Bool == true)
+        #expect(negativePayload["scopedTabCount"] as? Int == 0)
+        #expect(negativePayload["warning"] as? String == BrowserHeaders.zeroScopedTabsWarning)
+
+        var oneTabPayload: [String: Any] = ["ruleCount": 1, "warning": "stale warning"]
+        BrowserHeaders.decorateAppliedSetPayload(&oneTabPayload, scopedTabCount: 1)
+        #expect(oneTabPayload["applied"] as? Bool == true)
+        #expect(oneTabPayload["scopedTabCount"] as? Int == 1)
+        #expect(oneTabPayload["warning"] == nil)
+
+        var twoTabPayload: [String: Any] = ["ruleCount": 1, "warning": "stale warning"]
+        BrowserHeaders.decorateAppliedSetPayload(&twoTabPayload, scopedTabCount: 2)
+        #expect(twoTabPayload["applied"] as? Bool == true)
+        #expect(twoTabPayload["scopedTabCount"] as? Int == 2)
+        #expect(twoTabPayload["warning"] == nil)
+
+        var store = BrowserHeaders.Store()
+        let owner = UUID()
+        _ = store.set(arguments: ["id": "r1", "domains": ["*"], "requestHeaders": ["x-test": "1"]], ownerID: owner, agentName: "Agent")
+
+        let omitted = store.listPayload(for: owner)
+        #expect(omitted["scopedTabCount"] == nil)
+
+        let zeroList = store.listPayload(for: owner, scopedTabCount: 0)
+        #expect(zeroList["scopedTabCount"] as? Int == 0)
+
+        let threeList = store.listPayload(for: owner, scopedTabCount: 3)
+        #expect(threeList["scopedTabCount"] as? Int == 3)
+
+        let negList = store.listPayload(for: owner, scopedTabCount: -2)
+        #expect(negList["scopedTabCount"] as? Int == 0)
+
+        let pausedList = store.listPayload(for: owner, isPaused: true, scopedTabCount: 2)
+        #expect(pausedList["paused"] as? Bool == true)
+        #expect(pausedList["scopedTabCount"] as? Int == 2)
     }
 }

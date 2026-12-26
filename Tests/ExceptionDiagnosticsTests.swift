@@ -122,11 +122,14 @@ enum ExceptionDiagnosticsTests {
         return String(refused[reason])
     }
 
-    /// The .ips macOS writes for `pid`: a header line, then the report.
+    /// The .ips macOS writes for `pid`: a header line, then the report. Usually there in seconds, but at a load of 400 it
+    /// came 199 s after the crash (25 Dec 2026). So after 90 s only a machine that won't write one stops the wait: CI, or
+    /// a Mac whose reports for the day are used up.
     private static func crashReport(of pid: Int32, image: String) -> (URL, [String: Any])? {
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports")
-        let deadline = Date().addingTimeInterval(90)
-        while Date() < deadline {
+        let start = Date()
+        var mayStillCome = false
+        while Date().timeIntervalSince(start) < 360 {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             for name in names where name.hasPrefix("\(image)-") && name.hasSuffix(".ips") {
                 let url = folder.appendingPathComponent(name)
@@ -135,6 +138,11 @@ enum ExceptionDiagnosticsTests {
                       let report = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
                       report["pid"] as? Int == Int(pid) else { continue }
                 return (url, report)
+            }
+            if !mayStillCome, Date().timeIntervalSince(start) > 90 {
+                if ProcessInfo.processInfo.environment["CI"] != nil { return nil }
+                if reportRefusedForTheDailyLimit(of: pid, image: image) != nil { return nil }
+                mayStillCome = true
             }
             usleep(500_000)
         }

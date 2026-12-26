@@ -40,9 +40,11 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
 
     public func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if let pinch = gesture as? UIPinchGestureRecognizer, pinch.name == Name.pinch {
-            // Pinching in on a page that is not zoomed: there is nothing to zoom out of, so it summarizes.
-            guard pinchSummarizes, readerView == nil, let scroll = shownPage?.webView.scrollView else { return false }
-            return pinch.scale < 1 && scroll.zoomScale <= scroll.minimumZoomScale + 0.01
+            // Pinching in on a page that is not zoomed: there is nothing to zoom out of, so it summarizes or opens the tab row.
+            pagePinchAction = offeredPagePinch
+            pagePinchUnderWay = false
+            guard pagePinchAction != nil, let scroll = shownPage?.webView.scrollView else { return false }
+            return MobilePagePinch.starts(zoom: scroll.zoomScale, minimumZoom: scroll.minimumZoomScale)
         }
         guard let pan = gesture as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: view)

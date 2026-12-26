@@ -192,4 +192,15 @@ struct FullScreenEntryTests {
         _ = entry.failed(screenLocked: true)
         #expect(entry.letsSidebarOut)
     }
+
+    /// crash-close-entering-full-screen (1.0.4, macOS 27): ⇧⌘W while ⌘N's window slid into full screen asked AppKit for
+    /// the way out of a full screen it wasn't in yet. A toggle waits while the window says full screen on its way in.
+    @Test(.bug(id: "crash-close-entering-full-screen"))
+    func aWayOutWaitsForTheWayIn() {
+        #expect(FullScreenEntry.holdsToggle(entering: true, styleSaysFullScreen: true))
+        // In, or on the way out: AppKit's own to do. Not styled yet: the toggle that brings it in.
+        #expect(!FullScreenEntry.holdsToggle(entering: false, styleSaysFullScreen: true))
+        #expect(!FullScreenEntry.holdsToggle(entering: true, styleSaysFullScreen: false))
+        #expect(!FullScreenEntry.holdsToggle(entering: false, styleSaysFullScreen: false))
+    }
 }

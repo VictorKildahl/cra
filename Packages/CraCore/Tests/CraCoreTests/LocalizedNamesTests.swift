@@ -1,3 +1,4 @@
+import CoreText
 import CraCore
 import Foundation
 import Testing
@@ -5,6 +6,62 @@ import Testing
 /// The second part of shiroemons' list (Discussion #240): names Cra gives, labels and VoiceOver's words that stayed in
 /// English whatever Cra's language.
 struct LocalizedNamesTests {
+    private func catalog(_ language: String) throws -> L10nCatalog {
+        let folder = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../resources/l10n").standardized
+        let catalog = L10nCatalog.load(language: language, from: folder)
+        try #require(catalog.language == language)
+        return catalog
+    }
+
+    /// The fade menu's button joined "Pinned" and "Today", texts that also stand for one tab and for a date, so French
+    /// read "Épinglé et Aujourd’hui". A language without the whole text keeps the joined one.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func twoKindsOfFadedTabsAreOneText() throws {
+        func titles() -> [String] {
+            [[.favorites, .pinned], [.favorites, .today], [.pinned, .today]].map { UnloadedTabFadeChoice($0).title }
+        }
+        #expect(titles() == ["Favorites and Pinned", "Favorites and Today", "Pinned and Today"])
+        L10n.using(try catalog("fr")) {
+            #expect(titles() == ["Favoris et onglets épinglés", "Favoris et onglets non épinglés", "Onglets épinglés et non épinglés"])
+        }
+        L10n.using(L10nCatalog(language: "ru", strings: ["Pinned": "Закреплённые", "Today": "Сегодня", "%@ and %@": "%@ и %@"])) {
+            #expect(UnloadedTabFadeChoice([.pinned, .today]).title == "Закреплённые и Сегодня")
+        }
+    }
+
+    /// The list of pages down the left of Settings has room for 126 pt of text (`SettingsPageButton`), drawn at 13 pt and
+    /// down to 80 % of it. French showed "Barre de comman…" and "Icône de l’applica…".
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func everyLanguagesSettingsPagesFitTheirList() throws {
+        let folder = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../resources/l10n").standardized
+        let font = try #require(CTFontCreateUIFontForLanguage(.system, 13 * 0.8, nil))
+        let languages = L10nLaunch.shipped(in: folder, platform: "mac")
+        #expect(languages.contains("fr"))
+        for language in languages {
+            L10n.using(try catalog(language)) {
+                for page in SettingsPage.allCases {
+                    let text = CFAttributedStringCreate(nil, page.title as CFString, [kCTFontAttributeName: font] as CFDictionary)!
+                    let width = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil)
+                    #expect(width <= 126, "\(language): \(page.title) is \(width) pt wide")
+                }
+            }
+        }
+    }
+
+    /// The iPhone's share guide draws the share sheet's Apps list, which holds the iPhone's own apps. It shared its key
+    /// with the Mac's list of installed sites, « Applications web » in French.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func theShareGuidesAppsAreTheIPhonesApps() throws {
+        #expect(MobileSyncIntro.appsListTitle == "Apps")
+        L10n.using(try catalog("fr")) {
+            #expect(L10n.tr("Apps") == "Applications web")
+            #expect(MobileSyncIntro.appsListTitle == "Apps")
+        }
+        L10n.using(L10nCatalog(language: "ru", strings: ["Apps": "Приложения"])) {
+            #expect(MobileSyncIntro.appsListTitle == "Приложения")
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
     func namesCraGivesAreInItsLanguage() {
         L10n.using(L10nCatalog(language: "tr", strings: ["My Boost": "Boost’um", "Default": "Varsayılan"])) {

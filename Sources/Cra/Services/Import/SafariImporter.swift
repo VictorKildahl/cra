@@ -83,6 +83,13 @@ enum SafariImporter {
         // Stack of open folders; the bottom one is the file's root.
         var stack: [(name: String, items: [ImportedItem], isBar: Bool)] = [("", [], false)]
         var barItems: [ImportedItem] = []
+        func closeTop() {
+            let done = stack.removeLast()
+            if done.isBar { barItems += done.items }
+            else if !done.items.isEmpty {
+                stack[stack.count - 1].items.append(ImportedItem(customTitle: done.name, pageTitle: done.name, url: nil, isFolder: true, children: done.items))
+            }
+        }
         let ns = html as NSString
         for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
             if m.range(at: 2).location != NSNotFound {
@@ -99,16 +106,11 @@ enum SafariImporter {
                 }
                 stack[stack.count - 1].items.append(ImportedItem(customTitle: title.isEmpty ? nil : title, pageTitle: title, url: url))
             } else if stack.count > 1 {
-                let done = stack.removeLast()
-                if done.isBar { barItems += done.items }
-                else if !done.items.isEmpty {
-                    stack[stack.count - 1].items.append(ImportedItem(customTitle: done.name, pageTitle: done.name, url: nil, isFolder: true, children: done.items))
-                }
+                closeTop()
             }
         }
         while stack.count > 1 {
-            let done = stack.removeLast()
-            if !done.items.isEmpty { stack[stack.count - 1].items.append(ImportedItem(customTitle: done.name, pageTitle: done.name, url: nil, isFolder: true, children: done.items)) }
+            closeTop()
         }
         var favorites: [ImportedItem] = barItems, folders: [ImportedItem] = []
         for item in stack[0].items {
@@ -122,8 +124,9 @@ enum SafariImporter {
     }
 
     private static func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+        s.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
             .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

@@ -24,4 +24,9 @@ extension NSColor {
     convenience init(displayP3 c: RGB, alpha: CGFloat = 1) {
         self.init(displayP3Red: c.r, green: c.g, blue: c.b, alpha: alpha)
     }
+
+    /// The color as Display P3 numbers, as GroupColor holds them; nil for one with no such form, such as a pattern.
+    var displayP3: RGB? {
+        usingColorSpace(.displayP3).map { RGB(Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)) }
+    }
 }

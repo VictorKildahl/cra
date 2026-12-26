@@ -217,6 +217,8 @@ final class SidebarStore {
     /// Favorites closed with ⌘W whose pages kept running (#740): ⌃Tab leaves them out until they're picked again,
     /// as in Arc (RecentTabOrder.listsPane, #784). Not saved: a relaunch unloads them anyway.
     var favoritesClosedWithCmdW: Set<UUID> = []
+    /// The Today copies made this session of each pinned tab or favorite for a split, oldest first (`paneID(for:in:)`).
+    @ObservationIgnored private var splitCopies: [UUID: [UUID]] = [:]
 
     /// Link groups that lost a row since the last change.
     private var linkGroupsToCheck: Set<UUID> = []
@@ -2360,6 +2362,7 @@ extension SidebarStore {
                 var copy = SidebarItem.tab(data.url, title: data.savedTitle, parent: split.id)
                 copy.data = .tab({ var c = TabData(url: data.url, title: data.savedTitle); c.faviconKey = data.faviconKey; c.activeTabBeforeCreationID = t.id; return c }())
                 items[copy.id] = copy
+                splitCopies[t.id, default: []].append(copy.id)
                 paneID = copy.id
             } else {
                 detach(t.id)
@@ -2412,6 +2415,9 @@ extension SidebarStore {
     /// Today copy made for a pinned tab).
     func paneID(for tabID: UUID, in split: SidebarItem) -> UUID? {
         if split.children.contains(tabID) { return tabID }
+        // The copy made last. A tab opened while the pinned tab was open names it as the tab before it too, and was
+        // taken for the copy when it came first (#922).
+        if let copy = splitCopies[tabID]?.last(where: split.children.contains) { return copy }
         return split.children.first { items[$0]?.tab?.activeTabBeforeCreationID == tabID }
     }
 
@@ -2471,6 +2477,7 @@ extension SidebarStore {
             var copy = SidebarItem.tab(data.url, title: data.savedTitle, parent: splitID)
             copy.data = .tab({ var c = TabData(url: data.url, title: data.savedTitle); c.faviconKey = data.faviconKey; c.activeTabBeforeCreationID = tabID; return c }())
             items[copy.id] = copy
+            splitCopies[tabID, default: []].append(copy.id)
             paneID = copy.id
         } else {
             detach(tabID)
@@ -3331,6 +3338,11 @@ extension SidebarStore {
         TabGroupEdits.group(of: tab, item: { self.items[$0] })
     }
 
+    /// The group File ▸ Close Group closes, for the open `tab` (TabGroupEdits.groupToClose).
+    func groupToClose(with tab: UUID) -> UUID? {
+        TabGroupEdits.groupToClose(with: tab, cards: settings.folderCards, item: { self.items[$0] })
+    }
+
     /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
     func groupsToMoveTo(_ tab: UUID) -> [UUID] {
         guard let space = spaceID(ofItem: tab).flatMap({ spaces[$0] }) else { return [] }
@@ -3878,7 +3890,8 @@ extension SidebarStore {
                                                 sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
         } else if !it.isEmptyTab {
             archiveInFront(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
+                                        sourceFolderID: folder, sourceIndex: index,
+                                        sourceProfile: sid.map { CommandBarProfileScope.key(profileID(space: $0)) }, clearBatchID: clearBatchID))
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
                 closedWhileUnselected.remove(id)
             } else {
@@ -4773,6 +4786,7 @@ extension SidebarStore {
         guard spaceOrder.count > 1, spaceOrder.contains(id), let space = spaces[id] else { return }
         invalidateTidySpace(id)
         let shownNext = SpaceDeletion.spaceShownAfterDeleting(id, in: spaceOrder)
+        keepProfileOfArchive(from: id)
         // A profile's favorites stay with the profile (Arc).
         let shared = isProfileList(space.favoritesContainerID)
         let favorites = shared ? [] : [space.favoritesContainerID]
@@ -4792,6 +4806,21 @@ extension SidebarStore {
         }
         prefs.windows = windows
         touch()
+    }
+
+    /// Space `id` is about to go, and with it what tells the profile of the tabs archived from it before Cra kept that on
+    /// each (#2811): without it, the command bar took them for Default's.
+    private func keepProfileOfArchive(from id: UUID) {
+        let profile = CommandBarProfileScope.key(profileID(space: id))
+        let late = !isSecondaryLoaded
+        whenSecondaryLoaded { [weak self] in
+            guard let self else { return }
+            let kept = CommandBarProfileScope.keeping(profile: profile, ofSpace: id, in: self.archive)
+            guard kept != self.archive else { return }
+            self.archive = kept
+            // Read after the space went: deleteSpace has saved by then.
+            if late { self.touch() }
+        }
     }
 
     /// Delete Space on an empty space, which goes without asking: ⌘Z brings it back (undoDeleteSpace). Whether it went.
@@ -4943,6 +4972,11 @@ extension SidebarStore {
     /// off-the-record one it uses (#620).
     func profileID(space id: UUID) -> UUID? {
         profile(spaces[id]?.profileID)?.id
+    }
+
+    /// profileID(space:), or nil when there is no such space any more (`.some(nil)` is the Default profile).
+    func liveProfile(space id: UUID) -> UUID?? {
+        spaces[id] == nil ? nil : .some(profileID(space: id))
     }
 
     /// The Chromium profile folder ("Default" or "Profile <id>") a space's pages load in; an
@@ -5254,7 +5288,7 @@ extension SidebarStore {
         whenSecondaryLoaded { [weak self] in
             guard let self else { return }
             let copies = self.archive.filter { a in
-                CommandBarProfileScope.suggests(a, spaceProfile: { self.profileID(space: $0) }, on: profile)
+                CommandBarProfileScope.suggests(a, spaceProfile: { self.liveProfile(space: $0) }, on: profile)
             }
             let known = Set(urls).intersection(Set(self.history.keys).union(copies.compactMap { $0.item.tab?.url }))
             guard !known.isEmpty else { done?(); return }

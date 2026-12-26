@@ -116,6 +116,7 @@ enum EaselCanvasTests {
         captureText()
         captureShapeHover()
         captureShapeOutline()
+        captureColorPickerStaysInCard()
         captureEditorGlides()
         reopenCaptureEditor()
         makeSpace()
@@ -931,6 +932,18 @@ enum EaselCanvasTests {
         return editor
     }
 
+    /// The capture `editor` hands back when it is done.
+    @MainActor
+    private static func finished(_ editor: CaptureEditorView) -> CGImage {
+        var out: CGImage?
+        editor.onDone = { out = $0 }
+        editor.finish()
+        let end = Date().addingTimeInterval(3)
+        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        guard let out else { preconditionFailure("the editor closes") }
+        return out
+    }
+
     /// A shape on a capture is outlined along its lines while the pointer is over it, so it shows it can be picked, as in
     /// Arc (#2154); the outline never goes into the capture.
     // promise: #2154
@@ -965,13 +978,14 @@ enum EaselCanvasTests {
         precondition(sheet.hoveredShape == nil, "off it, no outline")
         move(160, 140)
         precondition(sheet.hoveredShape == box.id && edge(drawn()) > bare + 0.05, "over it, a blue edge outside its line: \(bare) \(edge(drawn()))")
-        var out: CGImage?
-        editor.onDone = { out = $0 }
-        editor.finish()
-        let end = Date().addingTimeInterval(3)
-        while out == nil, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        guard let out else { preconditionFailure("the editor closes") }
-        precondition(abs(edge(out) - bare) < 0.04, "the capture has the shape without the outline: \(bare) \(edge(out))")
+        // Against the same capture without a pointer, not against `bare`: a view's cached picture has the display's colours,
+        // and on macOS 27.3 those read 0.08 off the capture's (#2686).
+        let out = finished(editor)
+        let other = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        other.sheet.insert(box)
+        let plain = finished(other)
+        precondition(edge(plain) > 0.05, "the shape's own line is in the capture: \(edge(plain))")
+        precondition(abs(edge(out) - edge(plain)) < 0.01, "the capture has the shape without the outline: \(edge(plain)) \(edge(out))")
         print("Easel canvas: a shape on a capture is outlined under the pointer (#2154)")
     }
 
@@ -1036,6 +1050,74 @@ enum EaselCanvasTests {
         _ = easel.pick(index: 0)
         precondition(!easel.colorPicker.isHidden && !easel.colorPicker.offersFill, "an easel's picker is Arc's")
         print("Easel canvas: a circle or rectangle on a capture can be an outline (#2154)")
+    }
+
+    /// The colour picker stays inside the capture's card when a picked shape sits near an edge (#2710): a line near the top
+    /// shows it below, a rectangle near the right keeps Filled and Outline inside too, and a tall shape stays clear of the
+    /// toolbar. It was always put above the shape and clipped away by the card.
+    // promise: #2710
+    @MainActor
+    static func captureColorPickerStaysInCard() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.close() }
+        let editor = openCapture(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), in: window)
+        let sheet = editor.sheet, picker = sheet.colorPicker
+        func mouse(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: sheet.convert(p, to: nil), modifierFlags: [], timestamp: 1,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+        }
+        func draw(_ tool: Easel.Tool, _ a: NSPoint, _ b: NSPoint) {
+            sheet.tool = tool
+            sheet.mouseDown(with: mouse(.leftMouseDown, a))
+            sheet.mouseDragged(with: mouse(.leftMouseDragged, b))
+            sheet.mouseUp(with: mouse(.leftMouseUp, b))
+            sheet.tool = .pointer
+        }
+        // A line near the top of the capture: the bar flips below it so its colours stay in the card and pickable.
+        draw(.freehand, NSPoint(x: 220, y: 14), NSPoint(x: 340, y: 20))
+        _ = sheet.pick(index: 0)
+        let topLine = sheet.document.items[0].frame
+        precondition(!picker.isHidden, "the picked top line shows the picker")
+        precondition(sheet.bounds.contains(picker.frame), "the picker stays inside the capture card: \(picker.frame) in \(sheet.bounds)")
+        precondition(picker.frame.minY >= CGFloat(topLine.y + topLine.height), "with no room above, the picker sits below the line: \(picker.frame)")
+        let red = picker.dotRect(row: 0, column: 3)
+        picker.mouseDown(with: mouse(.leftMouseDown, picker.convert(NSPoint(x: red.midX, y: red.midY), to: sheet)))
+        precondition(sheet.document.items[0].shade == .red && picker.current == .red, "clicking a dot on the flipped picker colours the line")
+
+        // The flipped picker draws its panel and upward arrow inside the card.
+        let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds)!
+        sheet.cacheDisplay(in: sheet.bounds, to: rep)
+        let k = CGFloat(rep.pixelsWide) / sheet.bounds.width
+        func pixel(_ p: NSPoint) -> NSColor {
+            rep.colorAt(x: Int(p.x * k), y: Int(p.y * k))!.usingColorSpace(.deviceRGB)!
+        }
+        let tip = picker.convert(NSPoint(x: picker.bounds.midX, y: 2), to: sheet)
+        let tipInk = pixel(tip)
+        precondition(tipInk.redComponent < 0.15 && tipInk.greenComponent < 0.15 && tipInk.blueComponent < 0.15,
+                     "the flipped picker's arrow points up toward the line: \(tipInk)")
+        let redSpot = pixel(picker.convert(NSPoint(x: red.midX + 7.5, y: red.midY), to: sheet))
+        precondition(redSpot.redComponent > 0.7 && redSpot.redComponent - redSpot.greenComponent > 0.4, "its shifted dots draw where clicks land: \(redSpot)")
+
+        // A rectangle near the top right: Filled and Outline stay inside the card and still work, arrow aimed at it.
+        draw(.rectangle, NSPoint(x: 540, y: 10), NSPoint(x: 590, y: 40))
+        _ = sheet.pick(index: 1)
+        precondition(picker.offersFill && sheet.bounds.contains(picker.frame), "the wider picker stays inside the card's right edge: \(picker.frame)")
+        precondition(abs(picker.frame.minX + picker.arrowX - 565) < 1, "the clamped picker keeps its arrow aimed at the shape: \(picker.arrowX)")
+        let outlineBtn = picker.fillRect(outline: true)
+        picker.mouseDown(with: mouse(.leftMouseDown, picker.convert(NSPoint(x: outlineBtn.midX, y: outlineBtn.midY), to: sheet)))
+        precondition(sheet.document.items[1].outlined == true, "Outline works on the clamped, flipped picker")
+
+        // A shape near the left edge with room above stays above and inside the left edge.
+        draw(.ellipse, NSPoint(x: 6, y: 180), NSPoint(x: 36, y: 220))
+        _ = sheet.pick(index: 2)
+        precondition(sheet.bounds.contains(picker.frame) && picker.frame.maxY <= 180, "near the left edge, the picker stays above and inside the card: \(picker.frame)")
+
+        // A tall shape spanning the capture still keeps the picker inside the card and clear of the toolbar.
+        draw(.rectangle, NSPoint(x: 40, y: 10), NSPoint(x: 160, y: 390))
+        _ = sheet.pick(index: 3)
+        precondition(sheet.bounds.contains(picker.frame) && !picker.frame.intersects(editor.toolbar.frame),
+                     "a tall shape's picker stays inside the card and off the toolbar: \(picker.frame) vs \(editor.toolbar.frame)")
+        print("Easel canvas: the colour picker stays inside the capture card near its edges (#2710)")
     }
 
     /// Text on a capture is Arc's (#2154): white and centred on a black band that hugs each line, in a box as wide as its

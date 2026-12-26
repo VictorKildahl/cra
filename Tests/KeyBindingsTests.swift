@@ -53,6 +53,7 @@ enum KeyBindingsTests {
         siteDataKey(registry)
         newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
+        closeGroupKey(registry)
         sharedNewGroupWithTabShortcut(registry)
         notifyMeCommand(registry)
         exitKeys(registry)
@@ -239,6 +240,26 @@ enum KeyBindingsTests {
         expect(registry.action("newGroupWithTab")?.shortcuts == [chord], "New Group with Tab takes a shortcut when one is set")
         registry.resetShortcuts(for: "newGroupWithTab")
         expect(registry.action("newGroupWithTab")?.shortcuts == [], "and goes back to none on reset")
+    }
+
+    /// Close Group has no key of its own, ⌘W stays Close Tab's alone, and a key set for it runs it only while cards are on.
+    @MainActor
+    static func closeGroupKey(_ registry: KeyBindingRegistry) {
+        expect(registry.action("closeGroup")?.shortcuts == [], "Close Group is a command with no default shortcut")
+        let commandW = registry.actions.filter { $0.shortcuts.contains(Shortcut("w", .command)) }.map(\.id)
+        expect(commandW == ["closeTab"], "⌘W is Close Tab's alone: \(commandW)")
+        guard let press = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .control], timestamp: 0,
+                                           windowNumber: 0, context: nil, characters: "g", charactersIgnoringModifiers: "g",
+                                           isARepeat: false, keyCode: 5) else { return expect(false, "set up: ⌃⌘G event") }
+        registry.setShortcuts([Shortcut("g", [.command, .control])], for: "closeGroup")
+        defer {
+            registry.resetShortcuts(for: "closeGroup")
+            registry.offers = { _ in true }
+        }
+        registry.offers = { TabGroupEdits.offers(action: $0, cards: true) }
+        expect(registry.action(for: press)?.id == "closeGroup", "a key set for Close Group runs it on cards")
+        registry.offers = { TabGroupEdits.offers(action: $0, cards: false) }
+        expect(registry.action(for: press) == nil, "and with cards off it goes to the page")
     }
 
     /// New Tab in Group is Dia's ⌥⌘T, which no other built-in command has. The key runs it with cards on or off, so a new

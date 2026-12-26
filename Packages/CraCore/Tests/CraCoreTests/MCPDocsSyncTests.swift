@@ -252,6 +252,7 @@ struct MCPDocsSyncTests {
             ("cra schema <tool>", ["schema", "page_read"]),
             ("cra skill", ["skill"]),
             ("cra doctor --mcp", ["doctor", "--mcp"]),
+            ("cra open", ["open", "https://example.com"]),
             ("cra install", ["install"]),
             ("cra sessions", ["sessions"]),
             ("cra keepalive", ["keepalive", "60"]),
@@ -285,7 +286,8 @@ struct MCPDocsSyncTests {
     private static func validate(example: ShellExample, source: String) throws {
         let substitutedWords = example.words.map(Self.substitutePlaceholders)
         let substitutedStdin = example.stdin.map(Self.substitutePlaceholders)
-        let parsed = MCPCommandLine.invocation(substitutedWords, environment: [:], stdin: { substitutedStdin })
+        let parsed = MCPCommandLine.invocation(substitutedWords, environment: [:], stdin: { substitutedStdin },
+                                               fileExists: { $0.hasSuffix("/report.html") })
         guard case .success(let invocation) = parsed else {
             Issue.record("\(source): failed to parse `\(example.raw)`: \(parsed)")
             return

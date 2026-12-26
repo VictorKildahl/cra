@@ -180,6 +180,11 @@ final class PaneToolbarView: NSView {
         (superview as? PaneCardView)?.developerBar = model.kind == .developer ? model.fill : nil
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if PaneBar.excludesTitlebarWindowDrag(inSplit: model.inSplit) { resetTitlebarDragMargins() }
+    }
+
     // Arc reveals an unfocused pane's controls while the pointer is over its bar (its
     // ContentToolbarInteractionTracker hover session). Active always: the key window is often
     // a page's.
@@ -567,6 +572,9 @@ final class PaneToolbarView: NSView {
         stripes.isHidden = !m.stripes
         // The card under the bar takes its colour and height (Arc's developer bar is 40 pt, 32 otherwise).
         (superview as? PaneCardView)?.developerBar = m.kind == .developer ? m.fill : nil
+        if PaneBar.excludesTitlebarWindowDrag(inSplit: m.inSplit) != PaneBar.excludesTitlebarWindowDrag(inSplit: old.inSplit) {
+            resetTitlebarDragMargins()
+        }
         hairline.isHidden = m.hairline == nil
         hairline.layer?.backgroundColor = m.hairline?.cgColor
         let bar = ToolbarComposition(kind: m.kind, inSplit: m.inSplit, sidebarVisible: m.sidebarVisible, sidebarSide: m.sidebarSide,
@@ -1022,6 +1030,18 @@ final class PaneToolbarView: NSView {
     // placeholder; a click on the bar's empty space just focuses its pane (GitHub #88), and a
     // drag moves the window.
     override var mouseDownCanMoveWindow: Bool { false }
+    /// In a split of two or more panes, dragging the bar's empty space moves the pane (`PaneMoveDrag`),
+    /// not the window (#2711). Exclude the bar from macOS's title-bar window-move region so WindowServer
+    /// does not drag the window along with it.
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect {
+        PaneBar.excludesTitlebarWindowDrag(inSplit: model.inSplit) ? bounds : .zero
+    }
+    private func resetTitlebarDragMargins() {
+        guard let window else { return }
+        let sel = NSSelectorFromString("_resetDragMargins")
+        if window.responds(to: sel) { window.perform(sel) }
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesClickFromChildWindow }
     override func mouseDown(with event: NSEvent) { press.begin(event); paneMove.begin(event) }
     override func mouseDragged(with event: NSEvent) { if !dragPane(event) { press.drag(event) } }

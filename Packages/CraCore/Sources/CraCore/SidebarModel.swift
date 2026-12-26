@@ -561,9 +561,9 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     /// Its place in that folder, or right in Today or Pinned when it had no folder (⇧⌘T puts
     /// it back there; Arc 1.176.0 does so in Today). An older Cra wrote it for a folder only.
     public var sourceIndex: Int? = nil
-    /// The profile a Little Window's page was on (CommandBarProfileScope.key), which has no space to tell it (#1019):
-    /// the command bar suggests it on that profile only. nil for a tab closed in a space, and for a Little Window's
-    /// page archived before Cra kept it, which is suggested everywhere as before.
+    /// The profile its page was on (CommandBarProfileScope.key), for when no space can tell it: a Little Window's page
+    /// (#1019), or a tab whose space was deleted since (#2811). The command bar suggests it on that profile only. nil for
+    /// one archived before Cra kept it.
     public var sourceProfile: String? = nil
     /// A single Clear invocation. Undo restores its surviving entries together.
     public var clearBatchID: UUID? = nil
@@ -827,6 +827,9 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #1044, not in Arc: a playing video goes into its automatic Picture in Picture on a space switch too, not
     /// only on a tab switch (AutoPictureInPictureMoment). Off, as Arc (#703).
     public var autoPictureInPictureOnSpaceSwitch: Bool = false
+    /// GitHub #2680, not in Arc: the Picture in Picture window dragged past the left or right edge of the screen tucks away
+    /// there but for a strip (PictureInPictureTuck). Off, it springs into the nearest corner, as Arc's does (#332).
+    public var pictureInPictureTucksAway: Bool = false
     /// Discord #ideas (9 Dec 2026), not in Arc: a page's own full screen (a video's) goes into a window of its own on its
     /// own Space, and the browser window stays as it was (FullscreenVideoSpaces). Off, as in Arc.
     public var fullscreenVideosOwnSpace: Bool = false
@@ -1180,6 +1183,8 @@ public struct AppSettings: Codable, Equatable {
     public var nowPlayingTint: NowPlayingTint = .arc
     /// Discussion #761, not in Arc: the now-playing player's look (NowPlayingStyle). Arc's cards by default.
     public var nowPlayingStyle: NowPlayingStyle = .arc
+    /// Tint either expanded player with the cover colours, independently of Liquid Glass.
+    public var nowPlayingArtworkGradient: Bool = false
     /// GitHub #1317, not in Arc: the now-playing player at the bottom of the sidebar shows at all
     /// (SidebarPlayerCards). On by default, as Arc's always is.
     public var sidebarPlayer: Bool = true
@@ -1561,6 +1566,7 @@ extension AppSettings {
         extensionPopupsAttachedToIcon = try c.decodeIfPresent(Bool.self, forKey: .extensionPopupsAttachedToIcon) ?? false
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
+        pictureInPictureTucksAway = try c.decodeIfPresent(Bool.self, forKey: .pictureInPictureTucksAway) ?? false
         fullscreenVideosOwnSpace = try c.decodeIfPresent(Bool.self, forKey: .fullscreenVideosOwnSpace) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
         let old = try decoder.container(keyedBy: LegacyKeys.self)
@@ -1726,6 +1732,7 @@ extension AppSettings {
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
+        nowPlayingArtworkGradient = (try? c.decodeIfPresent(Bool.self, forKey: .nowPlayingArtworkGradient)) ?? false
         sidebarPlayer = (try? c.decodeIfPresent(Bool.self, forKey: .sidebarPlayer)) ?? true
         sidebarDensity = (try? c.decodeIfPresent(SidebarDensity.self, forKey: .sidebarDensity)) ?? .arc
         // Cra 0.1.60 saved only the switch: Compact tabs on loads as a 32 pt Tab height.

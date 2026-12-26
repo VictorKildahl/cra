@@ -29,6 +29,7 @@ enum SiteIconLoaderTests {
         ("prune-disk", pruneDiskRemovesStaleUnreferencedIconsAndKeepsReferenced),
         ("cache-targeted-notify", targetedFaviconNotificationsMatchPinnedFolderAndPeekRows),
         ("cache-pixel-analysis", glyphToneMainColorAndSelectionColorsMatchExpectedPixels),
+        ("custom-symbol", favoriteSymbolKeepsItsCutout),
     ]
 
     static func main() async {
@@ -46,6 +47,34 @@ enum SiteIconLoaderTests {
     private static func expect(_ ok: Bool, _ what: String) {
         checks += 1
         if !ok { print("FAIL: \(what)"); exit(1) }
+    }
+
+    @MainActor private static func favoriteSymbolKeepsItsCutout() {
+        let cache = FaviconCache()
+        let key = cache.importCustomIcon(.symbol("play.tv.fill"))
+        guard let image = cache.image(forKey: key)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return expect(false, "the favorite stores the picked symbol")
+        }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let y = bitmap.pixelsHigh / 2
+        expect(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: y)!.alphaComponent < 0.1, "the play triangle stays clear")
+        expect(bitmap.colorAt(x: bitmap.pixelsWide / 4, y: y)!.alphaComponent > 0.9, "the TV stays filled")
+        expect(cache.glyphIsDark(forKey: key) == true, "the symbol can turn light on a dark space")
+
+        // Read the persisted PNGs without the original memory cache. A plain TV is the filled control.
+        let plain = cache.importCustomIcon(.symbol("tv.fill"))
+        FaviconCache.waitForWrites()
+        let fresh = FaviconCache()
+        guard let key, let plain, key != plain,
+              let playImage = fresh.storedImage(key)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let tvImage = fresh.storedImage(plain)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return expect(false, "each picked symbol has its own saved PNG")
+        }
+        let play = NSBitmapImageRep(cgImage: playImage), tv = NSBitmapImageRep(cgImage: tvImage)
+        expect(play.colorAt(x: play.pixelsWide / 2, y: play.pixelsHigh / 2)!.alphaComponent < 0.1, "the saved triangle stays clear")
+        expect(play.colorAt(x: play.pixelsWide / 4, y: play.pixelsHigh / 2)!.alphaComponent > 0.9, "the saved TV stays filled")
+        expect(tv.colorAt(x: tv.pixelsWide / 2, y: tv.pixelsHigh / 2)!.alphaComponent > 0.9, "a plain TV has no cutout")
+        expect(fresh.glyphIsDark(forKey: key) == true, "the saved symbol can still turn light on a dark space")
     }
 
     /// A sidebar tab on `url` with no icon of its own yet.

@@ -113,4 +113,67 @@ struct FolderMoveTargetTests {
         #expect(release.score(query: "pin to deep") == 0)
         #expect(release.score(query: "") == 0)
     }
+
+    private static func score(_ query: String, _ path: String...) -> Double {
+        FolderMoveTarget(folderID: UUID(), spaceID: UUID(), path: path).score(query: query)
+    }
+
+    /// #2798 (softwarefollower): after "pin to", any word of the folder's name finds it, not only its first, and words of
+    /// the folders above it narrow it down in any order.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2798"))
+    func pinToFindsAnyWordOfTheName() {
+        #expect(Self.score("pin to links", "Home", "Mulige links") > 0)
+        #expect(Self.score("pin to recipes", "Home", "🍝 Recipes") > 0)
+        #expect(Self.score("pin to work rel", "Work", "Blandet", "Release") > 0)
+        #expect(Self.score("pin to rel work", "Work", "Blandet", "Release") > 0)
+        #expect(Self.score("pin to links mul", "Home", "Mulige links") > 0)
+        // Neither the order of the words nor an accent is a slip, so by the name alone these rank as real matches too.
+        #expect(Self.score("links mul", "Home", "Mulige links") == 60)
+        #expect(Self.score("cafe", "Home", "Café") == 60)
+        // Letters spread over the name are a guess: listed, but under the search engine's suggestions.
+        for (typed, name) in [("mail", "Marketing ideas list"), ("mlinks", "Mulige links")] {
+            let guess = Self.score(typed, "Home", name)
+            #expect(guess > 0 && guess < FolderMoveTarget.looseBelow, "\(typed)")
+            #expect(Self.score("pin to " + typed, "Home", name) >= FolderMoveTarget.looseBelow, "pin to \(typed)")
+        }
+        // The start of the name stays the better match, and a parent's name alone still finds only the parent.
+        #expect(Self.score("pin to links", "Home", "Links") >= Self.score("pin to links", "Home", "Mulige links"))
+        #expect(Self.score("pin to work bland", "Work", "Blandet", "Release") == 0)
+    }
+
+    /// #2798: a slip or a left out letter still finds the folder, after "pin to" and by its name alone, where it ranks
+    /// under a folder the text really names and over the search engine's suggestions.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2798"), arguments: [
+        ("relese", "Release"), ("realease", "Release"), ("relaese", "Release"), ("rlease", "Release"), ("blndet", "Blandet"),
+        ("documnets", "Work documents"), ("resarch pap", "Research papers"),
+    ])
+    func aSlipStillFindsTheFolder(typed: String, name: String) {
+        let pinned = Self.score("pin to " + typed, "Work", name), bare = Self.score(typed, "Work", name)
+        #expect(pinned > 0 && pinned < 70, "pin to \(typed)")
+        #expect(bare >= FolderMoveTarget.looseBelow && bare < 60, "\(typed)")
+    }
+
+    /// #2798: other words don't find it: two letters, letters scattered over the name, the middle of a word, or a word that
+    /// only looks a little like it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2798"), arguments: [
+        ("rl", "Release"), ("ease", "Release"), ("rse", "Release"), ("please", "Release"), ("news", "Notes"), ("work", "World"),
+        ("google", "Goals"), ("weather", "Work files"), ("github", "Gifts"), ("reddit", "Release"),
+    ])
+    func otherWordsDoNot(typed: String, name: String) {
+        #expect(Self.score(typed, "Home", name) == 0, "\(typed)")
+    }
+
+    /// #2798: after "pin to" the folders come right under the typed row, in their order, over the pages that rank above
+    /// them. "pin" alone, a folder's bare name and other text keep the ranking, and what is above the typed row stays.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2798"))
+    func pinToListsTheFoldersFirst() {
+        let rows = ["done", "typed", "page 1", "folder A", "page 2", "folder B"]
+        func listed(_ query: String, typed: Int = 1) -> [String] {
+            FolderMoveTarget.leading(rows, query: query, typed: typed) { $0.hasPrefix("folder") }
+        }
+        let first = ["done", "typed", "folder A", "folder B", "page 1", "page 2"]
+        #expect(listed("pin to") == first && listed("pin to ") == first && listed("pin to rel") == first)
+        #expect(listed("pin") == rows && listed("pin tomorrow") == rows && listed("release") == rows && listed("") == rows)
+        #expect(listed("pin to", typed: 9) == rows, "no typed row: nothing moves")
+    }
 }

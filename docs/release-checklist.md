@@ -136,6 +136,10 @@ built release app with a test profile. Note anything that fails in the release's
   window (the shadow moves with it, no trail), swipe to another desktop and back (the shadow goes and comes with the
   window), minimize and bring it back. The outline is the Dock's, so `window-outline-macos26` and `window-outline-macos27`
   check what it is drawn round (no attached window reaches outside).
+- **#2810 (macOS 27.3 and later):** two Cra windows with a see-through theme, each on its own desktop. Open Mission Control
+  with a slow three-finger swipe: no full-size shadow stays behind the shrinking window. Pick the other desktop: the first
+  window's shadow isn't there, and it is under its window again back on the first one.
+  `window-shadow-mission-control-macos27` plays 27.3 on the macOS it runs on.
 - **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
   button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
   shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
@@ -350,9 +354,15 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
+- **Prime Video ads on Safari's engine:** with Block ads on Strict, play a free, ad-supported episode: each break is
+  jumped over and playback goes on. `filter-hls-skip` covers a stand-in stream; Amazon's stream changes.
 - **Subtitles in Picture in Picture (Discussion #2485):** on YouTube and on Prime Video with Safari's Engine off, turn
   subtitles on and start Picture in Picture: the line shows at the bottom of the window and keeps up with another tab in
   front. `pip-subtitles` covers a text track and a player laying out its text as YouTube does; the real players change.
+- **#2680:** turn on Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture away at the screen's edge" and drag a
+  playing video's window past the right edge with the mouse, held by its middle and by its right end: a strip with a chevron
+  stays, and the sound goes on. Click the strip, then tuck it away again and drag the strip in: both times it is back where
+  it was. Then the left edge, with the Dock on that side too.
 - **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
   over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
   window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow
@@ -372,6 +382,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
   dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account). In the
   picture theme, scroll a newsletter with dark and white parts and resize the window: Gmail stays dark throughout.
+- **Dark websites, real sites:** with Dark websites on, open linkedin.com and reddit.com signed out and signed in: both
+  are drawn dark and nothing flashes, Google's sign-in box included (scenario `dark-websites-light-dark` stands in).
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
@@ -790,6 +802,9 @@ built release app with a test profile. Note anything that fails in the release's
   on: Finder's iCloud Drive no longer lists "Cra" (after Cra has launched once), System Settings ▸ Apple Account ▸
   iCloud ▸ Manage lists Cra, and a tab opened on this Mac still shows on a Mac running the previous release and in the
   iPhone's Spaces from your Mac. Needs real iCloud and the Developer ID profile.
+- **#2814:** on a TestFlight build, with a Mac on the same Apple ID that has iCloud Drive off and Sync through CloudKit
+  on: the iPhone's Spaces show that Mac's within a few seconds of opening them, and a page pinned to a Space on the phone
+  shows on the Mac within a minute. Needs real CloudKit: the tests stand in for the zone.
 - **Easels in sync:** with a signed build on two Macs and Sync with iCloud on, an easel with a
   few pictures and captures made on one Mac opens on the other with every picture, within about
   a minute; a title changed on each Mac shows on both; deleting it in Library ▸ Easels removes it

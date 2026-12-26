@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A body coloured with light-dark()</title>
+<!-- LinkedIn's body is light-dark(#f4f2ee, #000) with color-scheme: light. Force dark makes the used colour scheme dark,
+     so the body computes black, which is force dark's doing and not a dark look of the page's own. ?body=<colour> sets
+     another one (Canvas, a system colour, does the same). ?panel=1 covers the page with a panel coloured that way, over
+     the body. window.flips counts how often the colour of the panel, or else the body, changes. -->
+<style>
+  :root { color-scheme: light; --ground: light-dark(#f4f2ee, #000); }
+  body { margin: 0; height: 100vh; background-color: var(--ground); font: 16px -apple-system, sans-serif; }
+  #panel { position: fixed; inset: 0; background: light-dark(#fff, #000); }
+  #chip { position: absolute; left: 10px; top: 10px; width: 30px; height: 30px; background: rgb(241, 241, 241); }
+</style>
+<body><script>
+  const asked = new URLSearchParams(location.search), body = asked.get('body')
+  if (asked.get('panel')) document.write('<div id="panel"></div>')
+  if (body) document.documentElement.style.setProperty('--ground', body)
+  document.write('<div id="chip"></div>')
+  const ground = () => getComputedStyle(document.getElementById('panel') || document.body).backgroundColor
+  let last = ground()
+  window.flips = 0
+  setInterval(() => { const now = ground(); if (now !== last) { last = now; window.flips++ } }, 4)
+</script></body>

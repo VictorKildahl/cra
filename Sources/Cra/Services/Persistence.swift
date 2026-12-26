@@ -59,7 +59,23 @@ enum AppPaths {
         // link left in its place made every profile but Default fail to load (#906).
         return DataFolderPath.resolved(base)
     }()
-    static var chromiumCache: URL { supportDir.appendingPathComponent("Chromium", isDirectory: true) }
+    /// Chromium's user-data-dir: an explicit `--user-data-dir=<dir>` (so Playwright, Puppeteer and CDP clients find
+    /// `Default/` and `DevToolsActivePort` directly in `<dir>`), or `Chromium/` inside `supportDir`.
+    static func resolveChromiumCache(arguments: [String] = CommandLine.arguments,
+                                     supportDir: URL = AppPaths.supportDir) -> URL {
+        guard let custom = DataFolderPath.chromiumUserDataDir(arguments: arguments) else {
+            return supportDir.appendingPathComponent("Chromium", isDirectory: true)
+        }
+        let base = URL(fileURLWithPath: custom, isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return DataFolderPath.resolved(base)
+    }
+    static let chromiumCache: URL = resolveChromiumCache()
+    /// The folder `chromiumCache` will be, without making it or the data folder.
+    static func readOnlyChromiumFolder(arguments: [String] = CommandLine.arguments) -> URL {
+        DataFolderPath.chromiumUserDataDir(arguments: arguments)
+            .map { DataFolderPath.resolved(URL(fileURLWithPath: $0, isDirectory: true)) } ?? readOnlyFile("Chromium")
+    }
     static let favicons: URL = {
         let u = supportDir.appendingPathComponent("Favicons", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)

@@ -36,10 +36,11 @@ extension BrowserViewController {
 
     // MARK: Summarize
 
-    /// Whether a pinch may summarize the page on screen: the device can, and the site lets it.
-    var pinchSummarizes: Bool {
-        guard BrowseForMe.isAvailable, let page = shownPage, summaryHost == nil, !isSearching, switcher == nil else { return false }
-        return settings.value.options(for: page.webView.url?.host).pinchToSummarize
+    /// What a pinch in would do on the page on screen: the site's Pinch to Summarize decides. Nil with something over the page.
+    var offeredPagePinch: MobilePagePinch.Action? {
+        guard let page = shownPage, summaryHost == nil, readerView == nil, menuHost == nil, !isSearching, switcher == nil else { return nil }
+        return MobilePagePinch.action(pinchToSummarize: settings.value.options(for: page.webView.url?.host).pinchToSummarize,
+                                      ai: BrowseForMe.state)
     }
 
     func summarize() {
@@ -290,24 +291,86 @@ extension BrowserViewController {
         return savedAnswer(for: tab.id, cacheKey: request.searchQuery) == nil
     }
 
-    // MARK: Pinch to Summarize
+    // MARK: Pinch
 
     @objc func pagePinched(_ pinch: UIPinchGestureRecognizer) {
+        guard let action = pagePinchAction else { return }
         switch pinch.state {
-        case .changed:
-            // The page follows the fingers down to the card's size.
-            let scale = min(1, max(0.5, pinch.scale))
+        case .began, .changed:
+            if !pagePinchUnderWay {
+                switch MobilePagePinch.turn(scale: pinch.scale) {
+                case .together:
+                    pagePinchUnderWay = true
+                    takePageTouches()
+                    if action == .tabRow { liftPageIntoRow() }
+                case .apart: pagePinchAction = nil
+                case nil: break
+                }
+            }
+            if pagePinchUnderWay { followPagePinch(scale: pinch.scale, action) }
+        case .ended, .cancelled:
+            pagePinchAction = nil
+            endPagePinch(action, commits: pinch.state == .ended && MobilePagePinch.commits(scale: pinch.scale))
+        default: break
+        }
+    }
+
+    /// The page shrinks between the fingers: down to the summary's card, or towards its card in the tab row, as under a
+    /// drag up from the bar (`barDraggedUp`).
+    private func followPagePinch(scale: CGFloat, _ action: MobilePagePinch.Action) {
+        switch action {
+        case .summarize:
+            let scale = min(1, max(0.5, scale))
             pageContainer.transform = CGAffineTransform(scaleX: scale, y: scale)
             pageContainer.layer.cornerRadius = (1 - scale) * 60
             pageContainer.clipsToBounds = true
-        case .ended, .cancelled:
-            let summarizes = pinch.state == .ended && pinch.scale < 0.78
-            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: []) {
-                self.pageContainer.transform = .identity
-                self.pageContainer.layer.cornerRadius = 0
+        case .tabRow:
+            guard let switcher, switcher.expandedID != nil else { return }
+            switcher.expansion = 1 - MobilePagePinch.rowProgress(scale: scale)
+            switcher.layoutIfNeeded()
+            layoutChrome()
+        }
+    }
+
+    /// Two fingers coming together also pull the page down a little, and shrink it on their own: the page lets go of
+    /// them, or it was left standing lower than its place (#2652).
+    private func takePageTouches() {
+        guard let scroll = shownPage?.webView.scrollView else { return }
+        for gesture in [scroll.panGestureRecognizer, scroll.pinchGestureRecognizer].compactMap({ $0 }) where gesture.isEnabled {
+            gesture.isEnabled = false
+            gesture.isEnabled = true
+        }
+    }
+
+    /// Puts the tab row up under the pinch, looking like the page, once the page's picture is there (#2652).
+    private func liftPageIntoRow() {
+        guard let page = shownPage else { return }
+        let id = page.tabID
+        page.takeSnapshot(height: pageViewHeight) { [weak self] image in
+            guard let self, self.pagePinchAction == .tabRow, self.switcher == nil, !self.isSearching,
+                  self.shownPage?.tabID == id else { return }
+            if let image { self.store.setSnapshot(image, for: id) }
+            _ = self.prepareSwitcher()
+        }
+    }
+
+    /// Let go: the summary or the tab row, or back into the page.
+    private func endPagePinch(_ action: MobilePagePinch.Action, commits: Bool) {
+        switch action {
+        case .summarize:
+            if pagePinchUnderWay {
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: []) {
+                    self.pageContainer.transform = .identity
+                    self.pageContainer.layer.cornerRadius = 0
+                }
             }
-            if summarizes { summarize() }
-        default: break
+            if commits { summarize() }
+        case .tabRow:
+            if let switcher {
+                if commits { settleSwitcher(switcher) } else { cancelSwitcher(switcher) }
+            } else if commits {
+                showTabs()
+            }
         }
     }
 }

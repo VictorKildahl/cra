@@ -697,8 +697,9 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
             delegate?.webPageDidReachTop(self)
         }
         // A downward drag at the top moves the page's frame, not its content: the scroll view's
-        // own downward movement is gathered, and its content is pinned back at the top.
-        if scrollView.isTracking, isPulling || offset < -0.5 {
+        // own downward movement is gathered, and its content is pinned back at the top. Only while a finger drags: with
+        // fingers down after a pinch took the drag away, no release would come to end the pull (#2652).
+        if scrollView.isTracking, scrollView.isDragging, isPulling || offset < -0.5 {
             if !isPulling {
                 // The pull begins where the page reaches its top, so an earlier scroll up the
                 // page does not have to be retraced, and the overshoot that brought it there

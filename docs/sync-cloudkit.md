@@ -139,14 +139,36 @@ content.
 - **The first round** on a Mac uploads its bundle into an empty zone, or downloads the zone's when
   another Mac was first. When both have one and this Mac never synced, it downloads and the merge
   decides, as with the Documents container today.
-- **The iPhone** reads the Mac's sidebar from the Documents container (`iOS/Cra/Spaces/
-  SyncedSidebar.swift`). Until it reads the zone too, a Mac on CloudKit also writes its bundle to
-  the Documents container when iCloud Drive is on, and a Mac whose iCloud Drive is off has no
-  iPhone sync.
+- **The iPhone** reads the Mac's sidebar from the Documents container and from the zone ("The iPhone", below). An
+  iPhone app from before that reads only the Documents container, so a Mac on CloudKit keeps writing its bundle there
+  while iCloud Drive is on.
 - **Older Cra** on another Mac keeps syncing through the Documents container. A Mac on CloudKit with
   iCloud Drive on keeps that container in step both ways until older Cras are gone (option A, Victor,
   15 Dec 2026): it copies its bundle there, and takes a bundle an older Cra wrote there into the mirror,
   where the service merges it and sends the result up to the zone. Below, "The Documents container".
+
+## The iPhone
+
+The phone reads the zone too ([#2814](https://github.com/crabrowser/cra/issues/2814)), so a Mac with iCloud Drive off
+shows its Spaces there. The rules are `MobileCloudSidebar` (CraCore), the CloudKit calls `iOS/Cra/Spaces/
+CloudSidebarZone.swift`, the kept copy `SidebarBundle.swift`, and `CloudSidebar.swift` ties them to the app.
+
+- **It reads by record name**, with no change token: the manifest first, and `sidebar.json` and `settings.json` only
+  when the manifest is a new one. Easels and their pictures are never fetched. A sidebar whose hash isn't the one the
+  manifest lists is read again, up to three times, and otherwise left for the next look.
+- **It keeps them** in `<data folder>/CloudSync/Cra`, laid out as the Mac's bundle, so `SyncedSidebar` reads that folder
+  and the Documents container alike and shows the one with the newer `writtenAt`. With the zone empty or gone, or no
+  iCloud account, the kept copy goes; offline it stays.
+- **When:** as the Spaces sheet opens (the kept copy shows at once, a newer one replaces it), and as the tab row comes
+  up, at most once a minute. No push.
+- **Its pins** (`phone-pins-<device>.json`, PhonePins) go up as a `BundleFile` record of their own, the one record a phone
+  writes, and into the Documents container when there is one. A Mac's round puts the record beside the mirror's bundle
+  (`CloudSyncMirror.pull`), and the service carries the requests out as it does the container's, once each. No
+  manifest lists the record, so no Mac's upload deletes it, and a Cra from before this skips it: a pin then waits for that
+  Mac's update (30 days, `PhonePins.lifetime`).
+- **Signing:** `iOS/Support/Cra.entitlements` claims CloudKit and the Production environment, which the Macs' releases
+  use. A copy whose profile doesn't grant CloudKit, and the Simulator, never make a CKContainer
+  (`MobileCloudSidebar.signedForCloudKit`). `-CraCloudZone <folder>` stands in for the zone in a UI test.
 
 ## How it is wired
 
@@ -269,9 +291,8 @@ Steps:
    a Mac with it and iCloud Drive on keeps that container in step (option A), so nobody's sync splits.
 2. **A later release: the default.** CloudKit for every Mac, the switch gone, and the Documents path removed: the
    service's container code, `CloudSyncAvailability.documents`, and once older Cras are gone the take (option A).
-3. **The iPhone reads the zone** (the same rules are in CraCore). Until then a Mac on CloudKit keeps writing its bundle
-   to the Documents container while iCloud Drive is on, and a Mac whose iCloud Drive is off has no iPhone sync. When the
-   iPhone reads the zone, the Documents copy can go.
+3. **The iPhone reads the zone:** done (#2814, "The iPhone" above). The Documents copy can go once iPhone apps from
+   before it are gone.
 
 ## Left to do
 
@@ -283,7 +304,7 @@ Steps:
 3. Older Cra: done as option A above. An older Cra's changes reach the CloudKit Macs only through a Mac on CloudKit
    with iCloud Drive on; with every Mac's iCloud Drive off there is no container to meet in. Drop the take once older
    Cras are gone (and the copy once the iPhone reads the zone).
-4. The iPhone reads the zone (Rollout 3), then the Documents copy can go.
+4. Drop the Documents copy once iPhone apps from before #2814 are gone (Rollout 3).
 5. Rollout 2: CloudKit the default, the switch and the Documents path gone. `CRA_SYNC_CLOUDKIT` can go with the switch.
 
 **The release check.** Every signed release (`CRA_RELEASE=1` with a signing identity), since any Mac can turn Sync
@@ -315,5 +336,4 @@ On developer.apple.com, as the Account Holder:
    (Asset), or let a development-signed build save once and they appear. No index is
    needed: the zone is read by change token. Then **Deploy Schema Changes** to Production. Developer
    ID builds use Production (`icloud-container-environment`), which saves only deployed types.
-5. For the iPhone later: the same Push Notifications capability on the iOS App ID's profile, and
-   CloudKit in `iOS/Support/Cra.entitlements`.
+5. For the iPhone: nothing. Its profiles grant `icloud-services` `*` already, and it asks for no push.

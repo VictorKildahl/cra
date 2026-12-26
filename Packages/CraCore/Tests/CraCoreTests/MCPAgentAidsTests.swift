@@ -123,6 +123,28 @@ struct MCPAgentAidsTests {
         #expect(MCPRedaction.url("not a url") == "…")
     }
 
+    @Test func redactedURLsMatchNetworkSecretKeys() {
+        for key in ["csrf", "xsrf", "pwd", "pw", "mfa", "totp", "pin", "cvv", "cvc", "csc", "cvn", "ssn", "cookie", "cookies", "bearer", "oauth"] {
+            #expect(MCPRedaction.url("https://x.example/p?\(key)=secret") == "https://x.example/p?\(key)=…")
+        }
+        // Compound, camelCase, delimited, and uppercase forms.
+        for key in ["x-csrf-val", "XSRF", "userPin", "card_cvv", "my.pwd", "mfaChallenge", "myCookie", "user_pw", "bearerVal"] {
+            #expect(MCPRedaction.url("https://x.example/p?\(key)=secret") == "https://x.example/p?\(key)=…")
+        }
+        // Preserves existing substring matching (state/pass are not standalone tokens in isSecretKey).
+        #expect(MCPRedaction.url("https://x.example/p?state=2&userState=xyz&pass=abc") == "https://x.example/p?state=…&userState=…&pass=…")
+        // Negative controls: substrings must not false-positive when tokenized.
+        #expect(MCPRedaction.url("https://x.example/p?shipping=1&opinion=ok&upward=2&aspect=wide&page=3") == "https://x.example/p?shipping=1&opinion=ok&upward=2&aspect=wide&page=3")
+        // Edge cases: empty value, value with '=', valueless flag, percent-encoded or bracketed keys (URLComponents encodes '['/']'), userinfo & fragment.
+        #expect(MCPRedaction.url("https://x.example/p?csrf=") == "https://x.example/p?csrf=…")
+        #expect(MCPRedaction.url("https://x.example/p?csrf=a=b==") == "https://x.example/p?csrf=…")
+        #expect(MCPRedaction.url("https://x.example/p?csrf") == "https://x.example/p?csrf")
+        for key in ["a%20csrf", "%63%73%72%66", "auth[totp]", "user[oauth]"] {
+            #expect(MCPRedaction.url("https://x.example/p?\(key)=1") == "https://x.example/p?…=…")
+        }
+        #expect(MCPRedaction.url("https://u:p@x.example/p?pin=1234#sec") == "https://x.example/p?pin=…")
+    }
+
     @Test func typedFieldValues() {
         #expect(MCPFieldValue.normalized(type: "date", value: "2026-11-09") == "2026-11-09")
         #expect(MCPFieldValue.normalized(type: "date", value: "2026-02-30") == nil)
@@ -140,6 +162,26 @@ struct MCPAgentAidsTests {
         #expect(MCPFieldValue.normalized(type: "range", value: "42.5") == "42.5")
         #expect(MCPFieldValue.normalized(type: "range", value: "lots") == nil)
         #expect(MCPFieldValue.normalized(type: "date", value: "") == "")
+    }
+
+    @Test func rangeAcceptsOnlyFiniteHTMLDecimals() {
+        for valid in ["0", "-3", "42.5", ".5", "-.5", "1e2", "1E-2", "1e+2", ".5e2", "00042", "-0", "1e-400", "1.7976931348623157e+308"] {
+            #expect(MCPFieldValue.normalized(type: "range", value: valid) == valid, "expected \(valid.debugDescription) to be accepted")
+        }
+        #expect(MCPFieldValue.normalized(type: "range", value: " 42.5 ") == "42.5")
+        #expect(MCPFieldValue.normalized(type: "range", value: "") == "")
+        #expect(MCPFieldValue.normalized(type: "range", value: "   ") == "")
+
+        for invalid in [
+            "+5", "+0", "5.", "5.e2",
+            "NaN", "nan", "Infinity", "-Infinity", "inf", "-inf",
+            "0x1p4", "0x1.8p2", "0X1.8p2", "0x10",
+            "1e400", "-1e400",
+            "1_000", "1e", "1e+", "1e-", ".", "-", "+", "-.", "+.",
+            "42\n", "\n42", "42\n0", "42 0", "٠١٢", "lots",
+        ] {
+            #expect(MCPFieldValue.normalized(type: "range", value: invalid) == nil, "expected \(invalid.debugDescription) to be rejected")
+        }
     }
 
     @Test func siteKeys() {

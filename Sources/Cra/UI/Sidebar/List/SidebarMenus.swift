@@ -150,7 +150,9 @@ enum SidebarMenus {
         let store = list.store, ui = list.ui, actions = list.actions
         let id = m.id
         let menu = menu()
-        if list.closeGroup(for: id).count > 1 { return picked(ui.group(for: id, in: store), clicked: id, list: list) }
+        // The only pick left to act on is this tab (its folder closed over the others): its own menu.
+        let group = ui.group(for: id, in: store)
+        if list.closeGroup(for: id).count > 1, group != [id] { return picked(group, clicked: id, list: list) }
         guard let item = store.item(id), let tab = item.tab else { return menu }
         let open = store.isSelected(id, window: ui.windowID)
         add(menu, action: "copyURL", L10n.tr("Copy Link")) { copy(CleanURL.withoutTrackers(tab.url)) }

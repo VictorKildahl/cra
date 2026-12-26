@@ -123,12 +123,33 @@ public enum MCPAgentLaunch {
         case waitForReturn(TimeInterval)
     }
 
+    /// What `/usr/bin/open` is given for `cra <file-or-url>`: the app this command belongs to, in front, with `urls`. It
+    /// goes to the copy that runs. Launch Services doesn't know data folders and picks any running copy of the app, so
+    /// with copies on other folders (`othersRun`) it starts one more (`-n`): the page's own Cra when none runs on this
+    /// folder, else one that gets `urls` on its command line, hands them to the Cra that holds the folder (Chromium's
+    /// process singleton) and ends. That way takes web, file and cra:// addresses only (bridge.mm's Relaunch): a shared
+    /// boost goes to the copy macOS picks, which asks before it adds it. A copy it starts gets the data folder and nothing
+    /// else of the terminal's environment.
+    public static func openArguments(bundle: String, dataFolder: String?, copies: Copies, othersRun: Bool, urls: [URL]) -> [String] {
+        let handsOver = othersRun && copies == .thisFolder
+            && urls.allSatisfy { ["http", "https", "file", "cra"].contains($0.scheme?.lowercased() ?? "") }
+        var arguments = handsOver || copies == .otherFoldersOnly ? ["-n"] : []
+        if let dataFolder { arguments += ["--env", "CRA_DATA_DIR=" + dataFolder] }
+        return arguments + ["-a", bundle] + (handsOver ? ["--args"] : []) + urls.map(\.absoluteString)
+    }
+
+    /// Whether a copy runs on another data folder than `wanted` (`copies`' arguments), beside this folder's or alone.
+    public static func othersRun(running: [String?], wanted: String?, defaultFolder: String) -> Bool {
+        running.contains { copies(running: [$0], wanted: wanted, defaultFolder: defaultFolder) == .otherFoldersOnly }
+    }
+
     /// Whether Cra comes to the front once it has launched. Not when an agent's bridge opened it (`environment` has
     /// environmentKey): the bridge opens it hidden and in the background, and activating it unhid it, so an agent that
     /// only started had Cra's window in plain view (#1570). Nor when it is `measured` in the background (a scenario, a
     /// benchmark) or restarted into an update (`autoUpdate`) while the user was away.
-    public static func activatesAtLaunch(environment: [String: String], measured: Bool, autoUpdate: Bool) -> Bool {
-        environment[environmentKey] != "1" && !measured && !autoUpdate
+    public static func activatesAtLaunch(environment: [String: String], measured: Bool, autoUpdate: Bool,
+                                         headless: Bool = false) -> Bool {
+        !headless && environment[environmentKey] != "1" && !measured && !autoUpdate
     }
 
     /// The environment Cra restarts itself with (AppDelegate.relaunch keeps it for a copy on its own data folder):

@@ -146,7 +146,8 @@ public struct CloudSyncRoute: Equatable, Sendable {
     }
 
     /// Where a Mac reads the iPhone's "Pin to Space:" requests (PhonePins): the folder it syncs, and the Documents
-    /// container too while it keeps a copy there, because the phone writes its file only into the Documents container.
+    /// container too while it keeps a copy there: an iPhone app from before #2814 writes its file only into the Documents
+    /// container. A newer one sends it to the zone as well, and a round puts it in the mirror (CloudSyncMirror.pull).
     /// A request seen in both is carried out once (PhonePins.plan skips a repeated id).
     public var phonePinsFolders: [Folder] {
         guard let folder else { return [] }

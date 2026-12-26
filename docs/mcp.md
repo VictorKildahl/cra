@@ -460,8 +460,10 @@ when Cra observed that result. On failure, `not_dispatched` means Cra never star
 input, while `unknown` means some or all of it may have reached the page. `dispatchAttempted`
 counts even the first pointer move. It can be false on success, as when the requested option
 was already selected. Preparation can still scroll the page. No status guarantees a site
-accepted an action or that repeating it is safe. A missing result (including a connection
-timeout) gives no dispatch information.
+accepted an action or that repeating it is safe. A call that ran past its time limit
+(`structuredContent.error.code` is `timed_out`) may carry no `input`, and a lost connection
+gives no result at all: neither says whether input reached the page, so read it before
+trying again.
 
 On tool errors, `structuredContent.error` gives a stable `code` across all tools (`tool_disabled`,
 `authorization`, `tab_unavailable`, `tab_busy`, `page_unavailable`, `reference_unavailable`,
@@ -660,7 +662,10 @@ choosers intercepted (`Page.setInterceptFileChooserDialog`) and gives the choose
 or refuses if none opens within two seconds. This chooser path is main-document only; for a ref in
 a same-site iframe, pass the file input of its uploader. Only a button is clicked: a link, text,
 a field, or a form's submit/reset button is refused without a click. The chooser path is confirmed by
-the trusted change event just like an input. The limits are 16 MiB a file and 64 MiB a tab. Copies stay until
+the trusted change event just like an input. The limits are 2 GiB a file and 8 GiB a tab (`MCPUploadLimits`). A copy
+is a clone, which takes no time and no room, when the file is on the same APFS disk as Cra's data. From another disk it
+is written out, unless that would leave less than 1 GiB free (`MCPUploadCopy`), and stops when the request is cancelled or after
+110 seconds. Copies stay until
 their tab closes, its page is replaced, or MCP stops, so the page can still read its File objects;
 after a crash they go the next time MCP starts.
 The selection is confirmed by the trusted change event and the files the input held at that moment,
@@ -677,7 +682,8 @@ refused. Pass `nativeResolution=true` to opt into full native backing pixels (de
 and eight a page. The site's file name never chooses the path: files go into new 0700 folders
 under `mcp-transfers` as 0600 files. Cancelling or disconnecting removes partial files; finished
 ones stay for you or the agent. A download still running after 60 seconds closes its page;
-`download_status` then says `timed_out` and how to recover. If a windowless tab with a completed
+`download_status` then says `timed_out` and how to recover. A download that `failed` has an
+`error` saying why, such as a file over the limit. If a windowless tab with a completed
 download is later closed because it sat idle, under memory pressure, or for exceeding the runaway
 memory limit, `download_status` returns `tab_unavailable` with the corresponding `reclaimed_*`
 reason, while the downloaded file remains on disk.
@@ -760,7 +766,7 @@ turning **Let agents run JavaScript in pages** off, or when the client's MCP ses
 
 `browser_headers` injects, overrides, or removes HTTP request and response headers (such as canary/staging routing tags like `x-canary-env`) on the calling agent session's attached tabs via Chromium's `declarativeNetRequest` session rules (`updateSessionRules` with `condition.tabIds`), only while **Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages** is on:
 
-- **Per-tab isolation & session lifecycle**: every compiled DNR rule is scoped via `condition.tabIds` to the tabs opened or attached by the calling session — user tabs the agent has not attached to, private windows, and profiles closed to agents are never touched. Rules stay strictly in memory (never written to disk or dynamic DNR storage, no Settings UI) and clear automatically when the session ends or disconnects, on **Take Over**, when **Allow local agents to control Cra** or **Let agents run JavaScript in pages** is turned off, when the user clicks **Abort** on the browser banner, or when Cra quits. `action="set"` and `action="clear"` wait asynchronously for Chromium's `declarativeNetRequest` session-rule confirmation and roll back automatically if Chromium rejects a rule.
+- **Per-tab isolation & session lifecycle**: every compiled DNR rule is scoped via `condition.tabIds` to the tabs opened or attached by the calling session — user tabs the agent has not attached to, private windows, and profiles closed to agents are never touched. Rules stay strictly in memory (never written to disk or dynamic DNR storage, no Settings UI) and clear automatically when the session ends or disconnects, on **Take Over**, when **Allow local agents to control Cra** or **Let agents run JavaScript in pages** is turned off, when the user clicks **Abort** on the browser banner, or when Cra quits. `action="set"` and `action="clear"` wait asynchronously for Chromium's `declarativeNetRequest` session-rule confirmation and roll back automatically if Chromium rejects a rule. Non-paused `action="set"` and `action="list"` responses include `scopedTabCount` (the count of eligible attached Chromium tabs for the session); when `action="set"` succeeds with `scopedTabCount: 0`, it keeps `applied: true` and returns a `warning` noting that rules will apply automatically once a tab opens, attaches, or navigates.
 - **Wildcards and security guardrails**: `domains` is required on `action="set"` and accepts explicit hosts (`staging.example.com`, `localhost`), subdomain wildcards (`*.example.com`), top-level domains (`*.com`), or explicit global wildcard (`["*"]`), plus an optional `urlFilter`. Transport framing headers (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `TE`), auth/session credential headers (`Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie`), request security headers (`Origin`, `Referer`, `Sec-*`), and response security/redirect headers (`Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Access-Control-Allow-*`, `Access-Control-Expose-Headers`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`, `Clear-Site-Data`, `Location`, `Refresh`) are blocked.
 - **User visibility and control**: while rules are active or paused, Cra displays a top banner scoped to each affected split pane or Little Window (leaving unrelated windows, sibling panes, Peeks, popups, and handoff windows untouched), showing the agent, active headers, **Abort** (immediately clears all overrides and notifies the agent on its next tool call), **Pause** / **Resume** (immediately strips Chromium DNR rules while keeping stored rules intact, switches the banner and collapsed 4 pt strip to neutral grey, persists across reloads and navigations, and proactively notifies the agent on its next tool call via `pausedByUser` / `resumedByUser`), and **Dismiss** (collapses into a zero-occlusion 4 pt top hairline strip above the page that re-expands on click).
 - **Conflict detection & side-scoped inspection**: on each session's attached tabs, Cra monitors wire-level `Network.requestWillBeSentExtraInfo` (requests) and post-DNR `Network.responseReceived` (responses) headers; if an override is blocked or overwritten (for example by an installed extension or proxy), the mismatch is surfaced on the banner and reported only to the session whose tab saw it. In `page_network`, unredaction is strictly scoped to the side (request vs response) and non-credential header name that session set.
@@ -818,6 +824,8 @@ work from a shell. Each command is one MCP session on the same socket, so everyt
 Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and it quits again when agents are done
 (a kept session counts as an agent until its time is over: 30 seconds, or what `--keep` asked for).
 
+    cra ./report.html                          # open a local file directly in Cra (no MCP needed)
+    cra https://example.com                    # open a URL directly in Cra (also `cra open <target...>`)
     cra tools                                  # every tool this Cra offers
     cra tools --schema                         # live enabled tools with full JSON schemas and annotations
     cra --json tools --schema                  # same, wrapped in {"ok": true, "result": [...]}
@@ -903,7 +911,10 @@ so `cra` typed in Terminal (or iTerm, Ghostty) asks for that terminal app. Allow
 terminal app's shells: a person typing and a script they start can't be told apart. The pill and toasts name the nearest
 known agent above the command (Claude Code, Codex, Cursor Agent, Gemini CLI and others, by program name, argv[0], or
 the script an interpreter runs), and say Cra CLI when there is none. That name is display only: any program can call
-itself claude, so approvals stay with the program's signature.
+itself claude, so approvals stay with the program's signature. A `cra` or `Cra --mcp` process whose parent has exited
+(`nohup cra … &` from a shell that then exits), or one started directly by `launchd`, has its calls refused with no
+prompt and nothing saved, even with **Approve local agents without asking** on: allowing `/sbin/launchd` would cover
+every `launchd` job on the Mac.
 
 ## Access and limits
 
@@ -947,12 +958,15 @@ calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default 
 (covering a wait timeout up to 30,000 ms plus waking a sleeping tab); `tab_handoff` `wait` up to `timeoutMs` + 5 s
 (6–125 s, default 35 s for a 30,000 ms wait); `browser_repl` up to `timeoutMs` + 10 s (11–130 s,
 default 40 s for a 30,000 ms script); everything else 20. If a single request times out,
-Cra cancels the operation, answers with a `-32002` error, and keeps the connection open. Each
+Cra cancels the operation and keeps the connection open: a `tools/call` gets a tool error
+(`isError: true`, `structuredContent.error.code` `timed_out`), any other method a `-31002` error. Each
 connection may hold up to 32 requests in flight at once; excess requests receive a `-32003` error
-while the connection stays open and `notifications/cancelled` still passes through. A per-tab
+while the connection stays open and `notifications/cancelled` still passes through. A client more than
+1 MiB behind on reading its replies isn't read from until it catches up, cancellations included. A per-tab
 lease keeps two calls from interleaving input in one tab; other tabs and `ping` stay responsive.
 `notifications/cancelled` stops an input call between events and stops `page_wait` on its next
-poll (within 100 ms); closing the connection stops them too.
+poll (within 100 ms); closing the connection stops them too. A cancelled request that then runs past its
+time limit gets no answer.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome
 extension UI, and passkey or Touch ID sheets. Native permission cards, external-app prompts and

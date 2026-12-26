@@ -439,6 +439,12 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         return images.count == buttons.count ? images : nil
     }
 
+    /// Every way in and out of full screen comes here: ⌃⌘F, the green button, a window closed in full screen (#1238).
+    override func toggleFullScreen(_ sender: Any?) {
+        if let main = windowController as? MainWindowController, main.holdsFullScreenToggle(self) { return }
+        super.toggleFullScreen(sender)
+    }
+
     /// Entering or leaving full screen changes whether the lights show (#308), so they are
     /// recomputed then rather than waiting for a layout pass to reach `layoutIfNeeded`.
     func fullScreenChanged() {
@@ -526,6 +532,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         // A Peek is still a window over this one: the overlays opened meanwhile are windows too, so the ⌘T bar opened
         // from it stays over it (#379), and a folder's preview from the sidebar slid out over it isn't under it.
         roster.drawsOverlays = { [weak self] in (self?.windowController as? MainWindowController)?.peekOver != true }
+        // The window's own edges: a resize under the open ⌘T bar leaves it open, as in Arc (#2747).
+        roster.startsResize = { [unowned self] in WindowDragRegion.resizes(at: $0.locationInWindow, in: self) }
         roster.isPage = { NSStringFromClass(type(of: $0)) == "RenderWidgetHostViewCocoa" }
         return roster
     }()

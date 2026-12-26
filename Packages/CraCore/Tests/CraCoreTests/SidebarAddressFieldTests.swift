@@ -123,6 +123,14 @@ import Testing
         #expect(SidebarAddressField.slideDuration == 0.11)
     }
 
+    /// Only the magnifier fades during the slide: in from dimmed, and out well before the text is home.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1492"))
+    func theMagnifierFadesAsItSlides() {
+        #expect(SidebarAddressField.glassArrives == .init(from: 0.4, to: 1, seconds: 0.08))
+        #expect(SidebarAddressField.glassLeaves == .init(from: 1, to: 0, seconds: 0.055))
+        #expect(SidebarAddressField.glassArrives.seconds < SidebarAddressField.slideDuration)
+    }
+
     /// One page to another, or the field first drawn, swaps in place as Arc's does; Reduce Motion swaps too.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1492"))
     func noSlideWhileTheMagnifierStays() {

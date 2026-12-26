@@ -11,7 +11,8 @@ import ObjectiveC
 /// clear of the window's resize edges: on the top row it took the top edge's resize cursor (#1711).
 /// It also moves to another Cra window off screen (PageHostMove, #1343), so the move brings no window forward.
 /// A host whose own layout needs more room keeps it (PageHostFit, crash-page-host-layout-loop): a change made to it
-/// by something else is fitted a run loop turn later, never from inside the host's layout pass.
+/// by something else is fitted a run loop turn later, never from inside the host's layout pass. A host with no window,
+/// between two of them, is fitted once (crash-page-host-no-window).
 @MainActor
 enum PageHostWindows {
     private static var observers: [NSObjectProtocol] = []
@@ -62,6 +63,8 @@ enum PageHostWindows {
                 child.orderOut(nil)
             }
             original(parent, sel, child, place)
+            // Laid over the window's frame before it joined (crash-page-host-no-window): fitted to the window itself now.
+            if let child, CraEngineRuntime.isPageWindow(child) { fit(child) }
         }
         method_setImplementation(method, imp_implementationWithBlock(block))
     }
@@ -88,7 +91,7 @@ enum PageHostWindows {
 
     private static func fit(_ host: NSWindow, waited: Bool = false) {
         let state = fitting(host)
-        let over = host.parent?.frame ?? host.frame
+        let over = host.parent?.frame
         if !waited, state.fit.changedByOthers(host: host.frame, over: over) {
             // Maybe AppKit, inside the host's layout pass: changing the frame there asks for another pass.
             guard !state.waiting else { return }

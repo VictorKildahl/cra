@@ -112,7 +112,7 @@ extension MainWindowController {
             let textWidth = address.size(withAttributes: [.font: NSFont.systemFont(ofSize: CGFloat(SidebarAddressPanel.fontSize), weight: .medium)]).width
             commandBar.panelWidth = CGFloat(SidebarAddressPanel.width(textWidth: Double(textWidth), available: Double(window.frame.maxX - anchor.minX)))
         } else {
-            commandBar.panelWidth = min(CraMetrics.commandBarWidth, window.frame.width - 80)
+            commandBar.panelWidth = Self.centredBarWidth(in: window)
         }
         // The panel keeps no appearance of its own, so it follows macOS like the menus, sheets and
         // popovers (#171): Arc's bar is dark over a light space while the Mac runs dark (#187).
@@ -143,6 +143,10 @@ extension MainWindowController {
         }
     }
 
+    private static func centredBarWidth(in window: NSWindow) -> CGFloat {
+        min(CraMetrics.commandBarWidth, window.frame.width - 80)
+    }
+
     func positionCommandPanel() {
         guard let window else { return }
         if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen?.bar {
@@ -165,7 +169,9 @@ extension MainWindowController {
             return
         }
         let h = CommandBarView.height(forRows: commandBar.rowPlaces)
-        let w = commandBar.panelWidth
+        // The window may have changed size since the bar opened: in a narrower one the bar was cut off at both ends (#2747).
+        let w = Self.centredBarWidth(in: window)
+        if commandBar.panelWidth != w { commandBar.panelWidth = w }
         let wf = window.frame
         // The field stays put and rows hang below it, its top where Arc's is (CraCore CommandBarPlacement, #2006),
         // so a shorter list while typing doesn't move what you type into.
@@ -309,7 +315,11 @@ extension MainWindowController {
             return w === self.window || self.peeks.contains { $0.peekWindows.contains { $0 === w } }
         }, finish: { [weak self] holder in
             guard let self, self.commandBar.isOpen, !self.commandPanel.isKeyWindow else { return }
-            guard CommandBarClosing.closesBar(lostKeysTo: holder) else { self.commandBarWaitsForCra(); return }
+            guard CommandBarClosing.closesBar(lostKeysTo: holder) else {
+                // Another app's panel hands the keys back itself as it goes (#2793); until then the bar is as it was.
+                if holder != .otherAppsPanel { self.commandBarWaitsForCra() }
+                return
+            }
             self.commandBarClosingClick.panelClosed(byMouseDownAt: clickAt)
             self.commandBarLostKeysTo = holder
             self.commandBar.close()
@@ -587,6 +597,15 @@ extension MainWindowController {
         toast.show(text, action: ShinyToast.Action(title: action) {}, page: page, in: window, theme: focusedSpace.theme,
                    onClose: {})
         CraLog.note("sticky toast shown: \(text)")
+    }
+
+    /// A toast that stays until its button or its ✕ is pressed. False without a window to show it in.
+    func showAnsweredToast(_ text: String, action: String, run: @escaping () -> Void) -> Bool {
+        guard let window, window.isVisible else { return false }
+        protectedVideoPromptUp = false
+        toast.show(text, action: ShinyToast.Action(title: action, run: run, answers: true),
+                   page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window, theme: focusedSpace.theme, onClose: {})
+        return true
     }
 
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.

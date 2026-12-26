@@ -98,6 +98,7 @@ enum StoreTests {
             { try safariImport() },
             { try bookmarksFileImport() },
             { bookmarksFileIsAlwaysOfferedAndTakesAFile() },
+            { try safariImporterUnescapesOnceAndHoistsUnclosedBar() },
             { deletedBrowserStillImports() },
             { protectedBrowserAsksForFullDiskAccess() },
             { importListReadsNothingInsideABrowsersFolder() },
@@ -131,6 +132,7 @@ enum StoreTests {
             { gitLabProfileChangeKeepsNavigatedPages() },
             { stampsUseTheClock() },
             { visitsRememberTheirProfile() },
+            { deletedSpacesArchiveKeepsItsProfile() },
             { littleWindowArchiveKeepsItsProfile() },
             { reopenPassesOverALittleWindow() },
             { aLateTitleRetitlesTheVisit() },
@@ -209,6 +211,7 @@ enum StoreTests {
             { clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty() },
             { commandWOnAGroupsLastTabTakesTheGroup() },
             { emptyTabGroupsPrunedByTrackedIDs() },
+            { try appPathsHonorsExplicitUserDataDir() },
             { closeAndCommandWOnCardsReopenTheGroupWhole() },
             { aNameFromTidyGroupNamesIsNoRename() },
             { pickedTabsBecomeAGroupOnCards() },
@@ -270,6 +273,7 @@ enum StoreTests {
             { openLinkInSplit() },
             { openLinkInSplitAddsAtTheEnd() },
             { fullSplitTakesNoMorePanes() },
+            { splitCopyIsTheOneJustMade() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
             { recentTabsTakeDuplicates() },
@@ -2508,6 +2512,107 @@ enum StoreTests {
         expect(source?.needsExportedFile == true && source?.needsFullDiskAccess == false, "it is read from the file picked, without Full Disk Access")
     }
 
+    /// HTML entities in Safari/Netscape bookmarks decode in a single pass (`&amp;` last) so literal entity text is not
+    /// double-unescaped, and an unclosed `PERSONAL_TOOLBAR_FOLDER="true"` bar hoists its items at EOF just as `</DL>` does.
+    private static func safariImporterUnescapesOnceAndHoistsUnclosedBar() throws {
+        let entitiesHTML = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <DL><p>
+            <DT><H3>Folder &lt;a&gt; &quot;b&quot; &#39;c&#39; &amp; d | &amp;lt; &amp;gt; &amp;quot; &amp;#39; &amp;amp;</H3>
+            <DL><p>
+            <DT><A HREF="https://example.com/single?x=&lt;1&gt;&amp;y=&quot;2&quot;&amp;z=&#39;3&#39;">Single &lt;&gt;&quot;&#39;&amp;</A>
+            <DT><A HREF="https://example.com/double?a=&amp;lt;&amp;b=&amp;gt;&amp;c=&amp;quot;&amp;d=&amp;#39;&amp;e=&amp;amp;">Double &amp;lt; &amp;gt; &amp;quot; &amp;#39; &amp;amp;</A>
+            </DL><p>
+            </DL><p>
+            """
+        let expectedFolder = "Folder <a> \"b\" 'c' & d | &lt; &gt; &quot; &#39; &amp;"
+        let expectedSingleURL = "https://example.com/single?x=<1>&y=\"2\"&z='3'"
+        let expectedSingleTitle = "Single <>\"'&"
+        let expectedDoubleURL = "https://example.com/double?a=&lt;&b=&gt;&c=&quot;&d=&#39;&e=&amp;"
+        let expectedDoubleTitle = "Double &lt; &gt; &quot; &#39; &amp;"
+
+        let (_, entityFolders) = SafariImporter.bookmarks(html: entitiesHTML)
+        expect(entityFolders.count == 1 && entityFolders[0].pageTitle == expectedFolder,
+               "folder name decodes entities once without double-unescaping: \(entityFolders.first?.pageTitle ?? "-")")
+        let entityChildren = entityFolders.first?.children ?? []
+        expect(entityChildren.count == 2, "both entity bookmarks kept: \(entityChildren.count)")
+        if entityChildren.count == 2 {
+            expect(entityChildren[0].url == expectedSingleURL && entityChildren[0].pageTitle == expectedSingleTitle,
+                   "single entities decode in URL and title: \(entityChildren[0].url ?? "-") | \(entityChildren[0].pageTitle)")
+            expect(entityChildren[1].url == expectedDoubleURL && entityChildren[1].pageTitle == expectedDoubleTitle,
+                   "double-escaped entities decode only once in URL and title: \(entityChildren[1].url ?? "-") | \(entityChildren[1].pageTitle)")
+        }
+
+        let unclosedBarHTML = """
+            <!DOCTYPE NETSCAPE-Bookmark-file-1>
+            <DL><p>
+            <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Leiste</H3>
+            <DL><p>
+            <DT><A HREF="https://example.com/bar">Bar Link</A>
+            <DT><H3>Bar Sub</H3>
+            <DL><p>
+            <DT><A HREF="https://example.com/nested">Nested Link</A>
+            """
+        let closedBarHTML = unclosedBarHTML + "\n</DL><p>\n</DL><p>\n</DL><p>\n"
+        let (unclosedFavs, unclosedFolders) = SafariImporter.bookmarks(html: unclosedBarHTML, barLeads: true)
+        let (closedFavs, closedFolders) = SafariImporter.bookmarks(html: closedBarHTML, barLeads: true)
+        func shape(_ items: [ImportedItem]) -> [String] {
+            items.map { item in
+                let label = "\(item.isFolder ? "F" : "B"):\(item.customTitle ?? "-"):\(item.pageTitle):\(item.url ?? "-")"
+                return item.isFolder ? "\(label)[\(shape(item.children).joined(separator: ","))]" : label
+            }
+        }
+        expect(unclosedFolders.isEmpty,
+               "unclosed PERSONAL_TOOLBAR_FOLDER bar must not wrap into folders: \(unclosedFolders.map(\.pageTitle))")
+        expect(shape(unclosedFavs) == shape(closedFavs) && shape(unclosedFolders) == shape(closedFolders),
+               "unclosed bar with nested subfolder matches closed </DL> output: \(shape(unclosedFavs)) vs \(shape(closedFavs))")
+        expect(unclosedFavs.count == 2
+               && unclosedFavs[0].url == "https://example.com/bar"
+               && unclosedFavs[1].isFolder
+               && unclosedFavs[1].pageTitle == "Bar Sub"
+               && unclosedFavs[1].children.compactMap(\.url) == ["https://example.com/nested"],
+               "unclosed bar hoists direct item and nested subfolder into favorites")
+
+        let (noLeadFavs, noLeadFolders) = SafariImporter.bookmarks(html: unclosedBarHTML, barLeads: false)
+        expect(noLeadFavs.isEmpty && noLeadFolders.count == 1 && noLeadFolders[0].pageTitle == "Leiste",
+               "unclosed bar stays a folder when barLeads is false: \(noLeadFolders.map(\.pageTitle))")
+
+        let emptyBarHTML = "<DL><p><DT><H3 PERSONAL_TOOLBAR_FOLDER=\"true\">Empty</H3><DL><p>"
+        let (emptyFavs, emptyFolders) = SafariImporter.bookmarks(html: emptyBarHTML, barLeads: true)
+        expect(emptyFavs.isEmpty && emptyFolders.isEmpty, "unclosed empty bar yields no items")
+
+        let regularUnclosedHTML = "<DL><p><DT><H3>Later</H3><DL><p><DT><A HREF=\"https://example.com/later\">Later</A>"
+        let (regFavs, regFolders) = SafariImporter.bookmarks(html: regularUnclosedHTML, barLeads: true)
+        expect(regFavs.isEmpty && regFolders.count == 1 && regFolders[0].pageTitle == "Later"
+               && regFolders[0].children.compactMap(\.url) == ["https://example.com/later"],
+               "regular unclosed folder still lands in folders")
+
+        let readingListHTML = """
+            <DL><p>
+            <DT><H3>Reading List</H3>
+            <DL><p>
+            <DT><A HREF="https://example.com/read">Read</A>
+            <DT><A HREF="cra://history">History</A>
+            """
+        var readingSkipped: [ImportSkip] = []
+        let (readFavs, readFolders) = SafariImporter.bookmarks(html: readingListHTML, barLeads: true, skip: { readingSkipped.append($0) })
+        expect(readFavs.isEmpty && readFolders.isEmpty && readingSkipped.isEmpty,
+               "unclosed Reading List stays skipped whole")
+
+        let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("cra-safari-edge-\(UUID().uuidString).html")
+        let fileHTML = unclosedBarHTML + "\n<DT><A HREF=\"https://example.com/q?v=&amp;lt;x&amp;gt;\">Raw &amp;quot;tag&amp;quot;</A>\n"
+        try Data(fileHTML.utf8).write(to: tempFile)
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+        let filePinned = try BookmarksFileImporter.read(tempFile).plan.spaces.first?.pinned ?? []
+        expect(filePinned.count == 2
+               && filePinned[0].url == "https://example.com/bar"
+               && filePinned[1].isFolder
+               && filePinned[1].pageTitle == "Bar Sub"
+               && filePinned[1].children.map(\.url) == ["https://example.com/nested", "https://example.com/q?v=&lt;x&gt;"]
+               && filePinned[1].children.map(\.pageTitle) == ["Nested Link", "Raw &quot;tag&quot;"],
+               "BookmarksFileImporter preserves single-pass unescaping and unclosed bar hoisting: \(filePinned.map(\.pageTitle))")
+    }
+
     /// A Firefox root as Firefox and Zen write it: profiles.ini, then one profile with
     /// places.sqlite, Firefox's session store and Zen's sidebar file, each with tabs and
     /// bookmarks at every kind of address.
@@ -3566,6 +3671,31 @@ enum StoreTests {
         expect(suggested(nil) == ["https://example.com/home-little", "https://example.com/old-little"], "Default's bar: \(suggested(nil))")
         let fresh = store.createProfile(name: "Fresh")
         expect(suggested(fresh.id) == ["https://example.com/old-little"], "a new profile gets none of the others' Little Window pages")
+    }
+
+    // promise: #2811
+    /// A deleted space's archived tabs keep the profile they were on, so Default's ⌘T doesn't suggest them and their own
+    /// profile's still does: those open as it goes, those closed in it before, and one archived before Cra kept the profile.
+    @MainActor
+    private static func deletedSpacesArchiveKeepsItsProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        let space = store.createSpace(title: "Work", emoji: "").id
+        store.setProfile(work.id, forSpace: space)
+        let closed = store.createTab(url: "https://deleted.example/closed", in: space, select: false).id
+        store.archiveTab(closed, reason: .manual)
+        store.createTab(url: "https://deleted.example/open", in: space, select: false)
+        store.appendArchived(ArchivedItem(archivedAt: Date(timeIntervalSince1970: 1_700_000_000), reason: .manual, sourceSpaceID: space,
+                                          wasPinned: false, item: SidebarItem.tab("https://deleted.example/old", title: "Old", parent: nil)))
+        func suggested(_ profile: UUID?) -> Set<String> {
+            Set(store.archive.filter { CommandBarProfileScope.suggests($0, spaceProfile: { store.liveProfile(space: $0) }, on: profile) }
+                .compactMap { $0.item.tab?.url })
+        }
+        let all: Set = ["https://deleted.example/closed", "https://deleted.example/open", "https://deleted.example/old"]
+        store.deleteSpace(space)
+        expect(store.liveProfile(space: space) == nil, "a deleted space has no profile, not Default's")
+        expect(suggested(work.id) == all, "their own profile's bar: \(suggested(work.id))")
+        expect(suggested(nil).isDisjoint(with: all), "Default's bar has none: \(suggested(nil))")
     }
 
     /// Linear loads as "Linear" and puts the issue's title in after its load ended: the visit saved with
@@ -6810,6 +6940,8 @@ enum StoreTests {
         store.moveItem(museums, to: trip, index: nil)
         let rows = list(today)
         guard store.item(trip)?.children == [hotel, museums] else { return expect(false, "set up: Trip holds hotel and Museums") }
+        expect(store.groupToClose(with: hotel) == trip && store.groupToClose(with: museum) == museums,
+               "Close Group takes the innermost group around the open tab")
         store.deleteFolder(trip, closing: TabGroupEdits.closesWhole(belowLine: true, cards: true))
         expect(store.item(trip) == nil && store.item(museums) == nil, "set up: Close removes Trip and Museums")
         store.reopenLastClosed()
@@ -11621,6 +11753,29 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    // promise: #922
+    /// The pane that stands for a favorite in a split is the Today copy just made of it, not a tab that was opened while
+    /// the favorite was open: both name the favorite as the tab before them, and the split chose the first of the two, so
+    /// the open tab kept the focus.
+    @MainActor
+    private static func splitCopyIsTheOneJustMade() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Split Copy", emoji: "🪟").id
+        let main = store.activeWindowID
+        let favorite = store.createTab(url: "https://example.com/favorite", in: sid, pinned: true, window: main)
+        store.selectTab(favorite.id, window: main)
+        let open = store.createTab(url: "https://example.com/open", in: sid, window: main)
+        guard let split = store.createSplit(with: [open.id, favorite.id], at: open.id) else { return expect(false, "the split is made") }
+        let first = store.paneID(for: favorite.id, in: split)
+        expect(first == split.children.last && first != open.id, "a new split: the favorite's copy, not the tab opened from it")
+        expect(store.paneID(for: open.id, in: split) == open.id, "a Today tab is its own pane")
+
+        store.addToSplit(split.id, tabID: favorite.id, at: 0)
+        guard let grown = store.item(split.id) else { return expect(false, "the split stays") }
+        expect(grown.children.count == 3 && store.paneID(for: favorite.id, in: grown) == grown.children.first,
+               "a second copy of it, put first: the newest one")
+    }
+
     // promise: #273
     /// Back on a tab a link opened (#273): once its page has nothing behind it, the tab closes to
     /// the archive and the tab the link was clicked in shows again, as in Arc. Pages it went on to
@@ -13697,6 +13852,44 @@ enum StoreTests {
         reloaded.createTab(url: "https://touch2.example", in: s2, select: false)
         expect(reloaded.item(emptyInToday.id) == nil, "touch after reload+repair prunes empty tab group")
         expect(reloaded.items.emptyTabGroupIDs.isEmpty, "emptyTabGroupIDs is empty after pruning")
+    }
+
+    // promise: #2658
+    private static func appPathsHonorsExplicitUserDataDir() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cra-app-paths-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let support = root.appendingPathComponent("support", isDirectory: true)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let resolvedSupport = DataFolderPath.resolved(support)
+
+        let defaultCache = AppPaths.resolveChromiumCache(arguments: ["Cra"], supportDir: resolvedSupport)
+        expect(defaultCache == resolvedSupport.appendingPathComponent("Chromium", isDirectory: true),
+               "without --user-data-dir, AppPaths.chromiumCache stays inside supportDir/Chromium")
+
+        let external = root.appendingPathComponent("pw-profile", isDirectory: true)
+        // What the headless check reads before anything is made (HeadlessLaunch.refusal): the same folder, not created.
+        let looked = AppPaths.readOnlyChromiumFolder(arguments: ["Cra", "--headless=new", "--user-data-dir=" + external.path])
+        expect(looked.standardizedFileURL.path == external.standardizedFileURL.path, "the headless check looks at --user-data-dir's own folder")
+        expect(!FileManager.default.fileExists(atPath: external.path), "looking at it makes no folder")
+        expect(AppPaths.readOnlyChromiumFolder(arguments: ["Cra"]).lastPathComponent == "Chromium",
+               "without --user-data-dir the headless check looks at the data folder's Chromium")
+        let resolvedExternal = AppPaths.resolveChromiumCache(
+            arguments: ["Cra", "--headless=new", "--user-data-dir=" + external.path],
+            supportDir: resolvedSupport)
+        expect(FileManager.default.fileExists(atPath: resolvedExternal.path),
+               "explicit --user-data-dir is created before resolving symlinks")
+        expect(resolvedExternal == DataFolderPath.resolved(external),
+               "explicit --user-data-dir resolves directly to <dir>, not <dir>/Chromium")
+        expect(AppPaths.readOnlyChromiumFolder(arguments: ["Cra", "--user-data-dir=" + external.path]).path == resolvedExternal.path,
+               "the headless check and Chromium name the same folder")
+        expect(resolvedExternal.lastPathComponent == "pw-profile",
+               "explicit --user-data-dir keeps its own leaf directory name")
+
+        let ignored = AppPaths.resolveChromiumCache(
+            arguments: ["Cra", "--", "--user-data-dir=" + external.path],
+            supportDir: resolvedSupport)
+        expect(ignored == resolvedSupport.appendingPathComponent("Chromium", isDirectory: true),
+               "--user-data-dir after -- falls back to supportDir/Chromium")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

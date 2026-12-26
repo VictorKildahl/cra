@@ -42,6 +42,12 @@ public struct FullScreenEntry {
         return macOSMajor >= firstScalingNewWindows
     }
 
+    /// Whether a full-screen toggle waits until the window is in: AppKit has announced the entry (`entering`) and the
+    /// window's style already says full screen, so AppKit takes the toggle as the way out. ⌘N's window from one in full
+    /// screen gets that style from Cra before AppKit has finished, and a way out then raised "Must have content
+    /// controller" and stopped Cra, as when ⇧⌘W closed it while it slid in (crash-close-entering-full-screen, 1.0.4).
+    public static func holdsToggle(entering: Bool, styleSaysFullScreen: Bool) -> Bool { entering && styleSaysFullScreen }
+
     public enum Answer: Equatable, Sendable {
         /// Toggle full screen now.
         case toggle

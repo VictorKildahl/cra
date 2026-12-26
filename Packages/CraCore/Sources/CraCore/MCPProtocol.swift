@@ -104,7 +104,7 @@ public enum MCPProtocol {
         tool("page_fill", "Replace field/editor content (select all, clear, type; empty clears; <=20k chars). Direct values for date, time, datetime-local, month, week, color, range. One ref or selector required.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_press", "Press key with optional +-joined modifiers (Shift/Control/Alt/Meta): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one char; Mac editing shortcuts supported. Omit target for focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
         tool("page_drag", "Drag visible ref/selector to targetRef/targetSelector, or trace path of 2-200 {x,y} points (replaces targets). No local file drag; use page_upload.", target.merging(["targetRef": "string", "targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
-        tool("page_upload", "Attach 1-8 absolute local regular files via Chromium (button/label/drop zone host finds hidden input in open shadow roots/same-site iframes; x/y works for unref'd labels). No symlinks; 16 MiB/file, 64 MiB/tab. Does not submit.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
+        tool("page_upload", "Attach 1-8 absolute local regular files via Chromium (button/label/drop zone host finds hidden input in open shadow roots/same-site iframes; x/y works for unref'd labels). No symlinks; 2 GiB/file, 8 GiB/tab. Does not submit.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
         tool("page_download", "Download HTTP(S) URL via a windowless tab. One active/tab, max 64 MiB/60s, 8/tab. Completed private files persist.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("download_status", "Inspect a windowless tab's download. Path exposed only when completed; failed/cancelled partials removed.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
         tool("download_cancel", "Cancel active download on a windowless tab and remove its partial file.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
@@ -339,8 +339,12 @@ public enum MCPProtocol {
             if type == "string" {
                 guard let text = value as? String else { return "\(key) must be a string." }
                 guard text.utf8.count <= stringLimit else { return "\(key) is over 100 KB, more than Cra takes in one argument." }
-                if let options = property["enum"] as? [String], !options.contains(text) {
-                    return "\(key) must be one of " + options.joined(separator: ", ") + "."
+                if let options = property["enum"] as? [String] {
+                    // `MCPMock` normalizes HTTP methods with `.uppercased()`, so match case-insensitively here too.
+                    let candidate = (name == "page_mock" && key == "method") ? text.uppercased() : text
+                    if !options.contains(candidate) {
+                        return "\(key) must be one of " + options.joined(separator: ", ") + "."
+                    }
                 }
             } else if type == "array" && key == "steps" {
                 guard let steps = value as? [[String: Any]], (1...50).contains(steps.count),
@@ -597,8 +601,8 @@ public enum MCPProtocol {
     public static let inFlightLimit = 32
     /// JSON-RPC error code of the answer that turns a connection away past clientLimit.
     public static let fullCode = -32001
-    /// JSON-RPC error code for a single request that timed out (must not reuse fullCode, which makes the bridge exit).
-    public static let requestTimeoutCode = -32002
+    /// A timed-out request that isn't a tool call. Outside -32768...-32000, where MCP wants new codes (-32002 is its "Resource not found").
+    public static let requestTimeoutCode = -31002
     /// JSON-RPC error code for a request rejected because this connection already has inFlightLimit active requests.
     public static let overloadCode = -32003
     public static let fullMessage = "Cra already has \(clientLimit) agent connections open. Close an agent session you aren't using, then reconnect."
@@ -636,10 +640,14 @@ public enum MCPProtocol {
         return text
     }
 
-    public static func timeoutReply(id: Any, seconds: Double) -> Data {
+    /// A timed-out tool call fails as every other tool timeout does (`timed_out`); other methods get a JSON-RPC error.
+    public static func timeoutReply(parsed: Any?, id: Any, seconds: Double) -> Data {
         let safeID = isValidRequestID(id) ? id : NSNull()
         let message = "Request timed out after \(formattedSeconds(seconds)) s. The operation may still be finishing in Cra, so inspect state before retrying."
-        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: requestTimeoutCode, message: message), options: [.sortedKeys])) ?? Data()
+        let isToolCall = (parsed as? [String: Any])?["method"] as? String == "tools/call"
+        let reply = isToolCall ? result(id: safeID, value: MCPError.content(message, code: .timedOut))
+            : error(id: safeID, code: requestTimeoutCode, message: message)
+        return (try? JSONSerialization.data(withJSONObject: reply, options: [.sortedKeys])) ?? Data()
     }
 
     public static func overloadReply(id: Any) -> Data {
@@ -651,7 +659,9 @@ public enum MCPProtocol {
     public enum InFlightAdmission {
         case dispatch(parsed: Any?)
         case cancel(String)
+        /// A notification at the limit, or a response at any time: neither may be answered.
         case dropNotification
+        /// At the limit: the overload error, or what MCPSession says to a line that isn't a request.
         case rejectOverload(Data)
     }
 
@@ -660,18 +670,23 @@ public enum MCPProtocol {
         if let key = cancelledRequestKey(in: parsed) {
             return .cancel(key)
         }
+        let request = parsed as? [String: Any]
+        if let request, request["method"] == nil, request["result"] != nil || request["error"] != nil {
+            return .dropNotification
+        }
         if inFlight < limit {
             return .dispatch(parsed: parsed)
         }
-        if let request = parsed as? [String: Any], request["jsonrpc"] as? String == "2.0" {
-            if request["id"] == nil, request["method"] is String {
-                return .dropNotification
-            }
-            if let id = request["id"], isValidRequestID(id) {
-                return .rejectOverload(overloadReply(id: id))
-            }
+        func reject(_ code: Int, _ message: String) -> InFlightAdmission {
+            .rejectOverload((try? JSONSerialization.data(withJSONObject: error(id: NSNull(), code: code, message: message), options: [.sortedKeys])) ?? Data())
         }
-        return .rejectOverload(overloadReply(id: NSNull()))
+        guard parsed != nil else { return reject(-32700, "Parse error") }
+        guard let request, request["jsonrpc"] as? String == "2.0", request["method"] is String else {
+            return reject(-32600, "Invalid request")
+        }
+        guard let id = request["id"] else { return .dropNotification }
+        guard isValidRequestID(id) else { return reject(-32600, "Invalid request ID") }
+        return .rejectOverload(overloadReply(id: id))
     }
 
     /// What a connection past clientLimit gets for its first message: an error that says why,

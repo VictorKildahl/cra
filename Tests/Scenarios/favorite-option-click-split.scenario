@@ -1,0 +1,35 @@
+# promise: #922
+# ⌥-click on a favorite opens it in Split View with the open tab, as on a sidebar tab's row and as its menu's Open in
+# Split View does: the favorite stays in its place, and a Today copy of its page is the pane. Cra ignored ⌥ on the tile
+# and only opened the favorite. The clicks go through the app's event queue to the tile with ⌥ held (mods=524288).
+budget rss=900 stalls50=40
+pace 0.5
+cra://debug?windowSize=1280x800
+
+cra://open?url=${PAGE}?n=fav
+expect-log n=fav HTTP
+cra://action/favoriteTab
+wait 1
+
+# On the open favorite itself there is nothing to split with: a plain click.
+cra://debug?clickAt=60,110&mods=524288
+wait 1
+cra://debug?split=itself
+expect-log split itself: panes=none selected=\S*n=fav
+
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+cra://debug?split=before
+expect-log split before: panes=none selected=\S*n=today
+reject-log favorite option-click
+
+cra://debug?clickAt=60,110&mods=524288
+expect-log favorite option-click: open in split view
+wait 1.5
+# The new pane has the focus, also when the open tab was opened from the favorite, as here: that tab was taken for it.
+cra://debug?split=option
+expect-log split option: panes=\S*n=today \| \S*n=fav selected=\S*n=fav
+cra://debug?fadedFavorites=kept
+expect-log faded favorites kept: \S+n=fav [01]$
+cra://debug?checkStore=1

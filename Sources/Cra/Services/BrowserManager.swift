@@ -216,6 +216,8 @@ final class TabRuntime {
 @MainActor
 protocol BrowserManagerDelegate: AnyObject {
     func browserManagerDidUpdate(_ tabID: UUID)
+    /// A page began to make sound.
+    func browserManagerSoundStarted()
     /// The status bubble's text (a hovered link's URL, "" when the pointer leaves it) and the tab whose page shows it.
     func browserManager(statusMessage: String, tabID: UUID?)
     func browserManager(findState state: AskOnPage.FindState)
@@ -464,10 +466,21 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if mediaPollPaused {
             mediaPoll?.cancel()
             mediaPoll = nil
-        } else if readsMedia, let np = nowPlaying, !np.shown.isEmpty {
-            for e in np.shown { refreshMediaInfo(e.id) }
+        } else {
+            refreshShownMedia()
         }
     }
+
+    /// The island's cards, or the expanded compact cards that show their cover's colours.
+    private func refreshShownMedia() {
+        guard let np = nowPlaying else { return }
+        if store.settings.nowPlayingStyle == .island {
+            for e in np.shown { refreshMediaInfo(e.id) }
+        } else {
+            for id in np.compactArtwork.visible { refreshMediaInfo(id) }
+        }
+    }
+
     /// A tab's video went into Picture in Picture; the object is its CraBrowser. Every window's BrowserManager hears it.
     static let videoEnteredPictureInPicture = Notification.Name("CraVideoEnteredPictureInPicture")
 
@@ -1906,6 +1919,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// The window is out of sight: covered by another app, on another desktop or in the Dock.
     private(set) var windowCovered = false
 
+    /// Whether a page in the window makes sound or is in a call, its video in Picture in Picture or not.
+    var hasSoundInSight: Bool {
+        visibleTabIDs.contains { runtimes[$0].map { $0.isAudible || $0.browser.isCapturingMedia } ?? false }
+    }
+
     /// Whether any visible tab could enter automatic Picture in Picture if this window became covered.
     var hasAutoPiPCandidate: Bool {
         visibleTabIDs.contains { id in
@@ -2254,6 +2272,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if audible { refreshMediaControls(id) }
         }
         delegate?.browserManagerDidUpdate(id)
+        if audible { delegate?.browserManagerSoundStarted() }
     }
 
     /// Chrome's framework says a page's sound as it is (WebContentsObserver::OnAudioStateChanged; the 2 s a tab's
@@ -2584,17 +2603,34 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     // MARK: Island player (Discussion #761)
 
-    /// Only the island player shows what plays (title, artist, artwork, time): Arc's cards read nothing more.
-    private var readsMedia: Bool { store.settings.nowPlayingStyle == .island }
-
-    /// Reads the page's media session and playing media element in PageScript's isolated world (every engine),
-    /// and starts loading the artwork the island shows through the page's own network (NowPlayingArtwork).
+    /// The island always reads the playback clock. Expanded compact cards only ask for artwork.
     func refreshMediaInfo(_ id: UUID) {
-        guard readsMedia, let browser = runtimes[id]?.browser else { return }
-        browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(NowPlayingMedia.script, userGesture: false)) { [weak self] result, _ in
+        guard let runtime = runtimes[id] else { return }
+        let compact = store.settings.nowPlayingStyle == .arc
+        let request: UUID?
+        if compact {
+            guard store.settings.nowPlayingArtworkGradient, let np = nowPlaying,
+                  let token = np.compactArtwork.beginRead(id),
+                  np.shown.contains(where: { $0.id == id && $0.call == nil }) else { return }
+            request = token
+        } else {
+            request = nil
+        }
+        let script = compact ? NowPlayingMedia.artworkScript : NowPlayingMedia.script
+        runtime.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(script, userGesture: false)) { [weak self, weak runtime] result, _ in
             DispatchQueue.main.async {
-                guard let self, let np = self.nowPlaying, np.entries.contains(where: { $0.id == id }) else { return }
+                guard let self, let np = self.nowPlaying, let runtime, self.runtimes[id] === runtime,
+                      np.entries.contains(where: { $0.id == id }) else { return }
                 let read = Self.stringResult(result).flatMap(NowPlayingMedia.parse)
+                if let request {
+                    let url = read?.artworkURL(forPixels: NowPlayingArtwork.pixels)
+                    guard self.store.settings.nowPlayingStyle == .arc, self.store.settings.nowPlayingArtworkGradient,
+                          np.shown.contains(where: { $0.id == id && $0.call == nil }),
+                          np.compactArtwork.receive(url, for: id, request: request), let url else { return }
+                    NowPlayingArtwork.shared.load(url, through: runtime.browser, paletteOnly: true)
+                    return
+                }
+                guard self.store.settings.nowPlayingStyle == .island else { return }
                 let now = self.clock.now.timeIntervalSinceReferenceDate
                 var media = read
                 np.update(id) { e in
@@ -2603,24 +2639,23 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     e.media = media
                     e.mediaReadAt = now
                 }
-                if let url = media?.artworkURL(forPixels: NowPlayingArtwork.pixels), let browser = self.runtimes[id]?.browser {
-                    NowPlayingArtwork.shared.load(url, through: browser)
+                if let url = media?.artworkURL(forPixels: NowPlayingArtwork.pixels) {
+                    NowPlayingArtwork.shared.load(url, through: runtime.browser)
                 }
             }
         }
         scheduleMediaPoll()
     }
 
-    /// While the island shows cards, what they play is read again every 2 s: a playlist moves on, a page seeks,
-    /// the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
-    /// Arc's cards are chosen or no card shows.
+    /// Read again every 2 s for playlist changes and seeks. Only cards still requesting
+    /// media will schedule another poll through refreshMediaInfo.
     private func scheduleMediaPoll() {
-        guard mediaPoll == nil, readsMedia, !mediaPollPaused, nowPlaying?.shown.isEmpty == false else { return }
+        guard mediaPoll == nil, !mediaPollPaused, nowPlaying?.shown.isEmpty == false else { return }
         mediaPoll = clock.after(2) { [weak self] in
             guard let self else { return }
             self.mediaPoll = nil
-            guard self.readsMedia, !self.mediaPollPaused, let np = self.nowPlaying else { return }
-            for e in np.shown { self.refreshMediaInfo(e.id) }
+            guard !self.mediaPollPaused else { return }
+            self.refreshShownMedia()
         }
     }
 
@@ -3168,6 +3203,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// An agent works in the tab out of the user's sight, and its tabs stay behind (MCPServer.keepsPagesTabBehind).
     var agentKeepsTabsBehind: (_ tab: UUID, _ onScreen: Bool) -> Bool = { _, _ in false }
 
+    /// The page of tab `source` (nil: none of this window's) opens another in front of the user's: Cra comes forward for it
+    /// from behind another app (TabActivationRaise.newTabBringsCraForward).
+    var pageOpensInFront: (_ source: UUID?) -> Void = { _ in }
+
     /// An agent's click in a hidden tab doesn't take the user to the tab it opens, nor to one already open there.
     private func agentKeepsBehind(tabsOf source: UUID?) -> Bool {
         source.map { agentKeepsTabsBehind($0, visibleTabIDs.contains($0)) } ?? false
@@ -3459,6 +3498,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // blocked pop-ups button no longer offers it (#357).
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
         if reopened, let source { delegate?.browserManagerDidUpdate(source) }
+        // Chromium's hidden window doesn't bring Cra forward for the page it opened (#2714): a user's page still does.
+        if !background { pageOpensInFront(source) }
         // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
         // pop-up, so it keeps its opener (#1371). Not the tab a ⇧⌘-click asked for (#1771).
         if !background, let source, !clickAsksForTab(in: browser),

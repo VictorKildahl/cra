@@ -255,14 +255,14 @@ extension ImportFlowModel {
         }
     }
 
-    var adAwayEnabled: Bool {
-        get { store.settings.adAwayEnabled }
-        set { store.settings.adAwayEnabled = newValue }
+    var blocksAdsStandard: Bool {
+        get { store.settings.adBlockingChoice == .standard }
+        set { store.settings.adBlockingChoice = newValue ? .standard : nil }
     }
 
-    var anudeepEnabled: Bool {
-        get { store.settings.anudeepEnabled }
-        set { store.settings.anudeepEnabled = newValue }
+    var blocksAdsStrict: Bool {
+        get { store.settings.adBlockingChoice == .strict }
+        set { store.settings.adBlockingChoice = newValue ? .strict : nil }
     }
 
     /// Dia's disclosure step, its other checkbox ("Help improve Dia by sharing content data"):
@@ -818,6 +818,11 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
     func debugShowPrivacy() -> String {
         model.step = .privacy
         return "step=\(model.step) \(PrivacyStep(model: model, c: ImportColors(dark: false)).debugRows)"
+    }
+    /// For scenarios: the privacy step with a click on one of its rows (PrivacyStep.debugTick).
+    func debugTickPrivacy(_ row: String) -> String {
+        model.step = .privacy
+        return PrivacyStep(model: model, c: ImportColors(dark: false)).debugTick(row)
     }
     /// For scenarios (#1962): "show" goes to the default browser step, "continue" presses its Continue with nothing
     /// ticked that asks macOS (the default browser prompt, a login item change), the press that restarted the Dock, and

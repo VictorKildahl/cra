@@ -136,7 +136,8 @@ final class GroupAutoColorService {
 
     private func writes(_ group: SidebarItem, store: SidebarStore) -> Bool {
         !store.isIncognito(item: group.id)
-            && GroupAutoColor.writes(group, item: store.item, cards: store.settings.folderCards, enabled: store.settings.groupAutoColor)
+            && GroupAutoColor.writes(group, item: store.item, cards: store.settings.folderCards, enabled: store.settings.groupAutoColor,
+                                     shared: EngineTabGroups.shared.sharesColor(of: group.id))
     }
 
     private func note(_ look: Look) {

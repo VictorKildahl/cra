@@ -178,6 +178,11 @@ struct BehaviorPage: View {
                 SettingsSwitchRow("Full-screen videos in their own Space",
                                   detail: "A full-screen video gets its own Space; the window stays put.",
                                   isOn: $store.settings.fullscreenVideosOwnSpace) { SettingsArt.fullscreenVideosOwnSpace }
+                SettingsCardDivider()
+                // GitHub #2680, not in Arc: its window springs back into a corner.
+                SettingsSwitchRow("Tuck Picture in Picture away at the screen’s edge",
+                                  detail: "Drag it past the left or right edge. Click the strip to bring it back.",
+                                  isOn: $store.settings.pictureInPictureTucksAway) { SettingsArt.pictureInPictureTucksAway }
             }
             // Arc's Advanced ▸ the third card's first switch.
             SettingsCard {

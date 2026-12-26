@@ -389,6 +389,8 @@ NSString* EvaluateResultJSON(bool has_value, const base::Value& value) {
 NSString* g_cache_path = nil;
 NSString* g_log_path = nil;
 NSString* g_locale = nil;
+// The command line Chromium gets, when Cra leaves some of its own out (ChromiumArguments, +setArguments:).
+NSArray<NSString*>* g_arguments = nil;
 // Features Cra turns on for the Mac it runs on (ChromiumStartFeatures, +setEnabledFeatures:).
 NSArray<NSString*>* g_start_features = nil;
 BOOL g_mock_keychain = NO;
@@ -1067,9 +1069,20 @@ void CountChromeWindowsShown() {
   }
 }
 
+// NativeWidgetMacNSWindow's switch for acting as a non-activating panel (Widget::SetActivationIndependence).
+}  // namespace
+
+@protocol CraActivationIndependentWindow
+- (void)setActivationIndependence:(BOOL)independence;
+@end
+
+namespace {
+
 // A Chrome window nobody sees never becomes key or main: keys would go to a window with nothing in it on screen.
 // Nor is it a row of the Window menu, which the Dock icon's menu lists too: it stays ordered in at alpha 0, titled
 // after its active page, and one browser window showed there twice (scenario dock-menu-windows).
+// Activation independence stops Chromium's SetVisibilityState(kShowAndActivateWindow) from calling
+// [NSApp activateIgnoringOtherApps:YES] when a background or windowless page triggers window.open / target=_blank.
 void NeverKeyOrMain(NSWindow* window) {
   if (!window) {
     return;
@@ -1097,6 +1110,10 @@ void NeverKeyOrMain(NSWindow* window) {
   }
   [g_host_windows addObject:window];
   window.excludedFromWindowsMenu = YES;
+  if ([window respondsToSelector:@selector(setActivationIndependence:)]) {
+    [(id<CraActivationIndependentWindow>)window setActivationIndependence:YES];
+    window.canHide = YES;
+  }
 }
 
 void MakeHostWindow(NSWindow* window) {
@@ -2325,15 +2342,6 @@ PageHost* HostFor(Profile* profile) {
   return host;
 }
 
-// NativeWidgetMacNSWindow's switch for acting as a non-activating panel (Widget::SetActivationIndependence).
-}  // namespace
-
-@protocol CraActivationIndependentWindow
-- (void)setActivationIndependence:(BOOL)independence;
-@end
-
-namespace {
-
 // Chromium makes a Picture in Picture window (a video's, or Document PiP's) an ordinary window that
 // joins every desktop Space, so it went missing over another app's full-screen Space (GitHub #206).
 // Only a non-activating panel joins that Space (#186); Arc's PiP is one (an NSPanel, AXSystemDialog).
@@ -2459,6 +2467,9 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       NSWindow* window = browser->GetWindow()->GetNativeWindow().GetNativeNSWindow();
       [g_host_windows removeObject:window];
       window.excludedFromWindowsMenu = NO;
+      if ([window respondsToSelector:@selector(setActivationIndependence:)]) {
+        [(id<CraActivationIndependentWindow>)window setActivationIndependence:NO];
+      }
       window.sharingType = NSWindowSharingReadOnly;
       // Through the widget, not the window: a worker's DevTools (chrome://extensions ▸ Inspect views ▸ service worker)
       // can't dock, so Chrome showed it while it was still made (DevToolsWindow::ScheduleShow), before this, at the
@@ -3057,6 +3068,11 @@ bool LinkOpen(content::WebContents* source,
   }
   // A link or window.open: the page that asked is the origin that started it.
   if (AskAppLink(page, source, gurl, user_gesture, source->GetPrimaryMainFrame()->GetLastCommittedOrigin())) {
+    return true;
+  }
+  // A windowless agent page has no tab host to adopt a pop-up or new tab; drop it here so Chromium neither spins up
+  // a throwaway page for PageHost::Adopt to close nor leaks a new window into StrayWindows.
+  if (page.isAgent && !page.delegate) {
     return true;
   }
   if (!initiator_origin && made.url == gurl) {
@@ -5842,8 +5858,12 @@ class HeldTaskRunner : public base::TaskRunner {
   g_start_features = [features copy];
 }
 
++ (void)setArguments:(NSArray<NSString*>*)arguments {
+  g_arguments = [arguments copy];
+}
+
 + (void)runMessageLoop {
-  NSArray<NSString*>* given = NSProcessInfo.processInfo.arguments;
+  NSArray<NSString*>* given = g_arguments ?: NSProcessInfo.processInfo.arguments;
   std::vector<std::string> args;
   // Feature lists given on the command line (scripts/perf/bench.sh's BENCH_ARGS) join Cra's: Chromium reads
   // one --enable-features and one --disable-features, and a feature in both stays enabled.
@@ -5858,8 +5878,15 @@ class HeldTaskRunner : public base::TaskRunner {
     }
     return true;
   };
+  // From "--" on, Chromium takes nothing as a switch: that part goes last, after Cra's own switches, or it would open
+  // another folder than Cra's (--user-data-dir below) with none of them in effect.
+  std::vector<std::string> afterSwitches;
   for (NSString* arg in given) {
     std::string a = UTF8(arg);
+    if (!afterSwitches.empty() || base::TrimWhitespaceASCII(a, base::TRIM_ALL) == "--") {
+      afterSwitches.push_back(a);
+      continue;
+    }
     if (takeList(a, "--enable-features=", &givenEnabled) || takeList(a, "--disable-features=", &givenDisabled)) {
       continue;
     }
@@ -5944,6 +5971,7 @@ class HeldTaskRunner : public base::TaskRunner {
     }
   }
   args.push_back("--disable-features=" + disabled);
+  args.insert(args.end(), afterSwitches.begin(), afterSwitches.end());
   std::vector<const char*> argv;
   for (const std::string& arg : args) {
     argv.push_back(arg.c_str());

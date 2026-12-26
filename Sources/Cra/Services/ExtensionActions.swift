@@ -314,6 +314,9 @@ final class ExtensionActions {
     private var sidePanelRequestsAwaitingTabs: [ExtensionSidePanelRequest] = []
     private var resolvingPageTargets = false
 
+    /// Count of Extensions.actionUpdated events delivered by Chromium per extension ID.
+    private(set) var actionUpdateCounts: [String: Int] = [:]
+
     /// Turns on Chromium's Extensions.actionUpdated (extensions-action-updates.patch): extensions' own icons
     /// (chrome.action.setIcon), titles and badges, for every tab or for one, reach ExtensionStore.
     /// Chromium first reports what each extension has set so far.
@@ -326,6 +329,7 @@ final class ExtensionActions {
 
     private func actionUpdated(_ params: String) {
         guard let update = ExtensionActionUpdate(params: Data(params.utf8)) else { return }
+        actionUpdateCounts[update.extensionID, default: 0] += 1
         guard let target = update.targetID else { return ExtensionStore.shared.applyActionUpdate(update, tab: nil) }
         if let tab = tabsByPageTarget[target] { return ExtensionStore.shared.applyActionUpdate(update, tab: tab) }
         guard !foreignPageTargets.contains(target) else { return }

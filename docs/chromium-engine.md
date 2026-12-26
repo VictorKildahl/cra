@@ -722,7 +722,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `+[CraEngineRuntime editTabGroup:title:color:addingPages:removingPages:]` changes a group's title and colour and
     takes pages in and out through the Browser's own TabStripModel, so an extension hears of it as of a change in
     Chrome's tab strip (chrome.tabGroups.onUpdated and onRemoved, chrome.tabs.onUpdated with `groupId`). No patch. The
-    app calls nothing yet, so nothing changes until it does; it checks `respondsToSelector:` first.
+    app (`EngineTabGroups`) checks `respondsToSelector:` first. Scenario `tab-group-edits-reach-extension`.
 - 24 Dec 2026: **engine-159.0.8154.113-22**: Zingzy's three speed changes (#2231, #2635, #2636), and the app hears when
   graphics fall back to the CPU (#2637).
   - `cra-hidden-compositor-cap.patch`: at most two hidden pages keep a compositor, the ones hidden last. The others give
@@ -782,3 +782,37 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - `cra-tab-indexes-extensions.patch` counts them all the same way (`ExtensionTabUtil::CraShownIndex`, and
     `CraStripIndex` for the way back), `onAttached` and `onDetached` as well, and `chrome.windows` no longer lists the
     blank page among a window's tabs. Scenario `extension-tab-moves-index`.
+- 25 Dec 2026: **engine-159.0.8154.113-28**: Zingzy's cheaper checks for dark websites, Boost colours and extension
+  buttons (#2665).
+  - `cra-dark-site-own-theme.patch`: whether a dark page is dark of its own is checked after restyles as before, at first
+    every 250 ms, then slower, 1500 ms at most, while nothing changes. A new background, size or element at the five
+    points starts over. The page's size comes from its view, so a style update no longer lays the page out.
+    `cra-dark-page-frames.patch` tells the frames only when the answer changed. Scenario
+    `dark-websites-delayed-light-app`.
+  - `cra-dark-site-own-theme.patch`, a flash without end (X DM, LinkedIn): force dark makes the used color scheme dark, so
+    `light-dark()` and system colours compute dark with it. LinkedIn's body, `light-dark(#f4f2ee, #000)`, was taken for a
+    dark look of its own, force dark went off, the body turned light, force dark came back on. `TryOwnDarkLook` now turns
+    force dark off and looks at the page again in one task, before anything paints, and turns it back on when the dark
+    went with it. Scenario `dark-websites-light-dark`: the body changed colour 551 times in 3 s on -27.
+  - `cra-boost-tint.patch`: the tint is parsed once per page and change. Plain shapes get their colour worked out on the
+    CPU, with the same result as the filter; text keeps the filter, as colour emoji ignore a colour. Scenario
+    `boost-tint-emoji`.
+  - `extensions-action-updates.patch`: an extension's icon is encoded once, and setting the same icon again sends nothing.
+    Scenario `extension-action-same-icon`.
+  - `+[CraEngineRuntime setArguments:]`: Cra hands Chromium its command line without the `--remote-debugging-port` and
+    `--remote-debugging-pipe` someone started the everyday profile with (`ChromiumArguments`, #2658). What follows a
+    `--` now goes after Cra's own switches, which Chromium otherwise took as addresses. Scenario
+    `remote-debugging-everyday-profile`.
+- 25 Dec 2026: **engine-159.0.8154.113-29**: an agent's hidden tab no longer brings Cra in front of the app in use (#2714,
+  gwsbhqt's #2713). `bridge.mm` only, no patch.
+  - Chromium shows a new tab's window with `activateIgnoringOtherApps:`, and Cra's window for it is one nobody sees. That
+    window now has activation independence, as a panel that doesn't activate, until DevTools take it over.
+  - A pop-up from an agent's page that has no tab is dropped in `LinkOpen`: nothing in Cra could take it.
+  - A tab a user's page or an extension opens in front still brings Cra forward, asked for by the app
+    (`TabActivationRaise.newTabBringsCraForward`). Scenarios `agent-tabs-behind` and `new-tab-brings-cra-forward`.
+- 26 Dec 2026: **engine-159.0.8154.113-30**: a page that fades in shows as its fade starts, not 4 s later (#2818).
+  `cra-paint-holding.patch` only.
+  - Chromium counts nothing drawn at opacity 0 as a contentful paint, so a page whose whole content fades in from 0
+    (squig.link) kept #2070's hold on, and a fade doesn't start before its first frame is shown. Content drawn at
+    opacity 0 while its opacity is animating now ends the hold; content that stays see-through still waits. Scenario
+    `page-fades-in-at-once`.

@@ -360,6 +360,14 @@ extension AppDelegate {
             CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
             return true
         }
+        // windowEdge=point (#2747): the same of the browser window's right edge, "window edge point: <x> <y>", for
+        // scenario.sh's `drag window-edge`.
+        if dict["windowEdge"] != nil {
+            guard let w = main.window, let top = NSScreen.screens.first?.frame.maxY
+            else { CraLog.note("window edge point: none"); return true }
+            CraLog.note("window edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            return true
+        }
         // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest
         // without &window) back to the front: the empty strip of its bar under the address (the press moves the
         // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>". littleSpot=peek: the middle of the shown Peek's page (#2594).
@@ -586,6 +594,41 @@ extension AppDelegate {
                 }
             }
             CraLog.note("titlebar zoom targets \(label): \(found.isEmpty ? "none" : found.joined(separator: ","))")
+            return true
+        }
+        // paneBarTitlebarDrag=<label> (#2711): for every visible pane's toolbar, whether it excludes itself from
+        // AppKit's title-bar window-move region and whether WindowServer's drag region still covers an empty spot on it.
+        if let label = dict["paneBarTitlebarDrag"] {
+            guard let w = main.window, let frameView = w.contentView?.superview else {
+                CraLog.note("pane bar titlebar drag \(label): no window"); return true
+            }
+            w.layoutIfNeeded()
+            w.displayIfNeeded()
+            let dragSel = NSSelectorFromString("_shouldZoomInDragRegionAtLocation:")
+            let inDragRegion: (NSPoint) -> Bool = { p in
+                guard let method = class_getInstanceMethod(NSWindow.self, dragSel) else { return false }
+                let fn = unsafeBitCast(method_getImplementation(method), to: (@convention(c) (NSWindow, Selector, NSPoint) -> Bool).self)
+                return fn(w, dragSel, p)
+            }
+            var excluded: [String] = []
+            var dragRegion: [String] = []
+            for card in main.shell.paneCards {
+                guard let bar = card.toolbarHost as? PaneToolbarView, !bar.isHiddenOrHasHiddenAncestor else { continue }
+                let y = bar.bounds.midY
+                let emptyX = stride(from: bar.bounds.maxX - 12, to: bar.bounds.minX, by: -4).first { x in
+                    let p = bar.convert(NSPoint(x: x, y: y), to: nil)
+                    return frameView.hitTest(frameView.convert(p, from: nil)) === bar
+                }
+                guard let x = emptyX else {
+                    excluded.append("?")
+                    dragRegion.append("?")
+                    continue
+                }
+                let excl = titlebarExclusion(of: bar)
+                excluded.append(excl.map { !$0.isEmpty && $0.contains(NSPoint(x: x, y: y)) } == true ? "1" : "0")
+                dragRegion.append(inDragRegion(bar.convert(NSPoint(x: x, y: y), to: nil)) ? "1" : "0")
+            }
+            CraLog.note("pane bar titlebar drag \(label): panes=\(excluded.count) excluded=\(excluded.joined(separator: ",")) dragRegion=\(dragRegion.joined(separator: ","))")
             return true
         }
         // sidebarDoubleClick=<label>&on=<key> (#1671): a double click on the sidebar header's button for <key> (back,

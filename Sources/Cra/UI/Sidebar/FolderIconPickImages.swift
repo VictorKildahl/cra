@@ -32,7 +32,7 @@ extension FolderIconPick {
 
     @MainActor private static func systemImage(_ name: String) -> NSImage? {
         if let image = systemImages[name] { return image }
-        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold).applying(.init(paletteColors: [.black]))
+        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold).applying(.preferringMonochrome())
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config),
               symbol.size.width > 0, symbol.size.height > 0 else { return nil }
         // A symbol's image size includes its padding, so it fits and centres by what it draws: about 15 of the 16 pt,

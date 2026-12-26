@@ -18,6 +18,9 @@ import Foundation
 /// Cra adds Install Page as App… after Save Page As (Discussion #470; Victor asked for it in the menu, 4 Dec 2026).
 /// Arc had no such row; Chrome keeps it beside Save Page As in its "Cast, save and share" menu.
 ///
+/// Close Group, after Close Tab, is Cra's own too: only while Open folders on cards is on (TabGroupEdits.cardsActions), so
+/// the menu is Arc's with cards off.
+///
 /// Arc also carries New Note, Archive Tab and Send to Dia as hidden rows; they never show, so
 /// Cra leaves them out. Arc keeps New Space… in the Spaces menu and New Folder… in Tabs.
 public enum FileMenu {
@@ -25,14 +28,14 @@ public enum FileMenu {
         ["newTab", "newWindow", "newBlankWindow", "newIncognitoWindow", "newLittleWindow", "reopenClosedTab"],
         ["editURL"],
         ["newProfile", "newEasel"],
-        ["closeWindow", "closeTab"],
+        ["closeWindow", "closeTab", "closeGroup"],
         ["share", "capturePage", "captureFullPage", "capturePortrait", "savePageAs", "installApp", "print"],
     ]
 
     /// Whether a row shows. Arc hides Close Tab while no tab is selected (its window shows the
-    /// command bar over an empty page); ⌘W still closes the window then.
-    public static func shows(_ id: String, tabSelected: Bool) -> Bool {
-        id == "closeTab" ? tabSelected : true
+    /// command bar over an empty page); ⌘W still closes the window then. Close Group shows only on cards.
+    public static func shows(_ id: String, tabSelected: Bool, cards: Bool) -> Bool {
+        id == "closeTab" ? tabSelected : TabGroupEdits.offers(action: id, cards: cards)
     }
 
     /// What ⌘W (Close Tab, Arc's "Close current tab or window") closes.
@@ -50,7 +53,7 @@ public enum FileMenu {
     }
 
     /// The rows that show, in sections, as the menu draws them.
-    public static func shown(tabSelected: Bool) -> [[String]] {
-        sections.map { $0.filter { shows($0, tabSelected: tabSelected) } }.filter { !$0.isEmpty }
+    public static func shown(tabSelected: Bool, cards: Bool = false) -> [[String]] {
+        sections.map { $0.filter { shows($0, tabSelected: tabSelected, cards: cards) } }.filter { !$0.isEmpty }
     }
 }

@@ -91,6 +91,44 @@ def follow_worker(sock):
                                       filter=[{"type": "tab", "exclude": True}, {}])))
 
 
+def exercise_targets(sock, close_browser=False):
+    count = 200
+
+    def ask(method, **params):
+        nonlocal count
+        count += 1
+        send(sock, {"id": count, "method": method, "params": params})
+        while True:
+            message = json.loads(read_message(sock))
+            if message.get("id") == count:
+                if "error" in message:
+                    raise RuntimeError(f"{method}: {message['error']}")
+                return message.get("result", {})
+
+    try:
+        t1 = ask("Target.createTarget", url="about:blank")["targetId"]
+        ask("Target.activateTarget", targetId=t1)
+        ctx = ask("Target.createBrowserContext")["browserContextId"]
+        t2 = ask("Target.createTarget", url="about:blank", browserContextId=ctx)["targetId"]
+        ask("Target.activateTarget", targetId=t2)
+        ask("Target.closeTarget", targetId=t2)
+        ask("Target.closeTarget", targetId=t1)
+        ask("Target.disposeBrowserContext", browserContextId=ctx)
+        say("targets ok")
+        if close_browser:
+            count += 1
+            send(sock, {"id": count, "method": "Browser.close"})
+            try:
+                while True:
+                    if json.loads(read_message(sock)).get("id") == count:
+                        break
+            except (EOFError, OSError):
+                pass
+            say("close sent")
+    except Exception as exc:
+        say(f"targets error: {exc}")
+
+
 def main():
     server = port_file(sys.argv[1])
     if not server:
@@ -115,6 +153,8 @@ def main():
         say("connected " + json.loads(read_message(sock))["result"]["product"])
         if "worker" in sys.argv[3:]:
             follow_worker(sock)
+        if "targets" in sys.argv[3:] or "targets-close" in sys.argv[3:]:
+            exercise_targets(sock, close_browser="targets-close" in sys.argv[3:])
         if "hold" in sys.argv[3:]:
             sock.settimeout(None)
             while sock.recv(65536):

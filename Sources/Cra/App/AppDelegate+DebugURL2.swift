@@ -97,7 +97,7 @@ extension AppDelegate {
         }
         // easels=list: the easels Library ▸ Easels and the capture menu list, the latest edited first;
         // easels=open (as=<label>): what the open easel shows and what its file holds; easels=tiles: how many
-        // tiles Library ▸ Easels shows.
+        // tiles Library ▸ Easels shows; easels=titles (as=<label>): the names on them.
         if let what = dict["easels"] {
             if what == "tiles" {
                 // The tiles Library ▸ Easels shows now.
@@ -105,6 +105,13 @@ extension AppDelegate {
                     (view is EaselTile && !view.isHiddenOrHasHiddenAncestor ? 1 : 0) + view.subviews.reduce(0) { $0 + count(in: $1) }
                 }
                 CraLog.note("easel tiles: \(main.window?.contentView.map(count(in:)) ?? 0)")
+            } else if what == "titles" {
+                // The names on those tiles, in order.
+                func titles(in view: NSView) -> [String] {
+                    if let tile = view as? EaselTile { return tile.isHiddenOrHasHiddenAncestor ? [] : [tile.accessibilityLabel() ?? ""] }
+                    return view.subviews.flatMap(titles(in:))
+                }
+                CraLog.note("easel tile titles\(dict["as"].map { " " + $0 } ?? ""): \(main.window?.contentView.map(titles(in:))?.joined(separator: "|") ?? "")")
             } else if what == "open", let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
                 let id = canvas.document.id
                 // as=<label> names the line, for a scenario that reads the easel more than once (#680).
@@ -344,6 +351,8 @@ extension AppDelegate {
             return true
         }
         // mcpScripts=on|off: Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
+        // mcpUploadsWrite=1|0: page_upload writes its copies out instead of cloning them, as for a file on another disk.
+        if let on = dict["mcpUploadsWrite"] { MCPTransfers.writesUploads = on == "1"; return true }
         if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return true }
         // mcpApprovesAgents=on|off: Settings ▸ AI ▸ Agents ▸ Approve local agents without asking.
         if let approve = dict["mcpApprovesAgents"] { MCPServer.shared.approvesAgents = approve == "on"; return true }
@@ -1000,6 +1009,8 @@ extension AppDelegate {
         // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
         // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
         if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return true }
+        // customFullScreenEntry=1: ⌘N's window from one in full screen goes in as on macOS 27, with Cra's own transition.
+        if let v = dict["customFullScreenEntry"] { MainWindowController.customEntryForTests = v == "1"; return true }
         // failFullScreenEntry=<n> (#1289): AppKit fails the next n of Cra's own full-screen entries, as macOS 27 failed
         // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
@@ -1052,6 +1063,14 @@ extension AppDelegate {
         // importPrivacy=<label>: the import window goes to its privacy step and logs the width each row wants on one
         // line, and the rows that take a second one.
         if let label = dict["importPrivacy"] { CraLog.note("import privacy \(label): \(main.debugImportPrivacy())"); return true }
+        // importPrivacyTick=standard|strict|sharing|read (#2694): a click on that row of the privacy step, then
+        // "import privacy tick <row>: ticked=… blocking=…", the second as Settings ▸ Privacy has it.
+        if let row = dict["importPrivacyTick"] {
+            let ticked = main.debugImportPrivacyTick(row)
+            let level = store.settings.adBlockingChoice.map { "\($0)" } ?? "off"
+            CraLog.note("import privacy tick \(row): \(ticked) blocking=\(level)")
+            return true
+        }
         // importDefaultBrowser=show|continue|read (#1962): the onboarding's default browser step, its Continue with
         // nothing ticked that asks macOS (the press that restarted the Dock before), then
         // "import default browser <action>: step=… applying=… error=…".

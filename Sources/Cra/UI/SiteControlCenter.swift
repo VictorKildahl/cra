@@ -793,25 +793,28 @@ private final class SiteExtensionTile: SiteTile {
     var ringed = false {
         didSet {
             guard ringed != oldValue else { return }
-            ring.isHidden = !ringed
+            if ringed {
+                let r = CALayer()
+                r.borderWidth = 2
+                r.borderColor = colors.accent.cgColor
+                r.cornerRadius = 8
+                r.cornerCurve = .continuous
+                r.frame = bounds.insetBy(dx: -1, dy: -1)
+                layer?.addSublayer(r)
+                ring = r
+            } else {
+                ring?.removeFromSuperlayer()
+                ring = nil
+            }
             setAccessibilityValue(ringed ? L10n.tr("Selected") : nil)
         }
     }
 
-    private lazy var ring: CALayer = {
-        let r = CALayer()
-        r.borderWidth = 2
-        r.borderColor = colors.accent.cgColor
-        r.cornerRadius = 8
-        r.cornerCurve = .continuous
-        r.isHidden = true
-        layer?.addSublayer(r)
-        return r
-    }()
+    private var ring: CALayer?
 
     override func layout() {
         super.layout()
-        ring.frame = bounds.insetBy(dx: -1, dy: -1)
+        ring?.frame = bounds.insetBy(dx: -1, dy: -1)
     }
 
     private var badgeShown: Bool?

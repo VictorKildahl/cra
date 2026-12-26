@@ -19,6 +19,8 @@ enum PageHostWindowsTests {
 
         plainHostBecomesTheStrip()
         hostWhoseLayoutNeedsMoreRoomKeepsIt()
+        hostWithNoWindowIsFittedOnce()
+        hostMovingBetweenSameSizedWindowsStaysAStrip()
 
         print("Page host windows: \(checks) checks passed")
     }
@@ -93,6 +95,68 @@ enum PageHostWindowsTests {
                && s2.minX - w2.minX == PageHostStrip.edgeClearance && w2.maxX - s2.maxX == PageHostStrip.edgeClearance,
                "after the window resizes the host follows it, 40 pt tall: \(s2) in \(w2)")
         browser.removeChildWindow(host)
+        host.orderOut(nil)
+    }
+
+    /// The bridge moves the host to another Cra window in three steps (PageHost::FollowWindow): off the old window, laid
+    /// over the new one's frame, then added to it. In the middle step it has no window, and the strip was worked out from
+    /// the host's own frame. A host that keeps a size (hostWhoseLayoutNeedsMoreRoomKeepsIt) never got to a frame that
+    /// was its own strip, so each fit moved it 8 pt on and asked for the next until the stack ran out (1.0.4).
+    // promise: crash-page-host-no-window
+    @MainActor
+    private static func hostWithNoWindowIsFittedOnce() {
+        let first = window(.resizable), second = window(.resizable, at: NSRect(x: -12000, y: -10000, width: 900, height: 600))
+        let host = window([], at: NSRect(x: -9000, y: -9000, width: 400, height: 300))
+        let content = NSView()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        host.contentView!.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: host.contentView!.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: host.contentView!.trailingAnchor),
+            content.topAnchor.constraint(equalTo: host.contentView!.topAnchor),
+            content.bottomAnchor.constraint(equalTo: host.contentView!.bottomAnchor),
+            content.heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
+            content.widthAnchor.constraint(greaterThanOrEqualToConstant: 1100),
+        ])
+        CraEngineRuntime.pageWindows.append(host)
+        host.setFrame(first.frame, display: false)
+        first.addChildWindow(host, ordered: .above)
+        settle()
+        expect(host.frame.width == 1100 && host.frame.height == 40, "the host keeps what its layout needs: \(host.frame)")
+
+        first.removeChildWindow(host)
+        host.setFrame(second.frame, display: false)
+        let between = host.frame
+        settle()
+        expect(host.frame == between, "with no window the host stays where it was put: \(host.frame), was \(between)")
+        second.addChildWindow(host, ordered: .above)
+        settle()
+        let w = second.frame, s = host.frame
+        expect(s.minX - w.minX == PageHostStrip.edgeClearance && w.maxY - s.maxY == PageHostStrip.edgeClearance
+               && s.height == 40 && s.width == 1100, "it lies near the next window's top left: \(s) in \(w)")
+        second.removeChildWindow(host)
+        host.orderOut(nil)
+    }
+
+    /// Two Cra windows with the same frame (both full screen, say) and quick switches between them: laying the host over
+    /// the next window isn't its layout growing back, so it doesn't learn the whole window's size, which put it over the
+    /// whole window for screenshot apps again (#346) and set up the crash above.
+    // promise: crash-page-host-no-window
+    @MainActor
+    private static func hostMovingBetweenSameSizedWindowsStaysAStrip() {
+        let windows = [window(.resizable), window(.resizable)]
+        let host = window([], at: NSRect(x: -9000, y: -9000, width: 400, height: 300))
+        CraEngineRuntime.pageWindows.append(host)
+        for i in 0..<6 {
+            let next = windows[i % 2]
+            host.parent?.removeChildWindow(host)
+            host.setFrame(next.frame, display: false)
+            next.addChildWindow(host, ordered: .above)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        settle()
+        expect(host.frame == PageHostStrip.frame(over: windows[1].frame), "the host is still the 1 pt strip: \(host.frame)")
+        host.parent?.removeChildWindow(host)
         host.orderOut(nil)
     }
 

@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var main: MainWindowController! {
         mainWindows.first { $0.windowID == store.activeWindowID } ?? mainWindows.first
     }
+    let isHeadless = HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)
     private var bootstrapped = false
     /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
     var fullScreenSpacesBaseline = 0
@@ -92,9 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func bootstrapIfNeeded() {
         guard !bootstrapped else { return }
         bootstrapped = true
-        // An installed site's app opened on its own starts Cra with no Dock icon (#2334); main.swift set it so already.
-        inDock = MenuBarMode.showsInDockAtLaunch(startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments))
-        NSApp.setActivationPolicy(inDock ? .regular : .accessory)
+        // An installed site's app starts with no Dock icon (#2334), and headless launches stay prohibited; main.swift set it already.
+        let launchPolicy = HeadlessLaunch.activationPolicyAtLaunch(
+            headless: isHeadless,
+            startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments))
+        inDock = launchPolicy == .regular
+        switch launchPolicy {
+        case .regular: NSApp.setActivationPolicy(.regular)
+        case .accessory: NSApp.setActivationPolicy(.accessory)
+        case .prohibited: NSApp.setActivationPolicy(.prohibited)
+        }
         // A crash on an Objective-C exception names it in the report: macOS 27 drops it from views that throw in
         // layout (crash-window-layout-exception).
         if !craInstallExceptionDiagnostics() { CraLog.note("crash reports: AppKit's _crashOnException: changed, exceptions go unnamed") }
@@ -150,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if last { CraWindow.stayBehindWhileComingForward = false; self.pipActivationBehind = nil }
             }
         }
+        PictureInPictureChrome.shared.tucksAway = { [unowned self] in store.settings.pictureInPictureTucksAway }
         PictureInPictureChrome.shared.windowsTakeKeysAgain = { CraWindow.stayBehindWhileComingForward = false }
         // macOS calls a window visible as a swipe to its Space starts, when it is still off the displays: a slow swipe
         // can outlast the second look, so the windows look once more when the swipe has ended (#2394).
@@ -282,16 +291,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // LaunchServices, a plain one too.
         let launch = LaunchStart.launch(firstRun: needsOnboarding, automaticUpdate: SoftwareUpdater.shared.launchedByAutoUpdate,
                                         withLinks: !pendingURLs.isEmpty,
-                                        byWebApp: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments))
+                                        byWebApp: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments),
+                                        headless: isHeadless)
         // A web app's launcher started Cra to run its app (#2072): only the app's window comes up, as with Safari's and
-        // Chrome's web apps. The browser windows wait, hidden, until Cra is asked for (showWindowsHeldBack). Decided
-        // before any window is made, so nothing orders one in on the way.
-        windowsHeldBack = !LaunchStart.showsBrowserWindows(launch)
+        // Chrome's web apps. The browser windows wait, hidden, until Cra is asked for (showWindowsHeldBack). Headless
+        // launches keep no windows either, without using the web-app wait timer.
+        windowsHeldBack = LaunchStart.waitsForWebApp(launch)
         // A launcher's start that shows windows after all (onboarding, a link with it) is in the Dock as any start.
-        if !windowsHeldBack { leaveMenuBarForWindow() }
-        // The apps open, so a quit leaves them running and Cra goes once the last one closes (#2334).
-        InstalledAppLaunchers.shared.changed = { [weak self] count in self?.appLaunchersChanged(count) }
-        InstalledAppLaunchers.shared.start()
+        if LaunchStart.showsBrowserWindows(launch) { leaveMenuBarForWindow() }
+        if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) {
+            // The apps open, so a quit leaves them running and Cra goes once the last one closes (#2334).
+            InstalledAppLaunchers.shared.changed = { [weak self] count in self?.appLaunchersChanged(count) }
+            InstalledAppLaunchers.shared.start()
+        }
         // The launcher that started Cra ended before Cra could see it (its app quit at once): nothing would show Cra or
         // end it (#2334).
         if windowsHeldBack {
@@ -332,7 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A window quit in full screen goes back there before it is on screen, as ⌘N's new window does (#1318). Shown
         // windowed first, it got a Space of its own on macOS 27 that the entry then left behind: a black "Cra" in Mission
         // Control for each such window, every launch (#1467).
-        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0, restoring: !needsOnboarding) }
+        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0, restoring: !needsOnboarding && !isHeadless) }
         followKeyWindow()
         observeFlippingRows()
         observeUpdateNotice()
@@ -341,6 +353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if needsOnboarding {
             isOnboarding = true
             main.showImport(firstRun: true)
+        } else if isHeadless {
+            CraLog.note("launch: headless mode, skipping browser windows")
         } else if windowsHeldBack {
             // Hidden, as the launcher starts Cra (NSWorkspace's hides) and as `open -j` would: a window that a page
             // orders in on the way (its Chrome window attached to the browser window) stays off screen too.
@@ -351,10 +365,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // As ⌘T: the command bar makes the new tab, Esc leaves the window empty.
             if startOnNewTab { DispatchQueue.main.async { [weak self] in self?.main.openCommandBar(.newTab) } }
         }
-        installKeyFallbackMonitor()
-        installSideButtonKeyMonitor()
+        if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) {
+            installKeyFallbackMonitor()
+            installSideButtonKeyMonitor()
+            handoff.start()
+        }
         installCommandFileWatcher()
-        handoff.start()
         MCPServer.shared.start(app: self)
         composition.startPeriodicWork(autoArchived: { [weak self] in self?.noteAutoArchived($0) }) { [weak self] in self?.sleepIdleTabs() }
         composition.sync.keybindingsChanged = { [weak self] in self?.bindings.reloadOverrides() }
@@ -384,19 +400,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.secondsSinceInput = {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         }
-        SharingService.shared.start(store: store, clock: composition.clock)
+        if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) {
+            SharingService.shared.start(store: store, clock: composition.clock)
+        }
         observeSystemWake()
         observeMemoryPressure()
         logSidebarProblems()
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
-        startNotifyMe()
+        if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) { startNotifyMe() }
         // What shows nothing at launch starts on the main thread's next turn, so it doesn't hold up the first window.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            ChromiumDockTile.install()
-            SoftwareUpdater.shared.start(app: self)
-            ScreenshotWatcher.shared.start(store: self.store)
-            DownloadsFolderWatcher.shared.start(store: self.store)
+            if HeadlessLaunch.enablesDesktopServices(headless: self.isHeadless) {
+                ChromiumDockTile.install()
+                SoftwareUpdater.shared.start(app: self)
+                ScreenshotWatcher.shared.start(store: self.store)
+                DownloadsFolderWatcher.shared.start(store: self.store)
+            }
             let mirror = SidebarBookmarksMirror(store: self.store)
             self.bookmarksMirror = mirror
             if self.bookmarksEngineReady { mirror.engineReady() }
@@ -424,10 +444,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.store.takeWholeHistory(atLaunch: true) }
         // A restart into an update while the user was away leaves the front app alone, and a Cra an agent's bridge
         // opened stays hidden (MCPAgentLaunch.activatesAtLaunch, #1570).
-        if windowsHeldBack {
+        if isHeadless {
+            CraLog.note("launch: headless mode, staying in the background")
+        } else if windowsHeldBack {
             CraLog.note("launch: opened for a web app, left hidden in the background")
         } else if MCPAgentLaunch.activatesAtLaunch(environment: ProcessInfo.processInfo.environment, measured: HitchMonitor.background,
-                                                   autoUpdate: SoftwareUpdater.shared.launchedByAutoUpdate) {
+                                                   autoUpdate: SoftwareUpdater.shared.launchedByAutoUpdate, headless: isHeadless) {
             NSApp.activate(ignoringOtherApps: true)
         } else if ProcessInfo.processInfo.environment[MCPAgentLaunch.environmentKey] == "1" {
             CraLog.note("launch: opened by an agent, left hidden in the background")
@@ -463,7 +485,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         AppLinkPrompt.install()
         CraBrowser.installViewSourceHandler()
         let dropsStartUpPage = { [weak self] (url: String, profile: String?) -> Bool in
-            guard let self, let pages = self.startUpPages,
+            guard let self, HeadlessLaunch.dropsExtensionStartUpPages(headless: self.isHeadless),
+                  let pages = self.startUpPages,
                   pages.drops(profile: profile, at: Date(), alreadyOpen: self.store.allTabs().contains(where: { $0.tab?.url == url })) else { return false }
             NSLog("Cra: dropped start-up page from an extension (%@): %@", profile ?? "off the record", url)
             return true
@@ -481,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         CraEngineRuntime.setStrayPageHandler { [weak self] url, profile in
             Task { @MainActor in
-                guard let self, !dropsStartUpPage(url, profile) else { return }
+                guard let self, !self.isHeadless, !dropsStartUpPage(url, profile) else { return }
                 switch StrayPagePlacement.place(profile: profile) {
                 case .incognitoWindow:
                     // Off the record (a ⇧-clicked link in an incognito window): it stays in incognito (#907).
@@ -500,10 +523,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // extension got back is the tab that loads (#292). Declined (a dropped start-up page, an
         // options page already open), it goes to Chrome's window and the stray page handler.
         CraEngineRuntime.setExtensionTabHandler { [weak self] url, profile, background, opener in
-            MainActor.assumeIsolated {
+            MainActor.assumeIsolated { () -> CraBrowser? in
                 // A cra: address never opens from a page or an extension, as BrowserManager drops page popups to one.
-                guard let self, !url.lowercased().hasPrefix("cra:"),
-                      !dropsStartUpPage(url, profile) else { return nil }
+                guard let self, !url.lowercased().hasPrefix("cra:") else { return nil }
+                if self.isHeadless {
+                    let window = self.headlessHostWindow(offTheRecord: profile == nil, opener: opener)
+                    let tab = self.store.createTab(url: url, select: false, window: window.windowID)
+                    return window.browsers.makePopupHost(for: tab.id, opener: opener)
+                }
+                guard !dropsStartUpPage(url, profile) else { return nil }
                 // Off the record (an extension allowed in incognito opening a tab from an incognito window): it stays in
                 // incognito, as in Chrome (#1066).
                 let openerWindow = opener.flatMap { o in self.mainWindows.first { $0.browsers.tabID(of: o) != nil } }
@@ -552,6 +580,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if !background && opened.forward {
                     controller.browsers.show(opened.tab, focus: true)
                     controller.showWindow(nil)
+                    // Chromium's hidden window doesn't bring Cra forward for it (#2714).
+                    if TabActivationRaise.newTabBringsCraForward(behind: background, appActive: NSApp.isActive, openedByAgent: false,
+                                                                 headless: self.isHeadless) {
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
                 }
                 return host
             }
@@ -559,10 +592,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // chrome.tabs.group: an extension's group shows as a group in Today on Open folders on cards (EngineTabGroups).
         EngineTabGroups.shared.install(store: store, tabID: { [weak self] page in
             self?.mainWindows.lazy.compactMap { $0.browsers.tabID(of: page) }.first
-        }, hasPage: { [weak self] in self?.runtime(for: $0) != nil })
+        }, page: { [weak self] in self?.runtime(for: $0)?.browser })
         CraEngineRuntime.setRelaunchHandler { [weak self] urls in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, !self.isHeadless else { return }
                 // Each URL decides what to raise: a Little Window keeps the main
                 // window where it is (Arc), cra://action/… keeps the key window.
                 if urls.isEmpty {
@@ -573,10 +606,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 for u in urls { self.openExternalURL(u) }
             }
         }
-        watchGraphicsFallback()
+        if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) { watchGraphicsFallback() }
         let urls = pendingURLs
         pendingURLs = []
-        for u in urls { openExternalURL(u) }
+        if !isHeadless {
+            for u in urls { openExternalURL(u) }
+        }
         Perf.phase("windowsShown")
     }
 
@@ -637,7 +672,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) var isOnboarding = false
 
     var needsOnboarding: Bool {
-        !store.settings.hasSeenImportPrompt && store.allTabs().count <= 2
+        HeadlessLaunch.needsOnboarding(hasSeenImportPrompt: store.settings.hasSeenImportPrompt,
+                                       tabCount: store.allTabs().count,
+                                       arguments: CommandLine.arguments)
     }
 
     /// End of the import flow. Onboarding counts as done only here, so quitting halfway
@@ -998,6 +1035,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A tab container's folder (#1535) is a profile of its own, so it gets them as well.
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.chromiumFolders ?? []) }
         observeChanges(of: { [store] in store.chromiumFolders }) { _ in ExtensionStore.shared.pushManagedExtensions() }
+        ExtensionStore.shared.installedChanged = { [weak self] before, now in self?.extensionsChanged(before: before, now: now) }
     }
 
     /// Chromium's secure DNS setting (Settings > Privacy, chrome://settings/security), left on
@@ -1346,6 +1384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard !isHeadless else { return }
         for u in urls {
             if bootstrapped { openExternalURL(u.absoluteString) } else { pendingURLs.append(u.absoluteString) }
         }
@@ -1357,6 +1396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// of Cra's is on screen (ReopenWindow). Not AppKit's hasVisibleWindows: it counts panels and Picture in Picture,
     /// which leave nothing to come back to.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !isHeadless else { return false }
         leaveMenuBarForWindow()
         showWindowsHeldBack("reopen")
         if main?.raiseImport() == true { return true }
@@ -1408,37 +1448,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             DragPasteboardPromises.dropBeforeQuit()
             return .terminateNow
         }
-        let source = quitSource()
-        switch MenuBarMode.outcome(enabled: store.settings.keepInMenuBar, source: source, appsOpen: InstalledAppLaunchers.shared.count > 0) {
-        case .stayInMenuBar:
-            quitRequests.answered(quit: false)
-            stayInMenuBar()
-            return .terminateCancel
-        case .stayForApps:
-            let goes = answered(QuitPrompt.beforeStayingForApps(source: source, incognitoDownloadsRunning: DownloadHistory.shared.hasRunningIncognitoDownloads,
-                                                                warnBeforeQuitting: store.settings.warnBeforeQuitting))
-            quitRequests.answered(quit: false)
-            if goes { stayForApps(source) }
-            return .terminateCancel
-        case .quit:
-            break
-        }
-        // Arc asks while a download runs (quitting cancels it); otherwise Arc's "Warn before quitting", on
-        // by default, for ⌘Q (#1999). Restarts skip both (#272).
-        let prompt = quitPrompt(source: source)
-        // Cra in the background for apps that have closed: the question comes in front of the other apps, with Cra's Dock
-        // icon back. macOS may not let Cra take the focus, and behind another window nothing would lead to it (#2334).
-        if source == .appsClosed, prompt != .none {
-            leaveMenuBarForWindow()
-            NSApp.activate(ignoringOtherApps: true)
-            RunLoop.main.perform(inModes: [.common, .modalPanel]) { MainActor.assumeIsolated { AppDialog.presented?.window?.orderFrontRegardless() } }
-        }
-        let quits = answered(prompt)
-        quitRequests.answered(quit: quits)
-        guard quits else {
-            // Keep browsing, asked by a Cra with nothing on screen: the browser comes back, or Cra would run on unseen (#2334).
-            if source == .appsClosed { DispatchQueue.main.async { [weak self] in self?.main.showWindow(nil) } }
-            return .terminateCancel
+        if HeadlessLaunch.promptsOrStaysOnQuit(headless: isHeadless) {
+            let source = quitSource()
+            switch MenuBarMode.outcome(enabled: store.settings.keepInMenuBar, source: source, appsOpen: InstalledAppLaunchers.shared.count > 0) {
+            case .stayInMenuBar:
+                quitRequests.answered(quit: false)
+                stayInMenuBar()
+                return .terminateCancel
+            case .stayForApps:
+                let goes = answered(QuitPrompt.beforeStayingForApps(source: source, incognitoDownloadsRunning: DownloadHistory.shared.hasRunningIncognitoDownloads,
+                                                                    warnBeforeQuitting: store.settings.warnBeforeQuitting))
+                quitRequests.answered(quit: false)
+                if goes { stayForApps(source) }
+                return .terminateCancel
+            case .quit:
+                break
+            }
+            // Arc asks while a download runs (quitting cancels it); otherwise Arc's "Warn before quitting", on
+            // by default, for ⌘Q (#1999). Restarts skip both (#272).
+            let prompt = quitPrompt(source: source)
+            // Cra in the background for apps that have closed: the question comes in front of the other apps, with Cra's Dock
+            // icon back. macOS may not let Cra take the focus, and behind another window nothing would lead to it (#2334).
+            if source == .appsClosed, prompt != .none {
+                leaveMenuBarForWindow()
+                NSApp.activate(ignoringOtherApps: true)
+                RunLoop.main.perform(inModes: [.common, .modalPanel]) { MainActor.assumeIsolated { AppDialog.presented?.window?.orderFrontRegardless() } }
+            }
+            let quits = answered(prompt)
+            quitRequests.answered(quit: quits)
+            guard quits else {
+                // Keep browsing, asked by a Cra with nothing on screen: the browser comes back, or Cra would run on unseen (#2334).
+                if source == .appsClosed { DispatchQueue.main.async { [weak self] in self?.main.showWindow(nil) } }
+                return .terminateCancel
+            }
+        } else {
+            quitRequests.answered(quit: true)
         }
         BrowserHeadersService.shared.clearOnQuit()
         // Before Chromium's NSApplicationWillTerminateNotification, whose AppKit observer would ask a finished drag's
@@ -1691,7 +1735,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func observeMenuBarMode() {
         observeChanges(of: { [store] in store.settings.keepInMenuBar }) { [weak self] on in
             guard let self else { return }
-            if on, menuBarItem == nil, !HitchMonitor.background {
+            if on, menuBarItem == nil, !HitchMonitor.background, HeadlessLaunch.enablesDesktopServices(headless: isHeadless) {
                 menuBarItem = MenuBarItem { [weak self] menu in self?.buildMenuBarItemMenu(menu) }
             } else if !on {
                 menuBarItem?.remove()
@@ -1900,6 +1944,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Any window of Cra's about to show: the Dock icon and the app menu come back first, or the
     /// window would come up in an app macOS treats as menu-bar-only.
     private func leaveMenuBarForWindow() {
+        guard !isHeadless else { return }
         guard !inDock || NSApp.activationPolicy() != .regular else { return }
         inDock = true
         NSApp.setActivationPolicy(.regular)
@@ -2079,6 +2124,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Offscreen host window for CDP-created pages in headless mode: off-the-record targets
+    /// (`Target.createBrowserContext`) stay in an incognito session so their URLs never write to `sidebar.json`.
+    private func headlessHostWindow(offTheRecord: Bool, opener: CraBrowser?) -> MainWindowController {
+        let openerWindow = opener.flatMap { o in mainWindows.first { $0.browsers.tabID(of: o) != nil } }
+        let incognitoIDs = mainWindows.filter(\.isIncognito).map(\.windowID)
+        switch ExtensionTabWindow.place(offTheRecord: offTheRecord,
+                                        openerWindow: openerWindow.map { ($0.windowID, $0.isIncognito) },
+                                        incognitoWindows: incognitoIDs) {
+        case .normal:
+            return useNormalWindow()
+        case .incognito(let id):
+            return mainWindows.first(where: { $0.windowID == id }) ?? useNormalWindow()
+        case .newIncognito:
+            let fromSpace = main.map { $0.focusedSpaceID } ?? store.focusedSpaceID(window: store.lastNormalWindowID)
+            let session = store.addIncognitoWindow(frame: nil, profileID: store.profileID(space: fromSpace))
+            let controller = MainWindowController(app: self, session: session, restoring: false)
+            mainWindows.append(controller)
+            return controller
+        }
+    }
+
     @discardableResult
     func useNormalWindow() -> MainWindowController {
         if main.isStandalone, let normal = mainWindows.first(where: { $0.windowID == store.lastNormalWindowID })
@@ -2219,8 +2285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             c.showWindow(TestScreen.newWindowPresentation(background: HitchMonitor.background,
                                                           existingFrontmostWindowNumber: existingFrontmost))
         }
-        // A background test instance (CRA_TEST_BACKGROUND) never comes to the front.
-        if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+        // A background test instance (CRA_TEST_BACKGROUND) or headless launch never comes to the front.
+        if !HitchMonitor.background && !isHeadless { NSApp.activate(ignoringOtherApps: true) }
         if !inFullScreen { then?(c) }
         return c
     }
@@ -2719,7 +2785,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "readerMode": return keyLittleWindow == nil && store.selectedTabID != nil
         case "closeTab":
             // Arc shows Close Tab only while a tab is selected; ⌘W still closes the window (#279).
-            item.isHidden = !FileMenu.shows("closeTab", tabSelected: store.selectedTabID != nil)
+            item.isHidden = !FileMenu.shows("closeTab", tabSelected: store.selectedTabID != nil, cards: store.settings.folderCards)
+        case "closeGroup":
+            item.isHidden = !FileMenu.shows("closeGroup", tabSelected: store.selectedTabID != nil, cards: store.settings.folderCards)
+            return keyLittleWindow == nil && store.selectedTabID.flatMap { store.groupToClose(with: $0) } != nil
         case "newProfile": return !main.isIncognito
         case "clearArchive": return !store.archive.isEmpty
         case "resetSpaceTabs": return !main.isStandalone
@@ -2849,7 +2918,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // window's (FileMenu.shows, #644). When a shared shortcut chose a command behind a menu bar
             // item (e.g. New Group with Tab over Find Next on ⌘G, #2368), skip the menu bar so the earlier
             // item does not steal the key.
-            let rowHidden = !FileMenu.shows(action.id, tabSelected: self.store.selectedTabID != nil)
+            let rowHidden = !FileMenu.shows(action.id, tabSelected: self.store.selectedTabID != nil, cards: self.store.settings.folderCards)
             if !rowHidden, !resolved.bypassesMenuBar, NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return nil }
             // A dimmed row's key goes on to an extension that has it, as in Arc: Obsidian Web Clipper's ⌘⇧O in a
             // browser window, where Show Little Window "Open In" Menu can't run (#744).
@@ -3023,6 +3092,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// A page's own input has the key, not one of Cra's fields.
     private func pageFieldHasKey(in window: NSWindow?) -> Bool {
+        // Safari's engine: WebKit gives its view an input context only while something editable has the focus.
+        if let web = window?.firstResponder as? CraWebView { return web.inputContext != nil }
         guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
               view.responds(to: NSSelectorFromString("textInputType")) else { return false }
         return (view.value(forKey: "textInputType") as? Int ?? 0) != 0
@@ -3066,7 +3137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Typing: an extension's shortcut always holds ⌘, ⌥ or ⌃.
         guard !event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
         let action = bindings.action(for: event)
-        let hidden = action.map { !FileMenu.shows($0.id, tabSelected: store.selectedTabID != nil) } ?? false
+        let hidden = action.map { !FileMenu.shows($0.id, tabSelected: store.selectedTabID != nil, cards: store.settings.folderCards) } ?? false
         let canRun = action.map { a in menuRow(a.id).map { validateMenuItem($0) } ?? true }
         guard ExtensionCommands.extensionTakesBeforePage(craRowCanRun: canRun, craRowHidden: hidden) else { return false }
         return runExtensionCommand(event)
@@ -3151,11 +3222,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } else if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
-        } else if action.id == "pasteAndGo" {
-            // A page's text field gets ⌥⌘V first: Google Sheets' Paste format only (#1217).
+        } else if ShortcutPriority.pageFieldFirst.contains(action.id) {
+            // A page's text field gets these first: ⌥⌘V is Google Sheets' Paste format only (#1217), ⇧⌘↑ selects to its start.
             let pageField = pageFieldHasKey(in: event.window ?? NSApp.keyWindow)
-            takes = PasteAndGo.takesBeforePage(priority, pageFieldHasKeys: pageField)
-            if !takes, pageField { CraLog.note("paste and go: the page's field gets it first") }
+            takes = priority.takesBeforePage(action.id, pageFieldHasKeys: pageField)
+            if !takes, pageField, action.id == "pasteAndGo" { CraLog.note("paste and go: the page's field gets it first") }
         } else {
             takes = priority.takesBeforePage()
         }
@@ -3730,6 +3801,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // there opens at the group's end.
         case "newTabInGroup":
             if let group = current.flatMap({ store.groupForNewTab(of: $0) }) { main.openCommandBar(.newTab, group: group) } else { NSSound.beep() }
+        // Close in the menu of the open tab's group, and the group's ✕: each page is asked first, and one ⇧⌘T brings it back.
+        case "closeGroup":
+            if let group = current.flatMap({ store.groupToClose(with: $0) }) { main.closeGroupAsking(group, closing: true) } else { NSSound.beep() }
         case "resetTab": if let c = current { main.resetPinnedTab(c) }
         case "unloadTab": if let c = current { main.unloadTab(c) }
         case "muteTab":

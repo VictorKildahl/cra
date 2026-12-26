@@ -195,7 +195,7 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
         guard let window = webView.window else { return nil }
         let pressed = linkPressPoint.map { CGRect(origin: $0, size: .zero).insetBy(dx: -1, dy: -1) }
         let link = webView.convert(sourceRect ?? pressed ?? CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 0, height: 0), to: window)
-        LinkMenuView.show(in: window, url: url, items: MobileLinkMenu.items(incognito: isIncognito), link: link) { [weak self] item in
+        LinkMenuView.show(in: window, url: url, items: MobileLinkMenu.items(incognito: isIncognito, downloads: MobileLinkMenu.downloads(url)), link: link) { [weak self] item in
             self?.linkMenu(picked: item, url: url, from: sourceRect)
         }
         // nil is no answer: WebKit then shows its own menu for an http(s) link. A configuration with
@@ -213,6 +213,9 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
             delegate?.webPage(self, openInBackground: url)
         case .openInIncognito:
             delegate?.webPage(self, openInIncognito: url)
+        case .download:
+            // The page's own web view fetches it, signed in as the page is; an incognito page's leaves no trace of it.
+            webView.startDownload(using: URLRequest(url: url)) { $0.delegate = DownloadManager.shared }
         case .copyLink:
             UIPasteboard.general.string = CleanURL.withoutTrackers(url.absoluteString)
         case .share:

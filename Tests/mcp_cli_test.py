@@ -78,6 +78,10 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
                     "input": {"code": "blocked"},
                 },
             }
+        if name == "page_drag":
+            # What Cra answers when the call runs out of time (MCPProtocol.timeoutReply).
+            return {"content": [{"type": "text", "text": "Request timed out after 120 s."}], "isError": True,
+                    "structuredContent": {"error": {"code": "timed_out"}}}
         if name == "page_batch":
             return {
                 "content": [{"type": "text", "text": "Batch stopped at step 1."}],
@@ -191,6 +195,15 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert "Condition not met." in press_plain.stderr and "blocker:" in press_plain.stderr and "Sign in required" in press_plain.stderr, press_plain.stderr
     assert "wait.unmet:" in press_plain.stderr and "Done" in press_plain.stderr and "input:" not in press_plain.stderr, press_plain.stderr
 
+    # Cra's own timeout is a failure: exit 1, the words on stderr, the code in --json.
+    drag = ("page_drag", "tabId=F", "selector=#a", "targetSelector=#b")
+    late = cli(*drag)
+    assert late.returncode == 1 and not late.stdout and "timed out after 120 s" in late.stderr, late
+    late_json = cli("--json", *drag)
+    assert late_json.returncode == 1 and json.loads(late_json.stdout) == {
+        "ok": False, "code": "failed", "error": "Request timed out after 120 s.",
+        "structuredContent": {"error": {"code": "timed_out"}}}, late_json
+
     batch_args = json.dumps({"tabId": "B", "steps": [{"tool": "page_click", "arguments": {"ref": "e1"}}]})
     batch_json = cli("--json", "page_batch", batch_args)
     batch_payload = json.loads(batch_json.stdout)
@@ -257,6 +270,57 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     # Arguments from stdin.
     piped = subprocess.run([binary, "--cli-at", path, "page_fill", "-"], input='{"tabId": "A", "text": "two\\nlines"}', capture_output=True, timeout=15, text=True)
     assert piped.returncode == 0 and json.loads(piped.stdout)["arguments"] == {"tabId": "A", "text": "two\nlines"}, piped
+
+    # Padded/formatted single-arg JSON parses cleanly instead of falling through to name=value.
+    padded_json = cli("tabs_search", "\r\n\t {\n  \"query\": \"a=b\",\n  \"limit\": 3\n} \r\n")
+    assert padded_json.returncode == 0 and json.loads(padded_json.stdout)["arguments"] == {"query": "a=b", "limit": 3}, padded_json
+    padded_bad_json = cli("tabs_search", "  {not json")
+    assert padded_bad_json.returncode == 2 and padded_bad_json.stderr == "The arguments aren't a JSON object.\n", padded_bad_json
+
+    # Stdin empty, whitespace-only, invalid UTF-8, and bounded size limit (> 1 MiB fails fast without draining).
+    LIMIT = 1_048_576
+    empty_stdin = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"", capture_output=True, timeout=15)
+    assert empty_stdin.returncode == 2 and b"No arguments on stdin." in empty_stdin.stderr, empty_stdin
+    ws_stdin = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"  \t\r\n  ", capture_output=True, timeout=15)
+    assert ws_stdin.returncode == 2 and b"No arguments on stdin." in ws_stdin.stderr, ws_stdin
+
+    bad_utf8 = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"\xff\xfe", capture_output=True, timeout=15)
+    assert bad_utf8.returncode == 2 and b"valid UTF-8" in bad_utf8.stderr and b"No arguments on stdin" not in bad_utf8.stderr, bad_utf8
+
+    over_ws = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b" " * (LIMIT + 1), capture_output=True, timeout=15)
+    assert over_ws.returncode == 2 and b"over 1 MB" in over_ws.stderr and b"No arguments on stdin" not in over_ws.stderr, over_ws
+
+    over_utf8 = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"\xff" * (LIMIT + 1), capture_output=True, timeout=15)
+    assert over_utf8.returncode == 2 and b"over 1 MB" in over_utf8.stderr and b"valid UTF-8" not in over_utf8.stderr, over_utf8
+
+    over_json = subprocess.run([binary, "--cli-at", path, "--json", "page_read", "-"], input=b" " * (LIMIT + 1), capture_output=True, timeout=15)
+    over_payload = json.loads(over_json.stdout.decode())
+    assert over_json.returncode == 2 and over_payload["ok"] is False and over_payload["code"] == "usage" and "over 1 MB" in over_payload["error"], over_json
+
+    exact_ws_plus_json = b" " * (LIMIT - len(b'{"query":"ok"}')) + b'{"query":"ok"}'
+    assert len(exact_ws_plus_json) == LIMIT
+    exact_ok = subprocess.run([binary, "--cli-at", path, "tabs_search", "-"], input=exact_ws_plus_json, capture_output=True, timeout=15)
+    assert exact_ok.returncode == 0 and json.loads(exact_ok.stdout.decode())["arguments"] == {"query": "ok"}, exact_ok
+
+    # Streaming > 1 MiB into a pipe stops early (writer sees BrokenPipeError well before 8 MiB).
+    proc = subprocess.Popen([binary, "--cli-at", path, "page_fill", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    chunk = b"a" * 65536
+    written = 0
+    saw_broken_pipe = False
+    try:
+        while written < 8 * LIMIT:
+            proc.stdin.write(chunk)
+            written += len(chunk)
+    except BrokenPipeError:
+        saw_broken_pipe = True
+    finally:
+        try:
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+    _, err_bytes = proc.communicate(timeout=15)
+    assert proc.returncode == 2 and b"over 1 MB" in err_bytes, (proc.returncode, err_bytes)
+    assert saw_broken_pipe and written < 8 * LIMIT, (saw_broken_pipe, written)
 
     # A Cra that doesn't answer: --timeout ends the command, and the tool may have run. Well before cli()'s 15 s cap,
     # with room for starting the binary under the thread sanitizer, which took it past 2.5 s on the Nightly (9 Dec 2026).
@@ -417,6 +481,46 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert miss_payload["structuredContent"]["status"] == "no_socket" and miss_payload["structuredContent"]["passiveOnly"] is True, miss_payload
     assert miss_payload["structuredContent"]["summary"] and miss_payload["structuredContent"]["next"] and "live_connection" in miss_payload["structuredContent"]["notChecked"], miss_payload
     assert folder not in doc_missing_json.stdout, doc_missing_json.stdout
+
+    # Direct file/URL opening (`cra <file-or-url>` and `cra open <file-or-url>`) bypasses the MCP socket completely.
+    html_file = pathlib.Path(folder) / "calibration_dashboard.html"
+    html_file.write_text("<h1>dashboard</h1>")
+    open_log = pathlib.Path(folder) / "opened.txt"
+    seen_before_open = len(seen)
+    open_env = {**os.environ, "CRA_TEST_OPEN_LOG": str(open_log), "CRA_SESSION": "bad name", "CRA_SESSION_KEEP": "bad", "CRA_COMPACT": "1"}
+
+    direct_file = subprocess.run([binary, "--cli-at", path, str(html_file)], env=open_env, capture_output=True, timeout=5, text=True)
+    assert direct_file.returncode == 0 and direct_file.stdout == "" and direct_file.stderr == "", direct_file
+    assert open_log.read_text().splitlines() == [html_file.as_uri()], open_log.read_text()
+
+    relative_file = subprocess.run([binary, "--cli-at", path, "./calibration_dashboard.html"], cwd=folder, env=open_env, capture_output=True, timeout=5, text=True)
+    assert relative_file.returncode == 0 and relative_file.stdout == "" and relative_file.stderr == "", relative_file
+    assert open_log.read_text().splitlines() in ([html_file.as_uri()], [html_file.resolve().as_uri()]), open_log.read_text()
+
+    direct_multi_json = subprocess.run(
+        [binary, "--cli-at", path, "--json", "open", str(html_file), "https://example.com/report"],
+        env=open_env, capture_output=True, timeout=5, text=True,
+    )
+    assert direct_multi_json.returncode == 0 and direct_multi_json.stderr == "", direct_multi_json
+    opened_payload = json.loads(direct_multi_json.stdout)
+    expected_urls = [html_file.as_uri(), "https://example.com/report"]
+    assert opened_payload == {"ok": True, "result": {"opened": expected_urls}}, opened_payload
+    assert open_log.read_text().splitlines() == expected_urls, open_log.read_text()
+
+    missing_path = str(pathlib.Path(folder) / "missing.html")
+    missing_res = subprocess.run([binary, "--cli-at", path, missing_path], env=open_env, capture_output=True, timeout=5, text=True)
+    assert missing_res.returncode == 2 and not missing_res.stdout and f"File not found: {missing_path}" in missing_res.stderr, missing_res
+
+    bad_flag_res = subprocess.run([binary, "--cli-at", path, "--session", "work", str(html_file)], env=open_env, capture_output=True, timeout=5, text=True)
+    assert bad_flag_res.returncode == 2 and "apply to MCP commands" in bad_flag_res.stderr, bad_flag_res
+
+    # Without an app bundle (standalone test binary without CRA_TEST_OPEN_LOG), open fails cleanly with exit 3.
+    no_bundle = subprocess.run([binary, "--cli-at", path, str(html_file)], capture_output=True, timeout=5, text=True)
+    assert no_bundle.returncode == 3 and "app bundle" in no_bundle.stderr, no_bundle
+
+    # None of the open calls touched the MCP socket.
+    assert len(seen) == seen_before_open, seen[seen_before_open:]
+
 
     (doc_dir / "mcp.sock").write_text("not a socket")
     doc_file = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)

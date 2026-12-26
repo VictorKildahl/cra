@@ -4,6 +4,18 @@ import Testing
 
 /// Ideas #366: the now-playing cards can take the sidebar's colour instead of Arc's near-white/black.
 @Suite struct NowPlayingTintTests {
+    @Test func artworkGradientIsIndependentOfGlassAndPlayerStyle() throws {
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.nowPlayingArtworkGradient)
+        settings.nowPlayingArtworkGradient = true
+        settings.liquidGlassSidebarControls = false
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(back.nowPlayingArtworkGradient)
+        #expect(!back.liquidGlassSidebarControls)
+        #expect(back.nowPlayingStyle == .arc)
+        #expect(UsageStats.reportedSettings.contains("nowPlayingArtworkGradient"))
+    }
+
     /// Arc's by default, an older settings.json without the key loads Arc's, and it's not reported.
     @Test func arcByDefault() throws {
         #expect(AppSettings().nowPlayingTint == .arc)

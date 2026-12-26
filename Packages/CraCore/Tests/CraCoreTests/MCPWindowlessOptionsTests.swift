@@ -249,6 +249,36 @@ struct MCPAutoQuitTests {
         #expect(early.plan(clients: 0) == .stay)
     }
 
+    /// `cra <file-or-url>` goes to the copy on this data folder. Beside copies on other folders only it starts one, or
+    /// Launch Services would hand the page to one of those; the terminal's environment stays out of a copy it starts.
+    @Test func openingAPageFromAShellReachesTheRightCopy() throws {
+        let page = try #require(URL(string: "https://example.com/a?b=1"))
+        let shared = try #require(URL(string: "cra-boost:eJx"))
+        func arguments(_ folder: String?, _ copies: MCPAgentLaunch.Copies, others: Bool = false, urls: [URL]? = nil) -> [String] {
+            MCPAgentLaunch.openArguments(bundle: "/Applications/Cra.app", dataFolder: folder, copies: copies, othersRun: others,
+                                         urls: urls ?? [page, shared])
+        }
+        let target = ["-a", "/Applications/Cra.app", "https://example.com/a?b=1", "cra-boost:eJx"]
+        #expect(arguments(nil, .thisFolder) == target)
+        #expect(arguments(nil, .none) == target)
+        #expect(arguments("/tmp/own", .thisFolder) == ["--env", "CRA_DATA_DIR=/tmp/own"] + target)
+        #expect(arguments("/tmp/own", .otherFoldersOnly, others: true) == ["-n", "--env", "CRA_DATA_DIR=/tmp/own"] + target)
+        // Beside another copy macOS picks one itself, so the folder's own Cra gets the page through its command line.
+        let file = URL(fileURLWithPath: "/tmp/a b.html")
+        let byCommandLine = ["-a", "/Applications/Cra.app", "--args", "https://example.com/a?b=1", "file:///tmp/a%20b.html"]
+        #expect(arguments(nil, .thisFolder, others: true, urls: [page, file]) == ["-n"] + byCommandLine)
+        #expect(arguments("/tmp/own", .thisFolder, others: true, urls: [page, file]) == ["-n", "--env", "CRA_DATA_DIR=/tmp/own"] + byCommandLine)
+        // A shared boost isn't taken that way, and Cra asks before it adds one: it isn't lost.
+        #expect(arguments(nil, .thisFolder, others: true) == target)
+
+        func others(_ running: [String?], _ wanted: String?) -> Bool {
+            MCPAgentLaunch.othersRun(running: running, wanted: wanted, defaultFolder: "/tmp/Cra")
+        }
+        #expect(!others([], nil))
+        #expect(!others([nil], nil) && !others(["/tmp/Cra"], nil) && !others(["/tmp/own/"], "/tmp/own"))
+        #expect(others([nil, "/tmp/own"], nil) && others([nil, "/tmp/own"], "/tmp/own") && others(["/tmp/own"], nil))
+    }
+
     /// With no socket the bridge opens Cra only when agents are on and no copy runs on its data folder. With agents off it
     /// gives up at once and opens nothing; with a copy on its folder already starting (another agent's bridge opened it) it
     /// waits for that one; with copies only on other folders it opens a new copy beside them.

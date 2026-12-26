@@ -28,7 +28,7 @@ extension AppDelegate {
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
         if dict["windowCoverage"] != nil {
             if let w = main.window {
-                let snapshot = MainWindowController.coverageSnapshot(of: w)
+                let snapshot = MainWindowController.coverageSnapshot(of: w, clear: main.clearWindowsOver)
                 CraLog.note("window coverage: \(snapshot.reading.summary)")
                 // And its detail: frame, what is left in sight, the frames over it (#1043).
                 CraLog.note("window coverage detail: \(snapshot.detail())")
@@ -159,6 +159,12 @@ extension AppDelegate {
         if let id = dict["actionState"] {
             let state = ExtensionStore.shared.actions.state(extensionID: id, profile: "Default", tab: nil)
             CraLog.note("action state \(id): title=\(state.title) badge=\(state.badgeText) icon=\(state.icon == nil ? "manifest" : "set")")
+            return true
+        }
+        if let id = dict["actionUpdates"] {
+            let count = ExtensionActions.shared.actionUpdateCounts[id, default: 0]
+            let state = ExtensionStore.shared.actions.state(extensionID: id, profile: "Default", tab: nil)
+            CraLog.note("action updates \(id): count=\(count) title=\(state.title) badge=\(state.badgeText) icon=\(state.icon == nil ? "manifest" : "set")")
             return true
         }
         // httpsOnly=1|0: Settings ▸ Privacy's HTTPS-only switch, flipped while pages are open: Chromium takes the
@@ -334,6 +340,30 @@ extension AppDelegate {
         if let label = dict["homePageScope"] { CraLog.note("home page scope \(label): \(main.homePage.debugScope)"); return true }
         if let p = dict["homePageScroll"], let points = Int32(p) { CraLog.note("home page scroll \(p): \(main.homePage.debugScroll(points))"); return true }
         if let text = dict["homePageType"] { main.homePage.onType?(text); return true }
+        // homePageRemove=<text>: a click on the ✕ of the page's row whose address holds <text>, through the app's event queue.
+        // &blink=1: the ✕ goes and comes back while the button is down, which ends a system button's press (#2812). &off=1:
+        // let go on the row beside the ✕. &row=1: a click on the row beside it. homePageLeft=<label>: how many visited pages
+        // the list holds, and whether the page is still shown.
+        if let label = dict["homePageLeft"] {
+            let n = main.commandBar.result.items.filter { if case .history = $0.kind { true } else { false } }.count
+            CraLog.note("home page left \(label): \(n) shown=\(main.homeShown ? 1 : 0)"); return true
+        }
+        if let text = dict["homePageRemove"] {
+            guard let mark = main.homePage.debugRemove(text), let window = mark.window else {
+                CraLog.note("home page remove \(text): no ✕"); return true
+            }
+            let center = mark.convert(NSPoint(x: mark.bounds.midX, y: mark.bounds.midY), to: nil)
+            let beside = NSPoint(x: center.x - 200, y: center.y), point = dict["row"] == "1" ? beside : center
+            CraLog.note("home page remove \(text): pressed")
+            TestGesture.button(.leftMouseDown, at: point, in: window)
+            if dict["blink"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { mark.isHidden = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { mark.isHidden = false }
+            }
+            let up = dict["off"] == "1" ? beside : point
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { TestGesture.button(.leftMouseUp, at: up, in: window) }
+            return true
+        }
         // newTabPaste=<text>: ⌘T, then <text> pasted where the keys are in the same turn, as a ⌘V pressed right after it is
         // handled when Cra is busy. Logs what had the keys and how long ⌘T took to come back.
         if let text = dict["newTabPaste"] {
@@ -642,6 +672,18 @@ extension AppDelegate {
             CraLog.note("hit at \(Int(g[0])),\(Int(g[1])): \(chain.isEmpty ? "nothing" : chain.joined(separator: " < "))")
             return true
         }
+        // cursorAt=x,y: AppKit's cursor update for the pointer there, sent to the view the window's hit test finds, as its
+        // tracking does. It goes up the responder chain; the line says it came back (crash-window-button-cursor-loop).
+        if let g = dict["cursorAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2, let w = main.window {
+            let p = NSPoint(x: g[0], y: w.frame.height - g[1])
+            if let root = w.contentView?.superview, let hit = root.hitTest(root.superview?.convert(p, from: nil) ?? p),
+               let event = NSEvent.enterExitEvent(with: .cursorUpdate, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
+                hit.cursorUpdate(with: event)
+                CraLog.note("cursor at \(Int(g[0])),\(Int(g[1])): \(type(of: hit)) done")
+            }
+            return true
+        }
         // clickToast=1: a click on the toast up now, through the event queue as the pointer's (#543).
         if dict["clickToast"] == "1" { main.clickToastForTest(); return true }
         // stickyToast=<text>&toastAction=<title>: a toast that stays until its ✕, with that button (default OK).
@@ -659,6 +701,9 @@ extension AppDelegate {
             CraLog.note("toast swipe \(way): \(main.toast.isShown ? "up" : "gone")")
             return true
         }
+        // onePasswordHint=<app> (#2817): 1Password's extension comes in, with its app on the Mac (1) or not (0), told=1 when
+        // Cra has said it before: "1Password hint shown" or "1Password hint: not shown".
+        if let app = dict["onePasswordHint"] { debugOnePasswordHint(app: app == "1", told: dict["told"] == "1"); return true }
         if let title = dict["toastPress"] { CraLog.note("toast press \(title): \(main.toast.debugPress(title) ? 1 : 0)"); return true }
         // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up): "yes" or "no",
         // then, when up, a second line with its words ("yes '110%'", #856). Two lines, so both `yes$` and the words match.
@@ -821,7 +866,9 @@ extension AppDelegate {
                 let roots: [NSView] = dict["target"] == "focused" ? []
                     : dict["devtools"] == "1"
                     ? [EmbeddedDevTools.holder(of: devTools).flatMap { $0.superview != nil ? $0 : nil } ?? devTools?.contentView].compactMap { $0 }
-                    : [page.hostWindow?.contentView, page.containerView].compactMap { $0 }
+                    // A page in WebKit's own full-screen window left the tab's view for that one (#2809).
+                    : [(page as? WebKitBrowser)?.ownFullscreenWindow?.contentView, page.hostWindow?.contentView, page.containerView]
+                        .compactMap { $0 }
                 TestGesture.pageKey(String(k[0]), keyCode: code, modifiers: flags, in: roots, window: w, fromKeyboard: dict["source"] == "keyboard",
                                     throughApp: dict["app"] == "1", throughQueue: dict["queue"] == "1", label: dict["heard"],
                                     pressedAgo: dict["pressedAgo"].flatMap(Double.init) ?? 0)
@@ -1079,6 +1126,7 @@ extension AppDelegate {
         if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return true }
         // sidebarPlayer=on|off: Settings ▸ Tabs ▸ "Sidebar player" switched (#1317).
         if let v = dict["sidebarPlayer"] { store.settings.sidebarPlayer = v == "on"; return true }
+        if let v = dict["nowPlayingArtworkGradient"] { store.settings.nowPlayingArtworkGradient = v == "on"; return true }
         // nowPlayingStyle=arc|island: Settings ▸ Tabs ▸ "Player with artwork" switched (Discussion #761).
         if let v = dict["nowPlayingStyle"].flatMap(NowPlayingStyle.init(rawValue:)) { store.settings.nowPlayingStyle = v; return true }
         // sidebarDensity=arc|compact: Cra 0.1.60's "Compact tabs" switch, now Tab height at 32 or Arc's 40 (Discussions #637).
@@ -1327,6 +1375,12 @@ extension AppDelegate {
             CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
             return true
         }
+        // groupNameContrast=<label>: "group name contrast <label>: Key Project name=#CBC8FF ratio=3.00, …", each carded
+        // folder and Tidy Tabs header's name as drawn and its least WCAG ratio on its card over the space (#1268).
+        if let label = dict["groupNameContrast"] {
+            CraLog.note("group name contrast \(label): \(SpaceListView.debugGroupNameContrast(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
         // groupIcons=<label>: "group icons <label>: Trip=tab:Alpha, Project=folder, Inbox=empty, Notes=picked:emoji, …",
         // each folder header with a view and the picture its row draws (Open folders on cards, GroupIcon,
         // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none|folder|logo: Change Icon… on that
@@ -1350,14 +1404,30 @@ extension AppDelegate {
             CraLog.note("engine groups \(label): \(EngineTabGroups.shared.readout())")
             return true
         }
-        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…: the engine's group <id> as the bridge's tab
-        // group handler sends it after a change, with the tab whose address holds each text, in that order; no tabs, the
-        // group closed. A scenario reaches EngineTabGroups with it on an engine without the handler.
+        // engineGroupEdits=<label>: "engine group edits <label>: 2 g1 title=Mine color=- in=0 out=0 tabs=2", how many changes
+        // the person made in the sidebar reached the groups of engineGroup= with edits=1, and the last one; "0" before any.
+        if let label = dict["engineGroupEdits"] {
+            CraLog.note("engine group edits \(label): \(EngineTabGroups.shared.standIn.readout())")
+            return true
+        }
+        // renameGroup=<name>&to=<name>: a group renamed as its name field does it.
+        if let name = dict["renameGroup"], let to = dict["to"] {
+            let group = store.items.values.first { $0.isFolder && $0.displayTitle == name }
+            if let group { store.rename(group.id, to: to) }
+            CraLog.note("rename group \(name): \(group.flatMap { store.item($0.id) }?.displayTitle ?? "no group")")
+            return true
+        }
+        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…[&edits=1]: the engine's group <id> as the
+        // bridge's tab group handler sends it after a change, with the tab whose address holds each text, in that order; no
+        // tabs, the group closed. A scenario reaches EngineTabGroups with it on an engine without the handler. edits=1: the
+        // group takes the person's changes too, on an engine without them (EngineTabGroupStandIn).
         if let id = dict["engineGroup"] {
             let all = store.allTabs()
             let tabs = (dict["tabs"] ?? "").split(separator: ",").compactMap { part in all.first { $0.tab?.url.contains(part) == true }?.id }
-            EngineTabGroups.shared.changed(id, EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0,
-                                                                    tabs: tabs))
+            let event = EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0, tabs: tabs)
+            let groups = EngineTabGroups.shared
+            if dict["edits"] == "1" || groups.standIn.holds(id) { groups.standIn.set(id, event) }
+            groups.changed(id, event)
             CraLog.note("engine group \(id): \(tabs.count) tabs")
             return true
         }

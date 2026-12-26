@@ -181,6 +181,20 @@ function createPasskey() {
             self.send_header('Content-Length', str(len(encoded)))
             self.end_headers()
             self.wfile.write(encoded)
+        elif url.path == '/linked-pdf':
+            self.page('<meta name="viewport" content="width=device-width"><title>Linked PDF</title><h1>Linked PDF</h1>'
+                      '<a href="/linked-pdf/file" style="font-size:40px">The report</a>',
+                      cookie='linkedPDF=1; Path=/; Max-Age=86400')
+        elif url.path == '/linked-pdf/file':
+            # Shown as a page, not sent as an attachment (#2670). Its name says whether the page's cookie came along.
+            name = 'signed-in-report' if 'linkedPDF=1' in (self.headers.get('Cookie') or '') else 'signed-out-report'
+            encoded = b'%PDF-1.4\n%%EOF\n'
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/pdf')
+            self.send_header('Content-Disposition', f'inline; filename="{name}.pdf"')
+            self.send_header('Content-Length', str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
         elif url.path == '/icon-shapes/touch.png':
             self.image(square_png(180, (20, 80, 230)))
         elif url.path == '/icon-shapes/triangle.png':
@@ -201,6 +215,10 @@ function ask() {
         elif url.path == '/located':
             answer = html.escape(parse_qs(url.query).get('answer', ['none'])[0])
             self.page(f'<title>Located</title><h1>Location {answer}</h1>')
+        elif url.path == '/other-site':
+            # A link to another site: this server under its other name, localhost.
+            self.page('<meta name="viewport" content="width=device-width"><title>Row Page</title><h1>Row Page</h1>'
+                      f'<p><a href="http://localhost:{self.server.server_port}/plain" style="font-size:40px">Another site</a></p>')
         elif url.path == '/plain':
             # A plain-http page (PlainHTTPTests), opened by a domain name: iOS's App Transport
             # Security lets IP addresses and plain `localhost` through, but not `cra.localhost`.

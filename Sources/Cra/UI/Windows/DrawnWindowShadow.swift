@@ -31,6 +31,8 @@ final class DrawnWindowShadow {
     private var missionControl = ShadowInMissionControl()
     private var missionControlTimer: Timer?
     private var openingObserver: NSObjectProtocol?
+    /// The shadow's window went out of sight: on macOS 27 that may be Mission Control as well (#2810).
+    private var unseenObserver: NSObjectProtocol?
 
     private struct ImageKey: Hashable {
         var active: Bool
@@ -72,7 +74,7 @@ final class DrawnWindowShadow {
 
     deinit {
         missionControlTimer?.invalidate()
-        if let openingObserver { NotificationCenter.default.removeObserver(openingObserver) }
+        for o in [openingObserver, unseenObserver] { o.map(NotificationCenter.default.removeObserver) }
     }
 
     var isShown: Bool { look != nil && panel?.isVisible == true }
@@ -136,25 +138,30 @@ final class DrawnWindowShadow {
 
     /// Mission Control may be opening. Nothing is asked before that, and nothing at all on a macOS that puts the shadow back
     /// under its window (ShadowInMissionControl).
-    private func missionControlOpening() {
-        guard ShadowInMissionControl.applies(macOSMajor: Self.macOS.major), missionControlTimer == nil,
-              let panel, panel.isVisible else { return }
-        missionControl = ShadowInMissionControl()
-        let timer = Timer(timeInterval: ShadowInMissionControl.interval, repeats: true) { [weak self] _ in
+    private func missionControlOpening(event: UInt32) {
+        guard ShadowInMissionControl.mayOpen(event: event, macOSMajor: Self.macOS.major, macOSMinor: Self.macOS.minor),
+              !missionControl.isOut, let panel, panel.isVisible else { return }
+        // Asking already, for the app switch just before: the quick asks start over.
+        missionControlTimer?.invalidate()
+        missionControl = ShadowInMissionControl(macOSMajor: Self.macOS.major)
+        askMissionControl()
+    }
+
+    private func askMissionControlLater() {
+        let timer = Timer(timeInterval: missionControl.untilNextAsk, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.askMissionControl() }
         }
         missionControlTimer = timer
         RunLoop.main.add(timer, forMode: .common)
-        askMissionControl()
     }
 
     private func askMissionControl() {
         switch missionControl.tick(missionControl: MainWindowController.missionControlShowing()) {
-        case .wait: return
+        case .wait: return askMissionControlLater()
         case .takeOut:
             CraLog.note("window shadow: out for Mission Control")
             place()
-            return
+            return askMissionControlLater()
         case .putBack:
             CraLog.note("window shadow: back after Mission Control")
             shownState = nil
@@ -297,8 +304,15 @@ final class DrawnWindowShadow {
         p.contentView = view
         panel = p
         MissionControlOpening.watch()
-        openingObserver = NotificationCenter.default.addObserver(forName: MissionControlOpening.name, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.missionControlOpening() }
+        openingObserver = NotificationCenter.default.addObserver(forName: MissionControlOpening.name, object: nil, queue: .main) { [weak self] n in
+            let event = (n.userInfo?[MissionControlOpening.eventKey] as? UInt32) ?? 0
+            MainActor.assumeIsolated { self?.missionControlOpening(event: event) }
+        }
+        unseenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: p, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel, !panel.occlusionState.contains(.visible) else { return }
+                self.missionControlOpening(event: ShadowInMissionControl.shadowUnseen)
+            }
         }
         return p
     }
@@ -443,8 +457,8 @@ final class DrawnWindowShadow {
 @MainActor
 enum MissionControlOpening {
     static let name = Notification.Name("CraMissionControlOpening")
-    /// The window server's event for a Space made.
-    private static let event: UInt32 = 1327
+    /// The window server's event it is posted for (ShadowInMissionControl.mayOpen).
+    static let eventKey = "event"
     private static var watching = false
 
     private typealias Handler = @convention(c) (UInt32, UnsafeMutableRawPointer?, Int, UnsafeMutableRawPointer?, Int32) -> Void
@@ -457,9 +471,13 @@ enum MissionControlOpening {
         guard let main = dlsym(any, "CGSMainConnectionID"),
               let register = dlsym(any, "SLSRegisterConnectionNotifyProc") ?? dlsym(any, "CGSRegisterConnectionNotifyProc") else { return }
         let cid = unsafeBitCast(main, to: (@convention(c) () -> Int32).self)()
-        let handler: Handler = { _, _, _, _, _ in
-            DispatchQueue.main.async { NotificationCenter.default.post(name: MissionControlOpening.name, object: nil) }
+        let handler: Handler = { event, _, _, _, _ in
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: MissionControlOpening.name, object: nil, userInfo: [MissionControlOpening.eventKey: event])
+            }
         }
-        _ = unsafeBitCast(register, to: (@convention(c) (Int32, Handler, UInt32, UnsafeMutableRawPointer?) -> Int32).self)(cid, handler, event, nil)
+        for event in [ShadowInMissionControl.spaceMade, ShadowInMissionControl.frontChanged] {
+            _ = unsafeBitCast(register, to: (@convention(c) (Int32, Handler, UInt32, UnsafeMutableRawPointer?) -> Int32).self)(cid, handler, event, nil)
+        }
     }
 }

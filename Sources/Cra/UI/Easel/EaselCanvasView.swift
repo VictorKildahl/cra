@@ -384,6 +384,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     var onToolKey: (Easel.Tool) -> Void = { _ in }
     /// Arc's capture editor (#851): the sheet lies over a capture, with no title.
     var editsImage = false { didSet { title.isHidden = editsImage } }
+    /// Part of the sheet the colour picker stays off (the image editor's toolbar, #2710).
+    var avoidedRect: NSRect? { didSet { if avoidedRect != oldValue, !colorPicker.isHidden { placeColorPicker() } } }
     private let title = EaselTextField()
     private var texts: [UUID: NSTextField] = [:]
     /// The picked items, in the order they were picked (#580: ⌘- or ⇧-click and the drag box pick several).
@@ -521,6 +523,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         super.layout()
         placeTitle()
         for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+        if !colorPicker.isHidden { placeColorPicker() }
     }
 
     /// Arc's title box, centred over the home sheet.
@@ -1646,7 +1649,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let outlines = Set(items.map { $0.outlined == true })
         colorPicker.offersFill = Easel.offersFill(to: items.map(\.kind), editsImage: editsImage)
         colorPicker.outlined = outlines.count == 1 ? outlines.first : nil
-        colorPicker.frame = EaselColorPicker.frame(over: rect(box), offersFill: colorPicker.offersFill)
+        let container: Easel.Rect? = bounds.isEmpty ? nil : .init(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bounds.height)
+        let blocked = avoidedRect.map { Easel.Rect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) }
+        colorPicker.apply(Easel.ColorPicker.placement(for: box, in: container, offersFill: colorPicker.offersFill, avoiding: blocked))
         colorPicker.isHidden = false
     }
 

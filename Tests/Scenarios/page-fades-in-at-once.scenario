@@ -1,0 +1,28 @@
+# promise: #2818
+# A page whose content is see-through at first and fades in (squig.link's body, `opacity: 0` with a transition) shows as
+# its fade starts. The engine holds a new page's frames until its first contentful paint (#2070), and Chromium counts
+# nothing drawn at opacity 0 as that, while a fade doesn't start before its first frame is shown: each waited for the
+# other, and the page stayed empty until the hold's 4 s were up (3919 to 4023 ms here on engine -29, for a transition,
+# CSS keyframes and element.animate, on the page's body or a div around everything). window.faded is how long after its
+# start the page saw its fade move, in ms.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+# squig.link: the body's opacity set by a script, with a transition.
+cra://open?url=${ORIGIN}/fade-in-from-clear.html?on=body%26how=transition
+expect-log GET /fade-in-from-clear.html\?on=body&how=transition
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'fade:'+location.search+(faded<0?':wait':faded<1500?':quick':':late:'+faded)"} fade:\?on=body&how=transition:(quick|late)
+expect-log fade:\?on=body&how=transition:quick
+
+# A div around everything, faded in by CSS keyframes.
+cra://open?url=${ORIGIN}/fade-in-from-clear.html?on=wrap%26how=animation
+expect-log GET /fade-in-from-clear.html\?on=wrap&how=animation
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'fade:'+location.search+(faded<0?':wait':faded<1500?':quick':':late:'+faded)"} fade:\?on=wrap&how=animation:(quick|late)
+expect-log fade:\?on=wrap&how=animation:quick
+
+# The body, by element.animate (what animation libraries use).
+cra://open?url=${ORIGIN}/fade-in-from-clear.html?on=body%26how=script
+expect-log GET /fade-in-from-clear.html\?on=body&how=script
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'fade:'+location.search+(faded<0?':wait':faded<1500?':quick':':late:'+faded)"} fade:\?on=body&how=script:(quick|late)
+expect-log fade:\?on=body&how=script:quick

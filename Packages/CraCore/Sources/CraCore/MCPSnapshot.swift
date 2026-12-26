@@ -153,6 +153,31 @@ public struct MCPSnapshotBudget {
     }
 }
 
+/// Drops layout-only `LineBreak` nodes and `StaticText` nodes with no visible characters
+/// before they consume `page_snapshot` element/byte budget, pagination offsets, or diff history.
+public enum MCPSnapshotFilter {
+    public static func shouldOmit(role: String, name: String) -> Bool {
+        if role == "LineBreak" { return true }
+        guard role == "StaticText" else { return false }
+        return name.unicodeScalars.allSatisfy(isInvisibleScalar)
+    }
+
+    private static func isInvisibleScalar(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.properties.isWhitespace { return true }
+        switch scalar.value {
+        case 0x00AD, // soft hyphen
+             0x200B, // zero-width space
+             0x200C, // zero-width non-joiner
+             0x200D, // zero-width joiner
+             0x2060, // word joiner
+             0xFEFF: // zero-width no-break space / BOM
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 /// Multi-word case-insensitive matcher for `page_snapshot(query:)`.
 /// Matches when every query word appears in the element's accessible name or equals its role.
 public struct MCPSnapshotQuery: Equatable, Sendable {

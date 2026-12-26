@@ -103,8 +103,9 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
         var keepActiveHosts: Set<String> = []
-        /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.
+        /// Only the island reads playback time. Expanded Arc cards may ask for the cover.
         var nowPlayingStyle: NowPlayingStyle = .arc
+        var nowPlayingArtworkGradient = false
         /// Settings ▸ Privacy ▸ "Translate with Google" (#1311), off by default.
         var translateWithGoogle = false
         /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (FullscreenVideoSpaces), off by default.

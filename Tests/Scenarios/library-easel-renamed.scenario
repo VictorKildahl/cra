@@ -1,0 +1,25 @@
+# An easel renamed while Library ▸ Easels shows keeps its new name there once its tab closes. The list is read in the
+# background and the file gets the name 0.4 s after it is typed, so a list read in between had the old one, and only
+# the open canvas knew better.
+budget rss=700 stalls50=10
+cra://action/newEasel
+wait 2
+cra://action/viewEasels
+wait 1.5
+cra://debug?easels=titles&as=new
+expect-log easel tile titles new: Untitled Easel$
+cra://debug?easelTitle=Trip
+wait 1.5
+cra://debug?easels=titles&as=renamed
+expect-log easel tile titles renamed: Trip$
+cra://action/closeTab
+wait 1.5
+cra://debug?easels=titles&as=closed
+expect-log easel tile titles closed: Trip$
+# Another tab closed reads the list again, now without the easel's canvas.
+cra://open?url=${PAGE}?n=other
+wait 2
+cra://action/closeTab
+wait 1.5
+cra://debug?easels=titles&as=later
+expect-log easel tile titles later: Trip$

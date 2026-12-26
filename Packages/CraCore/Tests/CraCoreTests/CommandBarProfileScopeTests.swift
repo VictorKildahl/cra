@@ -90,4 +90,29 @@ struct CommandBarProfileScopeTests {
         let closed = entry(space: space)
         #expect(CommandBarProfileScope.suggests(closed, spaceProfile: spaces, on: work) && !CommandBarProfileScope.suggests(closed, spaceProfile: spaces, on: nil))
     }
+
+    /// A deleted space's archived tab is suggested on the profile it was archived on (#2811), not on Default. While the
+    /// space is there, its profile decides, also after it moved to another one. One archived before Cra kept the profile
+    /// gets it as its space is deleted; one whose space went before that can't be told, and stays on Default.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2811"))
+    func aDeletedSpacesArchivedTabStaysOnItsProfile() {
+        let work = UUID(), space = UUID(), other = UUID()
+        func entry(_ url: String, space: UUID?, profile: String?) -> ArchivedItem {
+            ArchivedItem(archivedAt: Date(timeIntervalSince1970: 0), reason: .spaceDeleted, sourceSpaceID: space, wasPinned: false,
+                         item: SidebarItem.tab(url, title: "", parent: nil), sourceProfile: profile)
+        }
+        let gone: (UUID) -> UUID?? = { _ in nil }
+        let kept = entry("https://example.com/kept", space: space, profile: CommandBarProfileScope.key(work))
+        #expect(CommandBarProfileScope.suggests(kept, spaceProfile: gone, on: work))
+        #expect(!CommandBarProfileScope.suggests(kept, spaceProfile: gone, on: nil), "not on Default")
+        #expect(CommandBarProfileScope.suggests(kept, spaceProfile: { _ in .some(nil) }, on: nil), "a space that is there decides")
+
+        let old = entry("https://example.com/old", space: space, profile: nil)
+        #expect(CommandBarProfileScope.suggests(old, spaceProfile: gone, on: nil) && !CommandBarProfileScope.suggests(old, spaceProfile: gone, on: work))
+        let elsewhere = entry("https://example.com/elsewhere", space: other, profile: nil)
+        let little = entry("https://example.com/little", space: nil, profile: nil)
+        let after = CommandBarProfileScope.keeping(profile: CommandBarProfileScope.key(work), ofSpace: space, in: [old, kept, elsewhere, little])
+        #expect(after.map(\.sourceProfile) == [CommandBarProfileScope.key(work), CommandBarProfileScope.key(work), nil, nil])
+        #expect(CommandBarProfileScope.suggests(after[0], spaceProfile: gone, on: work) && !CommandBarProfileScope.suggests(after[0], spaceProfile: gone, on: nil))
+    }
 }

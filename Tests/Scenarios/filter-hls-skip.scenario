@@ -1,0 +1,20 @@
+# Prime Video on Safari's engine reads an HLS stream itself, with its ads stitched in as segments of their own, so no
+# network rule or manifest edit in flight reaches them: hls-skip jumps over them.
+# A stand-in stream (4 s show, 6 s ad, 8 s show) on a WebKit page: without the rule the ad plays, with it the playhead passes it.
+port 47172
+budget rss=900 stalls50=30
+
+cra://open?url=${WEBKIT}/hls-player.html?n=plain
+expect-log opens a page for localhost
+expect-log loaded localhost \(HTTP 200\)
+wait 8
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain ad:'+(seen>5)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"plain ad:true"
+
+cra://debug?blockLists=http://127.0.0.1:47172/blocklist-hls-skip.txt
+expect-log block lists: .* 1 added list, .* 1 scriptlets
+wait 2
+cra://open?url=${WEBKIT}/hls-player.html?n=cut
+wait 9
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'skipped:'+(seen<5)+' after:'+(document.getElementById('v').currentTime>10)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"skipped:true after:true"

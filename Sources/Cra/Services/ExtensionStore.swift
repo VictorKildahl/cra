@@ -9,6 +9,9 @@ import Observation
 @MainActor
 @Observable
 final class ExtensionStore {
+    /// After an install, switch or removal in Chromium: the extensions in any profile before and now (the app, #2817).
+    @ObservationIgnored var installedChanged: ((_ before: Set<String>, _ now: Set<String>) -> Void)?
+
     /// Web Store copies whose store install was live this session ("<profile>/<id>"). The copy
     /// keeps its folder until the next launch, when the store install is on disk.
     @ObservationIgnored private var liveStoreInstalls: Set<String> = []
@@ -156,7 +159,12 @@ extension ExtensionStore {
         let store = ExtensionStore()
         // An install, switch or removal in chrome://extensions or the Web Store (main queue).
         CraEngineRuntime.setExtensionSettingsChangeHandler { [weak store] in
-            MainActor.assumeIsolated { store?.reload() }
+            MainActor.assumeIsolated {
+                guard let store else { return }
+                let before = Set(store.entries.map(\.extensionID))
+                store.reload()
+                store.installedChanged?(before, Set(store.entries.map(\.extensionID)))
+            }
         }
         return store
     }()

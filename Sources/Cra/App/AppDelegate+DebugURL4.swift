@@ -94,7 +94,12 @@ extension AppDelegate {
             return true
         }
         // commandBarShadow=<label> (#1049): the open bar's shadow panel (room round the bar, opacity, blur, drop).
+        // &resizeFirst=<w>x<h> (#2747): the window at that size first, the shadow read in the same turn, as each step of a
+        // drag of the window's edge draws it.
         if let label = dict["commandBarShadow"] {
+            if let size = dict["resizeFirst"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2, let w = main.window {
+                w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size[1], width: size[0], height: size[1]), display: false)
+            }
             NSLog("Cra command bar shadow %@: %@", label, main.debugCommandBarShadow ?? "none")
             return true
         }
@@ -707,7 +712,8 @@ extension AppDelegate {
         }
         // pip=<label>: Chromium's Picture in Picture window as Cra keeps it; pipKey=space|force asks
         // it to become key the ways Chromium can leave it open to that (#262); pipDrop=left|right|top|bottom
-        // lets it go half past that edge of the screen, as a mouse drag does (#332); pipClick=<n> clicks
+        // lets it go half past that edge of the screen, as a mouse drag does (#332; with the setting on, left and right
+        // tuck it away, and tucked= says where, #2680); pipClick=<n> clicks
         // the video, as the last of n quick clicks (2: a double click, back to the tab); pipSeek=<0…1>
         // presses the scrubber that far along; pipSize=<0…1> resizes it to that share of its
         // display's width; pipButton=back|minimize|close clicks that hover button (#434); pipShow=1

@@ -118,6 +118,84 @@ final class PageGestureTests: BrowserTestCase {
         XCTAssertEqual(rowTitles(), ["First"], "past the page's left end, the drag went Back")
     }
 
+    /// A large field on the page to pinch, clear of the bar: a finger that comes down on the plus opens the search.
+    private static let pinchField = "<div role=img aria-label=Field style='height:400px;background:gold'></div>"
+    private var pinchField: XCUIElement { app.webViews.images["Field"] }
+
+    // promise: #2652
+    /// Pinch to Summarize switched off for the site: a pinch in opens the tab row, a small one falls back to the page,
+    /// and pinching out still zooms.
+    func testAPinchOpensTheTabRowWithPinchToSummarizeOff() {
+        launch(["-CraOpenURL", Self.page("Start") + Self.pinchField, "-CraSearch", "NO", "-CraFakeModel", "YES"])
+        waitForPage("Start")
+        // A data: page has no site, so its Site Settings are the global ones.
+        app.buttons["bar-menu"].tap()
+        app.buttons["menu-row-siteSettings"].tap()
+        let summarizes = app.switches["setting-pinch-to-summarize"]
+        XCTAssertTrue(summarizes.waitForExistence(timeout: 5))
+        XCTAssertEqual(summarizes.value as? String, "1")
+        summarizes.switches.firstMatch.tap()
+        XCTAssertEqual(summarizes.value as? String, "0")
+        app.buttons["Done"].tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssertTrue(app.buttons["bar-tabs"].waitForExistence(timeout: 5))
+        sleep(1)
+
+        let row = app.descendants(matching: .any)["tab-switcher"]
+        pinchField.pinch(withScale: 0.9, velocity: -0.5)
+        sleep(1)
+        XCTAssertFalse(row.exists, "a small pinch falls back to the page")
+        XCTAssertTrue(app.webViews.staticTexts["Start"].isHittable)
+
+        // Again and again: iOS's first reading of a quick pinch can be a hair over 1, which refused most of them.
+        for time in 1...3 {
+            pinchField.pinch(withScale: 0.4, velocity: -2)
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "pinch \(time) opened the tab row")
+            if time == 1 { keep("pinched into the tab row") }
+            app.buttons["tab-card-0"].tap()
+            XCTAssertTrue(app.buttons["bar-tabs"].waitForExistence(timeout: 5))
+            sleep(1)
+            pinchField.pinch(withScale: 0.9, velocity: -0.5)
+            sleep(1)
+            XCTAssertFalse(row.exists, "small pinch \(time) falls back to the page")
+        }
+
+        let word = app.webViews.staticTexts["Start"]
+        let normal = word.frame.width
+        pinchField.pinch(withScale: 2, velocity: 3)
+        XCTAssertGreaterThan(word.frame.width, normal * 1.3, "pinching out still zooms the page")
+        XCTAssertFalse(row.exists)
+    }
+
+    // promise: #2652
+    /// A phone that can't summarize shows no switch for it: a pinch opens the tab row from the start.
+    func testAPinchOpensTheTabRowOnAPhoneWithoutAppleIntelligence() {
+        launch(["-CraOpenURL", Self.page("Start") + Self.pinchField, "-CraSearch", "NO", "-CraAIState", "unsupported"])
+        waitForPage("Start")
+        pinchField.pinch(withScale: 0.4, velocity: -2)
+        XCTAssertTrue(app.descendants(matching: .any)["tab-switcher"].waitForExistence(timeout: 5), "the pinch opened the tab row")
+        XCTAssertTrue(app.buttons["tab-card-0"].exists)
+        keep("pinched without Apple Intelligence")
+    }
+
+    // promise: #2652
+    /// Pinch to Summarize on, as it is from the start: quick pinches summarize every time.
+    func testAPinchSummarizesEveryTime() {
+        continueAfterFailure = true
+        launch(["-CraOpenURL", ReadingTests.article + Self.pinchField, "-CraSearch", "NO", "-CraFakeModel", "YES"])
+        waitForPage("About Pizza")
+        let place = app.webViews.firstMatch.frame.minY
+        for time in 1...3 {
+            pinchField.pinch(withScale: 0.4, velocity: -2)
+            XCTAssertTrue(app.staticTexts["summary-overview"].waitForExistence(timeout: 10), "pinch \(time) summarized the page")
+            app.buttons["summary-close"].tap()
+            XCTAssertTrue(app.buttons["bar-menu"].waitForExistence(timeout: 5))
+            sleep(1)
+            XCTAssertEqual(app.webViews.firstMatch.frame.minY, place, accuracy: 0.5,
+                           "after pinch \(time) the page is back in its place")
+        }
+    }
+
     // promise: #939
     /// A page whose viewport forbids zooming (`user-scalable=no`, `maximum-scale=1`) still zooms under a pinch, as in
     /// Safari and Arc Search. Before, on iOS 17 and 18, the web view obeyed the page and the pinch did nothing. iOS 27's

@@ -181,7 +181,7 @@ extension ChromiumFilterLists {
     static func pushHeaderRules(
         byClient: [Int: [BrowserHeaders.DNRModifyHeadersRule]],
         keepSentinel: Bool,
-        timeout: TimeInterval = 5.0
+        timeout: TimeInterval = BrowserHeaders.dnrApplyTimeout
     ) async -> HeaderApplyOutcome {
         let revision = UUID().uuidString
         let encoder = JSONEncoder()

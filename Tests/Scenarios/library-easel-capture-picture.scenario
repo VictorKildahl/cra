@@ -1,0 +1,14 @@
+# An easel that holds only a capture shows it on its tile in Library ▸ Easels. The capture's date is ISO 8601 in the
+# file, and a reader that expects another kind drops the card without a word, so the tile stayed empty.
+budget rss=900 stalls50=20
+cra://open?url=${PAGE}?n=capture
+expect-log n=capture HTTP
+wait 1
+cra://debug?captureToEasel=1
+wait 2.5
+cra://action/viewEasels
+wait 2
+cra://debug?easels=tiles
+expect-log easel tiles: 1$
+cra://debug?easelThumbnails=capture
+expect-log easel thumbnails capture: drawn=1 onMain=0$

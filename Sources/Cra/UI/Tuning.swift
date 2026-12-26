@@ -32,9 +32,9 @@ final class CraTuning {
     /// and ≈158/151/111 over black. Cra was k 0.31 and 145/128/92; lift 0.35→0.37 with dim 0.36
     /// measured k 0.21 and 159/149/114 over black, 185/175/140 over stripes, 213/203/168 over white
     /// (Arc: 158/151/111, 184/177/137, 213/206/167).
-    var liftActive: Double = 0.35
-    var liftActiveBottom: Double = 0.37
-    var blurDim: Double = 0.36
+    var liftActive = SidebarBackdrop.lightImportActive.liftTop
+    var liftActiveBottom = SidebarBackdrop.lightImportActive.liftBottom
+    var blurDim = SidebarBackdrop.lightImportActive.dim
     /// Inactive window: Arc drops the backdrop entirely and shows a flat, slightly darker
     /// sidebar (measured 25 Oct: 149/143/104 at the top over any backdrop, k = 0). Cra used to
     /// lift to 0.75 white with no dim, which flipped the sidebar between a dark translucent

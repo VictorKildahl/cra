@@ -47,9 +47,22 @@ struct SplitBesideTests {
         #expect(beside(3, .right, [a, b]) == nil)
     }
 
-    /// A page's text field uses ⇧⌘↑ and ⇧⌘↓ to select to its start and end, so the page gets them first.
-    @Test func pagesGetTheKeysFirst() {
-        #expect(ShortcutPriority.defaultPriority(for: "addRightSplit") == .preferWebsites)
-        #expect(ShortcutPriority.defaultPriority(for: "addBottomSplit") == .preferWebsites)
+    /// YouTube Shorts keeps ⇧⌘↑ and ⇧⌘↓ as it keeps the bare arrows, so with the page first Add Right Split did nothing
+    /// there (#2807): Cra takes them before the page. A page's text field uses them to select to its start and end, so
+    /// while one has the keys the page still gets them first.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2807"), arguments: ["addRightSplit", "addBottomSplit"])
+    func theKeysAreCrasOutsideAPagesTextField(action: String) {
+        let priority = ShortcutPriority.defaultPriority(for: action)
+        #expect(priority == .preferCra)
+        #expect(priority.takesBeforePage(action, pageFieldHasKeys: false))
+        #expect(!priority.takesBeforePage(action, pageFieldHasKeys: true))
+        // Prefer Websites, picked in Settings ▸ Shortcuts, gives a page like Shorts its keys back.
+        #expect(!ShortcutPriority.preferWebsites.takesBeforePage(action, pageFieldHasKeys: false))
+    }
+
+    /// Every other shortcut that prefers Cra is Cra's in a text field too.
+    @Test func otherShortcutsAreCrasInATextFieldToo() {
+        #expect(ShortcutPriority.preferCra.takesBeforePage("newTab", pageFieldHasKeys: true))
+        #expect(!ShortcutPriority.preferCra.takesBeforePage("pasteAndGo", pageFieldHasKeys: true))
     }
 }

@@ -43,4 +43,20 @@ struct FavoriteClickTests {
             #expect(FavoriteClick.action(clickCount: 1, navigatedAway: true, modifiers: chord.rawValue) == .select)
         }
     }
+
+    /// ⌥-click on a favorite opens it in Split View with the open tab, as on a tab's row and as the tile menu's
+    /// Open in Split View. Cra ignored ⌥ there and only opened the favorite.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/922"))
+    func optionClickOpensItInSplitView() {
+        let opt = KeyChord.Modifiers.option.rawValue
+        #expect(FavoriteClick.action(clickCount: 1, navigatedAway: false, modifiers: opt, canSplit: true) == .openInSplit)
+        #expect(FavoriteClick.action(clickCount: 1, navigatedAway: true, modifiers: opt | (1 << 16) | (1 << 23), canSplit: true) == .openInSplit, "Caps Lock and Fn down")
+        #expect(FavoriteClick.action(clickCount: 2, navigatedAway: true, modifiers: opt, canSplit: true) == .ignore, "a quick second click leaves the split as it is")
+        #expect(FavoriteClick.action(clickCount: 1, navigatedAway: false, modifiers: opt, canSplit: false) == .select, "the open favorite, or nothing to split with")
+        #expect(FavoriteClick.action(clickCount: 1, navigatedAway: false, canSplit: true) == .select, "a plain click still only opens it")
+        for chord: KeyChord.Modifiers in [[.option, .command], [.option, .shift], [.option, .control]] {
+            #expect(FavoriteClick.action(clickCount: 1, navigatedAway: false, modifiers: chord.rawValue, canSplit: true) == .select)
+        }
+        #expect(!FavoriteClick.openInSplit.closesPeeks)
+    }
 }

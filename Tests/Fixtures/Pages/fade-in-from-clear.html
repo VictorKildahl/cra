@@ -1,0 +1,36 @@
+<!doctype html>
+<title>Fading in</title>
+<!-- A page whose content is see-through at first and fades in, as squig.link does with its body (GitHub #2818).
+     ?on=html, body or wrap (a div around everything) is what fades; ?how=transition, class (a transition by adding a
+     class), animation (CSS keyframes), script (element.animate) or none (no fade, for comparison). window.faded is how
+     long after its start the fade was seen moving, in ms, and -1 until then. -->
+<style>
+  body { margin: 0; background: #0d1117; color: #e6edf3; font: 16px sans-serif; }
+  .clear { opacity: 0; }
+  .transition, .class { transition: opacity 0.1s ease-in; }
+  .shown { opacity: 1; }
+  .animation { animation: fade 0.1s ease-in 0.1s both; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+</style>
+<body><div id="wrap"><p>A page that fades in.</p></div>
+<script>
+  const query = new URLSearchParams(location.search);
+  const on = query.get("on") || "body", how = query.get("how") || "transition";
+  const target = on === "html" ? document.documentElement : on === "wrap" ? wrap : document.body;
+  window.faded = -1;
+  target.classList.add("clear", how);
+  let started = performance.now() + (how === "animation" ? 100 : 0);
+  if (how !== "animation") {
+    setTimeout(() => {
+      started = performance.now();
+      if (how === "class") target.classList.add("shown");
+      else if (how === "script") target.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, fill: "forwards" });
+      else target.style.opacity = 1;
+    }, 100);
+  }
+  const watch = setInterval(() => {
+    if (getComputedStyle(target).opacity === "0") return;
+    clearInterval(watch);
+    window.faded = Math.round(performance.now() - started);
+  }, 20);
+</script>

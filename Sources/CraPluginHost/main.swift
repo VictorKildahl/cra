@@ -453,6 +453,7 @@ private let replBootstrapSource = #"""
     const _create = Object.create;
     const _getPrototypeOf = Object.getPrototypeOf;
     const _getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+    const _defineProperty = Object.defineProperty;
     const _objectProto = Object.prototype;
     const _arrayProto = Array.prototype;
     const _hasOwn = _uncurry(Object.prototype.hasOwnProperty);
@@ -477,6 +478,10 @@ private let replBootstrapSource = #"""
     const _setHas = _uncurry(Set.prototype.has);
     const _setAdd = _uncurry(Set.prototype.add);
     const _setDelete = _uncurry(Set.prototype.delete);
+    const _WeakMap = WeakMap;
+    const _weakMapGet = _uncurry(WeakMap.prototype.get);
+    const _weakMapSet = _uncurry(WeakMap.prototype.set);
+    const _subcallErrors = new _WeakMap();
     const _String = String;
     const _MathRound = Math.round;
     const _AsyncFunction = _getPrototypeOf(async function () {}).constructor;
@@ -642,11 +647,45 @@ private let replBootstrapSource = #"""
     const pendingCallMap = new _Map();
     const pendingSleepMap = new _Map();
 
-    function finishWithError(code, message) {
+    function setOwnDataProperty(obj, key, value) {
+        const desc = _create(null);
+        desc.value = value;
+        desc.writable = true;
+        desc.enumerable = true;
+        desc.configurable = true;
+        _defineProperty(obj, key, desc);
+    }
+
+    function recordSubcallError(errObj, tool, code) {
+        if (errObj === null || (typeof errObj !== "object" && typeof errObj !== "function")) {
+            return;
+        }
+        if (_weakMapGet(_subcallErrors, errObj)) {
+            return;
+        }
+        const meta = _create(null);
+        meta.tool = tool;
+        meta.code = code;
+        _weakMapSet(_subcallErrors, errObj, _freeze(meta));
+    }
+
+    function extractSubcallError(err) {
+        if (err === null || (typeof err !== "object" && typeof err !== "function")) {
+            return undefined;
+        }
+        return _weakMapGet(_subcallErrors, err);
+    }
+
+    function finishWithError(code, message, subcall) {
         if (finished) return;
         finished = true;
         const msg = typeof message === "string" ? message : "browser_repl script failed.";
-        _emitTerminal("{\"kind\":\"error\",\"code\":" + _jsonStringify(code) + ",\"message\":" + _jsonStringify(msg) + "}");
+        let payload = "{\"kind\":\"error\",\"code\":" + _jsonStringify(code) + ",\"message\":" + _jsonStringify(msg);
+        if (subcall && typeof subcall.tool === "string" && typeof subcall.code === "string") {
+            payload += ",\"tool\":" + _jsonStringify(subcall.tool) + ",\"subcallCode\":" + _jsonStringify(subcall.code);
+        }
+        payload += "}";
+        _emitTerminal(payload);
     }
 
     function dispatchToolCall(tool, argumentsObj, rawMode) {
@@ -656,6 +695,17 @@ private let replBootstrapSource = #"""
                     ok: false,
                     error: { code: "invalid_argument", message: extractErrorMessage(errObj) },
                 });
+            }
+            if (typeof tool === "string" && tool.length > 0 &&
+                errObj !== null && (typeof errObj === "object" || typeof errObj === "function") &&
+                !_weakMapGet(_subcallErrors, errObj)) {
+                try {
+                    setOwnDataProperty(errObj, "tool", tool);
+                    setOwnDataProperty(errObj, "code", "invalid_argument");
+                } catch (_) {
+                    // Frozen or hostile error objects still keep their identity record.
+                }
+                recordSubcallError(errObj, tool, "invalid_argument");
             }
             return _promiseReject(errObj);
         }
@@ -692,8 +742,9 @@ private let replBootstrapSource = #"""
                     resolve({ ok: false, error: { code: "ipc_error", message: msg } });
                 } else {
                     const err = new _Error(msg);
-                    err.code = "ipc_error";
-                    err.tool = tool;
+                    setOwnDataProperty(err, "code", "ipc_error");
+                    setOwnDataProperty(err, "tool", tool);
+                    recordSubcallError(err, tool, "ipc_error");
                     reject(err);
                 }
             }
@@ -744,6 +795,10 @@ private let replBootstrapSource = #"""
 
     function formatScriptError(err) {
         let base = extractErrorMessage(err);
+        const subcall = extractSubcallError(err);
+        if (subcall) {
+            return "cra." + subcall.tool + " failed (" + subcall.code + "): " + base;
+        }
         try {
             if (err && typeof err === "object") {
                 if (typeof err.line === "number" && _isFinite(err.line)) {
@@ -787,31 +842,21 @@ private let replBootstrapSource = #"""
             stateRef = state;
             const toolsCatalog = _jsonParse(toolsJson);
 
+            function emitConsole(level, values) {
+                let text = "";
+                for (let i = 0; i < values.length; i += 1) {
+                    if (i > 0) text += " ";
+                    text += formatConsoleArg(values[i]);
+                }
+                _logNative(level, text);
+            }
+
             const consoleObj = _freeze({
-                log: function () {
-                    let text = "";
-                    for (let i = 0; i < arguments.length; i += 1) {
-                        if (i > 0) text += " ";
-                        text += formatConsoleArg(arguments[i]);
-                    }
-                    _logNative("log", text);
-                },
-                warn: function () {
-                    let text = "";
-                    for (let i = 0; i < arguments.length; i += 1) {
-                        if (i > 0) text += " ";
-                        text += formatConsoleArg(arguments[i]);
-                    }
-                    _logNative("warn", text);
-                },
-                error: function () {
-                    let text = "";
-                    for (let i = 0; i < arguments.length; i += 1) {
-                        if (i > 0) text += " ";
-                        text += formatConsoleArg(arguments[i]);
-                    }
-                    _logNative("error", text);
-                },
+                log: function () { emitConsole("log", arguments); },
+                info: function () { emitConsole("info", arguments); },
+                debug: function () { emitConsole("debug", arguments); },
+                warn: function () { emitConsole("warn", arguments); },
+                error: function () { emitConsole("error", arguments); },
             });
             globalThis.console = consoleObj;
 
@@ -872,7 +917,7 @@ private let replBootstrapSource = #"""
             try {
                 runPromise = userFn({ cra: frozenCra, args: args, state: state, console: consoleObj });
             } catch (err) {
-                finishWithError("runtime_error", formatScriptError(err));
+                finishWithError("runtime_error", formatScriptError(err), extractSubcallError(err));
                 return;
             }
 
@@ -912,12 +957,19 @@ private let replBootstrapSource = #"""
             if (resp.ok) {
                 entry.resolve(resp.result);
             } else {
-                const errObj = resp.error || {};
-                const error = new _Error(typeof errObj.message === "string" ? errObj.message : (entry.tool + " failed."));
-                error.code = typeof errObj.code === "string" ? errObj.code : "failed";
-                error.tool = entry.tool;
-                if (typeof errObj.setting === "string") error.setting = errObj.setting;
-                if (_hasOwn(resp, "result")) error.result = resp.result;
+                const errObj = (_hasOwn(resp, "error") && resp.error && typeof resp.error === "object") ? resp.error : null;
+                const errMsg = (errObj && _hasOwn(errObj, "message") && typeof errObj.message === "string")
+                    ? errObj.message
+                    : (entry.tool + " failed.");
+                const errCode = (errObj && _hasOwn(errObj, "code") && typeof errObj.code === "string" && errObj.code.length > 0)
+                    ? errObj.code
+                    : "failed";
+                const error = new _Error(errMsg);
+                setOwnDataProperty(error, "code", errCode);
+                setOwnDataProperty(error, "tool", entry.tool);
+                if (errObj && _hasOwn(errObj, "setting") && typeof errObj.setting === "string") setOwnDataProperty(error, "setting", errObj.setting);
+                if (_hasOwn(resp, "result")) setOwnDataProperty(error, "result", resp.result);
+                recordSubcallError(error, entry.tool, errCode);
                 entry.reject(error);
             }
         },
@@ -943,7 +995,7 @@ private let replBootstrapSource = #"""
             if (finished) return;
             if (settled) {
                 if (settledRejected) {
-                    finishWithError("runtime_error", formatScriptError(settledError));
+                    finishWithError("runtime_error", formatScriptError(settledError), extractSubcallError(settledError));
                     return;
                 }
                 if (pendingCalls > 0 || pendingSleeps > 0) {
@@ -1039,6 +1091,21 @@ private func runMCPRepl() -> Never {
     }
 
     let toolsObj = startObj["tools"] as? [[String: Any]] ?? []
+    let allowedToolNames: Set<String> = Set(
+        toolsObj.compactMap { entry -> String? in
+            guard let name = entry["name"] as? String, !name.isEmpty, !name.contains(":") else { return nil }
+            return name
+        }
+    )
+    let fixedTerminalCodes: Set<String> = [
+        "syntax_error", "runtime_error", "unawaited_calls",
+        "invalid_state", "invalid_result", "unsettled_promise", "protocol_error",
+    ]
+    let mcpErrorCodes: Set<String> = [
+        "tool_disabled", "authorization", "tab_unavailable", "tab_busy",
+        "page_unavailable", "reference_unavailable", "input_failed",
+        "invalid_argument", "timed_out", "failed",
+    ]
     let maxLogEntries = (startObj["maxLogEntries"] as? NSNumber)?.intValue ?? 100
     let maxLogBytes = (startObj["maxLogBytes"] as? NSNumber)?.intValue ?? 16_384
     let maxStateBytes = (startObj["maxStateBytes"] as? NSNumber)?.intValue ?? 262_144
@@ -1166,9 +1233,18 @@ private func runMCPRepl() -> Never {
             return
         }
         if kind == "error" {
-            let code = payload["code"] as? String ?? "runtime_error"
+            let rawCode = payload["code"] as? String ?? "runtime_error"
+            let baseCode = fixedTerminalCodes.contains(rawCode) ? rawCode : "runtime_error"
             let message = payload["message"] as? String ?? "browser_repl script failed."
-            emitError(code: code, message: message)
+            var wireCode = baseCode
+            if baseCode == "runtime_error",
+               let tool = payload["tool"] as? String,
+               let subcallCode = payload["subcallCode"] as? String,
+               allowedToolNames.contains(tool),
+               mcpErrorCodes.contains(subcallCode) {
+                wireCode = "runtime_error:\(tool):\(subcallCode)"
+            }
+            emitError(code: wireCode, message: message)
             return
         }
         guard kind == "result",

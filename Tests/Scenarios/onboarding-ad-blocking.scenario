@@ -1,0 +1,19 @@
+# promise: #2694
+# Onboarding's privacy step asks for Standard or Strict ad blocking, not for lists by name. Standard is ticked on a new
+# install, a click on Strict moves the tick, and a click on the ticked row turns blocking off. Settings ▸ Privacy gets the
+# same choice each time.
+fresh
+budget rss=600 stalls50=10
+wait 3
+cra://debug?importPrivacyTick=read
+expect-log import privacy tick read: ticked=standard blocking=standard$
+cra://debug?importPrivacyTick=strict
+expect-log import privacy tick strict: ticked=strict blocking=strict$
+wait 1
+cra://debug?windowPicture=${DATA}/strict.png&target=import
+expect-log window picture: [0-9]+x[0-9]+$
+cra://debug?importPrivacyTick=standard
+expect-log import privacy tick standard: ticked=standard blocking=standard$
+cra://debug?importPrivacyTick=standard
+expect-log import privacy tick standard: ticked=none blocking=off$
+reject-log fault:

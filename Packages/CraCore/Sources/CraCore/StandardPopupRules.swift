@@ -18,7 +18,8 @@ public enum StandardPopupRules {
     /// The `$popup` rules of `list`, their exceptions and the `$badfilter` lines that switch one off; nothing else.
     public static func rules(_ list: CachedBlocklist) -> [String] {
         list.networkRules.filter { line in
-            PopupFilters.parse(line) != nil || DesktopNetworkRules.disabledRule(line).flatMap(PopupFilters.parse) != nil
+            guard PopupFilters.mentionsPopup(line) else { return false }
+            return PopupFilters.parse(line) != nil || DesktopNetworkRules.disabledRule(line).flatMap(PopupFilters.parse) != nil
         }
     }
 }

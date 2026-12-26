@@ -22,3 +22,7 @@
 ||neiperevolved.com^
 ||yakanorby.com^
 ||monetag.com^$third-party
+! Evolution ADV's full-page ad between pages, on Italian news sites (adnkronos.com, #2724): its script takes every
+! click on a link, a command-click too, and loads the link in the same tab. The Mac has the same rule
+! (CraCore's StandardNetworkRules).
+||evolutionadv.it/evo-vignetta$script,third-party

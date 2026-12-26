@@ -1,4 +1,5 @@
-import CraCore
+@testable import CraCore
+import Compression
 import Foundation
 import Testing
 
@@ -214,5 +215,115 @@ struct EaselShareLinkTests {
         #expect(EaselShareLink.easel(from: pack(#"{"v":1,"t":"Empty","i":[]}"#)) == nil)
         #expect(EaselShareLink.easel(from: "https://crabrowser.app/easel#not-a-link") == nil)
         #expect(EaselShareLink.easel(from: "https://crabrowser.app/folder#abc") == nil)
+    }
+
+    @Test func rejectsPayloadLongerThanLimitBeforeDecoding() throws {
+        // Empty non-final raw-deflate stored blocks (5 bytes each, 0 output bytes) inflate to a
+        // tiny valid easel, so only the encoded payload cap rejects this link.
+        let json = #"{"v":1,"t":"Tiny","i":[{"k":"rect","f":[0,0,1,1]}]}"#
+        let validDeflated = try (Data(json.utf8) as NSData).compressed(using: .zlib) as Data
+        let emptyStoredBlock: [UInt8] = [0x00, 0x00, 0x00, 0xFF, 0xFF]
+        let minCompressedBytes = (EaselShareLink.maxPayloadLength * 3) / 4 + 3
+        let blockCount = (minCompressedBytes - validDeflated.count + emptyStoredBlock.count - 1) / emptyStoredBlock.count
+        var padded = Data(capacity: blockCount * emptyStoredBlock.count + validDeflated.count)
+        for _ in 0..<blockCount { padded.append(contentsOf: emptyStoredBlock) }
+        padded.append(validDeflated)
+        let payload = padded.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        #expect(payload.utf8.count > EaselShareLink.maxPayloadLength)
+        #expect(EaselShareLink.easel(from: EaselShareLink.prefix + payload) == nil)
+        #expect(EaselShareLink.easel(from: "cra-easel://" + payload) == nil)
+        #expect(EaselShareLink.easel(from: EaselShareLink.prefix) == nil)
+        #expect(EaselShareLink.easel(from: "cra-easel:") == nil)
+        #expect(EaselShareLink.easel(from: "cra-easel://") == nil)
+    }
+
+    @Test func enforcesExactMaxJSONBytesBoundary() {
+        let base = #"{"v":1,"t":"Edge","i":[{"k":"rect","f":[0,0,1,1]}]}"#
+        let exact = base + String(repeating: " ", count: EaselShareLink.maxJSONBytes - base.utf8.count)
+        #expect(exact.utf8.count == EaselShareLink.maxJSONBytes)
+        #expect(EaselShareLink.easel(from: pack(exact)) != nil)
+
+        let over = exact + " "
+        #expect(over.utf8.count == EaselShareLink.maxJSONBytes + 1)
+        #expect(EaselShareLink.easel(from: pack(over)) == nil)
+    }
+
+    @Test func decompressEnforcesBoundsAndRejectsCorruptStreams() throws {
+        // Exact bounds across small size, the 64 KB internal chunk size, and one byte over.
+        for size in [0, 1, 100, 64 * 1024, 64 * 1024 + 1] {
+            let source = Data((0..<size).map { UInt8($0 & 0xFF) })
+            let deflated = try (source as NSData).compressed(using: .zlib) as Data
+            #expect(EaselShareLink.decompress(deflated, maxBytes: size) == source)
+            if size > 0 {
+                #expect(EaselShareLink.decompress(deflated, maxBytes: size - 1) == nil)
+            }
+        }
+
+        // Empty input, negative limit, truncated stream, trailing garbage, and invalid bytes.
+        #expect(EaselShareLink.decompress(Data(), maxBytes: 1024) == nil)
+        let small = Data("{\"v\":1}".utf8)
+        let deflated = try (small as NSData).compressed(using: .zlib) as Data
+        #expect(EaselShareLink.decompress(deflated, maxBytes: -1) == nil)
+        #expect(EaselShareLink.decompress(deflated.dropLast(), maxBytes: 1024) == nil)
+        // `libcompression` buffers small trailing reads internally, so use >64 KB to exercise `src_size != 0`.
+        #expect(EaselShareLink.decompress(deflated + Data(repeating: 0xAB, count: 100_000), maxBytes: 1024) == nil)
+        #expect(EaselShareLink.decompress(Data([0xFF, 0xFE, 0xFD, 0xFC]), maxBytes: 1024) == nil)
+
+        // Zlib bomb (64 MB of zeros) compressed incrementally without allocating 64 MB.
+        let bomb = try compressRepeatedZero(bytes: 64 * 1024 * 1024)
+        #expect(bomb.count < 200_000)
+        #expect(EaselShareLink.decompress(bomb, maxBytes: 1024) == nil)
+        let bombPayload = bomb.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        #expect(EaselShareLink.easel(from: EaselShareLink.prefix + bombPayload) == nil)
+    }
+
+    @Test func isInstallLinkChecksSchemeWithoutFullLowercasing() {
+        #expect(EaselShareLink.isInstallLink("cra-easel:abc"))
+        #expect(EaselShareLink.isInstallLink("CRA-EASEL://abc"))
+        #expect(EaselShareLink.isInstallLink("Cra-Easel:"))
+        #expect(!EaselShareLink.isInstallLink("cra-easel"))
+        #expect(!EaselShareLink.isInstallLink("cra-easex:abc"))
+        #expect(!EaselShareLink.isInstallLink("https://crabrowser.app/easel#abc"))
+    }
+
+    private func compressRepeatedZero(bytes total: Int) throws -> Data {
+        let chunkSize = 64 * 1024
+        let zeros = [UInt8](repeating: 0, count: chunkSize)
+        let out = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { out.deallocate() }
+        var result = Data()
+        var remaining = total
+        return zeros.withUnsafeBufferPointer { srcBuf in
+            let base = srcBuf.baseAddress!
+            var stream = compression_stream(dst_ptr: out, dst_size: 0, src_ptr: base, src_size: 0, state: nil)
+            #expect(compression_stream_init(&stream, COMPRESSION_STREAM_ENCODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK)
+            defer { compression_stream_destroy(&stream) }
+            while true {
+                let isFinal = remaining == 0
+                let count = min(remaining, chunkSize)
+                stream.src_ptr = base
+                stream.src_size = count
+                remaining -= count
+                while true {
+                    stream.dst_ptr = out
+                    stream.dst_size = chunkSize
+                    let status = compression_stream_process(&stream, isFinal ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0)
+                    let produced = chunkSize - stream.dst_size
+                    if produced > 0 { result.append(out, count: produced) }
+                    if status == COMPRESSION_STATUS_END { return result }
+                    if isFinal {
+                        if status != COMPRESSION_STATUS_OK { return result }
+                    } else if stream.src_size == 0 {
+                        break
+                    }
+                }
+            }
+        }
     }
 }

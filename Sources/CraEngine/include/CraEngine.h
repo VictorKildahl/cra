@@ -674,6 +674,8 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Chromium features to turn on at start beside the engine's own (ChromiumStartFeatures), set before
 /// -runMessageLoop.
 + (void)setEnabledFeatures:(NSArray<NSString *> *)features;
+/// The command line Chromium gets (the program first) in place of the process's own, set before -runMessageLoop.
++ (void)setArguments:(NSArray<NSString *> *)arguments;
 /// Runs the Chromium-integrated AppKit run loop. Returns after -quitMessageLoop.
 + (void)runMessageLoop;
 /// Runs `block` once Chromium is up and before the app finishes launching: from inside -runMessageLoop (ChromeMain
