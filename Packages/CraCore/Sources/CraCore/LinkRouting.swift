@@ -165,7 +165,8 @@ extension AppSettings {
         return route
     }
 
-    /// Where Library ▸ Archived Tabs ▸ Restore brings a page back, as in Arc (#2320): the space or the Little Window its
+    /// Where Library ▸ Archived Tabs ▸ Restore brings a page back, as in Arc, and an archived tab's row in the command bar
+    /// (#2320): the space or the Little Window its
     /// first matching route names. Nil is where it was closed: no match (the default never applies), or Most Recent Space.
     public func destination(forRestoredURL url: String) -> LinkDestination? {
         guard let route = linkRoutes.first(where: { $0.matches(url) })?.destination, route != .mostRecentSpace else { return nil }

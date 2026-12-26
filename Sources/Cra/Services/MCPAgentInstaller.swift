@@ -146,10 +146,56 @@ extension MCPAgentInstaller {
         let updated: Data
         do { updated = try change(existing) } catch { throw Failure(path: shown) }
         if updated == existing { return }
-        let mode = (try? manager.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue ?? 0o600
+        var info = stat()
+        let mode: mode_t = stat(url.path, &info) == 0 ? mode_t(info.st_mode & 0o777) : 0o600
         try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try updated.write(to: url, options: .atomic)
-        try manager.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+        try Self.writeAtomically(updated, to: url, mode: mode)
+    }
+
+    /// Writes `data` to a temp file beside `url` with `mode` applied before renaming it into place,
+    /// so `url` is never exposed with default permissions (for example `0o644` before a chmod).
+    static func writeAtomically(_ data: Data, to url: URL, mode: mode_t) throws {
+        let sanitizedMode = mode & 0o777
+        let temp = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, sanitizedMode)
+        guard fd >= 0 else { throw posixError(errno) }
+
+        var fdOpen = true
+        var tempCreated = true
+        defer {
+            if fdOpen { _ = close(fd) }
+            if tempCreated { _ = unlink(temp.path) }
+        }
+
+        if let error = writeAll(data, to: fd) { throw error }
+        guard fchmod(fd, sanitizedMode) == 0 else { throw posixError(errno) }
+        guard fsync(fd) == 0 else { throw posixError(errno) }
+        fdOpen = false
+        guard close(fd) == 0 else { throw posixError(errno) }
+        guard rename(temp.path, url.path) == 0 else { throw posixError(errno) }
+        tempCreated = false
+    }
+
+    private static func writeAll(_ data: Data, to fd: Int32) -> POSIXError? {
+        data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress, !bytes.isEmpty else { return nil }
+            var offset = 0
+            while offset < bytes.count {
+                let n = Darwin.write(fd, base + offset, bytes.count - offset)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return posixError(errno)
+                }
+                if n == 0 { return POSIXError(.EIO) }
+                offset += n
+            }
+            return nil
+        }
+    }
+
+    private static func posixError(_ code: Int32) -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
     }
 
     private func appURL(_ agent: MCPAgentApp) -> URL? {

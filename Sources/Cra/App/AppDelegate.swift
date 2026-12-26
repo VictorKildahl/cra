@@ -2436,6 +2436,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         id.flatMap { store.space($0) != nil && !store.isIncognito(space: $0) ? $0 : nil }
     }
 
+    /// Where an archived tab comes back, from the Library's Restore or its row in the command bar: in the space Air Traffic
+    /// Control names for its page, or (nil) where it was closed. A rule for a Little Window opens the page in one here and
+    /// takes the tab out of the Archive: `opened`, nothing is left to restore (#2320).
+    func routeArchived(_ id: UUID) -> (space: UUID?, opened: Bool) {
+        guard let url = store.archive.first(where: { $0.id == id })?.previewURL else { return (nil, false) }
+        switch store.settings.destination(forRestoredURL: url) {
+        case .space(let space)?: return (space, false)
+        case .littleWindow(let space)?:
+            openLittleWindow(url: url, space: openableSpace(space))
+            store.removeFromArchive(id)
+            return (nil, true)
+        case .mostRecentSpace?, nil: return (nil, false)
+        }
+    }
+
     /// Creates a little window without showing it (`url` nil = popup host).
     func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil, fromTab: UUID? = nil,
                           fromOtherApp: Bool = false) -> LittleWindowController {

@@ -1031,17 +1031,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.restoreArchived = { [weak self] id in
             guard let self else { return }
             // Air Traffic Control names the place first, as in Arc (#2320).
-            var routed: UUID?
-            if let url = self.store.archive.first(where: { $0.id == id })?.previewURL {
-                switch self.store.settings.destination(forRestoredURL: url) {
-                case .space(let space)?: routed = space
-                case .littleWindow(let space)?:
-                    self.app.openLittleWindow(url: url, space: self.app.openableSpace(space))
-                    return self.store.removeFromArchive(id)
-                case .mostRecentSpace?, nil: break
-                }
-            }
-            guard let tab = self.store.restoreArchived(id, select: false, into: routed) else { return }
+            let route = self.app.routeArchived(id)
+            guard !route.opened, let tab = self.store.restoreArchived(id, select: false, into: route.space) else { return }
             self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
