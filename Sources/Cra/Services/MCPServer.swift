@@ -230,11 +230,6 @@ extension MCPServer {
         }
     }
 
-    var idleConnectionTimeout: MCPIdleTimeout {
-        get { settings.idleConnectionTimeout }
-        set { settings.idleConnectionTimeout = newValue }
-    }
-
     /// How long the pill, the cursor and the row's face stay after an agent's last step
     /// (Settings ▸ AI ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
@@ -606,6 +601,7 @@ extension MCPServer {
         var uid: uid_t = 0
         var gid: gid_t = 0
         guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { close(client); return }
+        releaseIdleConnections()
         guard MCPConnection.admit(client, open: clients.count) else {
             CraLog.note("mcp: turned a connection away, \(clients.count) agents already connected")
             return
@@ -961,17 +957,29 @@ extension MCPServer {
         }
     }
 
-    /// The bridge can replay its handshake, but not a tab, a named session or saved REPL state.
-    func sweepIdleConnections() {
-        guard idleConnectionTimeout != .never else { return }
-        for (owner, clients) in connections {
-            guard !stoppedSessions.contains(owner), !keptSessionOwners.contains(owner),
-                  !agentTabs.values.contains(where: { $0.owner == owner }),
-                  ownedTabs[owner]?.isEmpty != false, attachedTabsByOwner[owner]?.isEmpty != false,
-                  !cleanSessionOwners.contains(owner), !BrowserHeadersService.shared.hasRules(for: owner),
-                  !hasActiveReplRun(for: owner), replStateStore.stateData(for: owner) == nil else { continue }
-            for client in clients { clientChannels[client]?.releaseIfIdle(after: idleConnectionTimeout) }
-        }
+    /// Whether the agent would lose something with its connection: the bridge replays the handshake, not a tab, a pane, a
+    /// mock, a header rule or what a script kept. A tab it only read is no reason: its page keeps the element references.
+    private func losesWithConnection(_ owner: UUID, mocking: Set<UUID>) -> Bool {
+        func open(_ tab: UUID) -> Bool { app?.store.item(tab) != nil }
+        return stoppedSessions.contains(owner) || keptSessionOwners.contains(owner) || cleanSessionOwners.contains(owner)
+            || agentTabs.values.contains { $0.owner == owner }
+            || ownedTabs[owner]?.contains(where: open) == true
+            || shownWindowlessTabs.contains { $0.value == owner && open($0.key) }
+            || mocking.contains(owner) || BrowserHeadersService.shared.hasRules(for: owner)
+            || hasActiveReplRun(for: owner) || replStateStore.stateData(for: owner) != nil
+    }
+
+    /// Nearly full, Cra asks the agents quiet the longest for their places back (MCPIdleRelease, #459): every minute, and
+    /// when another agent comes.
+    func releaseIdleConnections(now: Date? = nil) {
+        guard clients.count >= MCPIdleRelease.nearlyFull else { return }
+        let mocking = pages.values.reduce(into: Set<UUID>()) { $0.formUnion($1.mockOwners) }
+        let quiet = connections.filter { !losesWithConnection($0.key, mocking: mocking) }.values.joined()
+            .compactMap { client in clientChannels[client]?.quietSince.map { (id: client, since: $0) } }
+        let asked = MCPIdleRelease.ask(open: clients.count, quiet: quiet, now: now ?? self.now)
+        guard !asked.isEmpty else { return }
+        CraLog.note("mcp: \(clients.count) agents connected, asked \(asked.count) quiet ones for their places")
+        for client in asked { clientChannels[client]?.askToRelease() }
     }
 
     func sweepIdleAgentTabs(now: Date? = nil) {

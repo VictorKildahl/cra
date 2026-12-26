@@ -126,12 +126,15 @@ final class MCPClientChannel {
         checkDrain()
     }
 
-    /// Ask the bridge to disconnect rather than cutting off a call still on its way (#459).
-    func releaseIfIdle(after timeout: MCPIdleTimeout) {
-        let time = now()
-        guard !eofReached, inFlight == 0, writeQueue.isEmpty, pieces.isEmpty,
-              timeout.isDue(since: lastActivity, now: time) else { return }
-        lastActivity = time
+    /// When the agent last had an answer, or connected; nil while a request or an answer is on its way.
+    var quietSince: Date? {
+        !eofReached && inFlight == 0 && writeQueue.isEmpty && pieces.isEmpty ? lastActivity : nil
+    }
+
+    /// Asks the bridge to let go rather than cutting off a call still on its way (#459). One that stays connected, an
+    /// older bridge or a client without one, counts as quiet from now, so the next time others are asked first.
+    func askToRelease() {
+        lastActivity = now()
         enqueueWrite(MCPOnDemand.idleNotice)
     }
 

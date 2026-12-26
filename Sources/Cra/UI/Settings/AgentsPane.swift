@@ -159,16 +159,6 @@ struct AgentsPane: View {
                 AgentsArt.approvesAgents
             }
             SettingsCardDivider()
-            SettingsFeatureRow("Close idle agent connections after",
-                               detail: "Agents with no open tabs reconnect the next time they use a tool.",
-                               picture: { AgentsArt.idleConnection }) {
-                Picker(L10n.tr("Close idle agent connections after"), selection: Binding(
-                    get: { server.idleConnectionTimeout }, set: { server.idleConnectionTimeout = $0 })) {
-                    ForEach(MCPIdleTimeout.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .labelsHidden().fixedSize().disabled(!on)
-            }
-            SettingsCardDivider()
             // Discussion #862: agents think for seconds between steps.
             SettingsFeatureRow("Keep an agent on screen for",
                                detail: "How long the agent’s cursor and face stay after its last step.",

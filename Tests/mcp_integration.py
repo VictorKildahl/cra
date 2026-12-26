@@ -1760,6 +1760,22 @@ try:
     # One answer, by the ping's id: Cra reads the ping before it refuses, however late it comes (MCPConnection.admit).
     refused = [json.loads(line) for line in excess.stdout.splitlines()]
     check("33rd client is refused", excess.returncode != 0 and [(r.get("id"), r.get("error", {}).get("code")) for r in refused] == [(1, -32001)], excess)
+    # Full, Cra asks the agents quiet for 15 minutes for their places (#459), and only as many as it takes to have a
+    # quarter free. This client keeps its place, with the pages it opened.
+    held = value(client.tool("tab_open", {"url": url + "/regression", "windowless": True}))["tabId"]
+    asked = "32 agents connected, asked 9 quiet ones for their places"
+    command("cra://debug?mcpQuiet=600")
+    check("nobody quiet for less than 15 minutes is asked", peers[0].call("ping")["result"] == {}
+          and asked not in (profile / "cra.log").read_text())
+    command("cra://debug?mcpQuiet=901")
+    eventually(lambda: asked in (profile / "cra.log").read_text())
+    newcomer = Client()
+    check("a full Cra makes room for a new agent", isinstance(tabs(newcomer), list))
+    check("the agents that gave their place back still work", all(peer.call("ping")["result"] == {} for peer in peers)
+          and isinstance(tabs(peers[0]), list))
+    check("an agent with a page open kept its place", value(client.tool("page_read", {"tabId": held}))["url"] == url + "/regression")
+    value(client.tool("tab_close", {"tabId": held}))
+    newcomer.close()
     for peer in peers:
         peer.close()
     check("existing client survives capacity limit", client.call("ping")["result"] == {})

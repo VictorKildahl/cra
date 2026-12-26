@@ -136,26 +136,6 @@ struct MCPAgentsTests {
         #expect(odd.allowsHistory && odd.linger == .standard)
     }
 
-    @Test func idleConnectionsStayOpenUnlessTheUserChoosesATimeout() throws {
-        let start = Date(timeIntervalSince1970: 100)
-        for value in ["null", "true", "-1", "3", #""15""#] {
-            let settings = MCPSettings.decode(Data(#"{"allowsHistory":true,"idleConnectionMinutes":\#(value)}"#.utf8))
-            #expect(settings.allowsHistory && settings.idleConnectionTimeout == .never)
-        }
-        var settings = MCPSettings.decode(Data("{}".utf8))
-        #expect(settings.idleConnectionTimeout == .never)
-        #expect(!settings.idleConnectionTimeout.isDue(since: start, now: .distantFuture))
-        #expect(!String(decoding: settings.encoded(), as: UTF8.self).contains("idleConnectionMinutes"))
-        for choice in MCPIdleTimeout.allCases {
-            #expect(!choice.title.isEmpty)
-            settings.idleConnectionTimeout = choice
-            #expect(MCPSettings.decode(settings.encoded()) == settings)
-        }
-        let timeout = MCPSettings.decode(Data(#"{"idleConnectionMinutes":15}"#.utf8)).idleConnectionTimeout
-        #expect(!timeout.isDue(since: start, now: start.addingTimeInterval(899)))
-        #expect(timeout.isDue(since: start, now: start.addingTimeInterval(900)))
-    }
-
     @Test func approvesAgentsRoundTripsAndDefaultsOffInOlderMCPJSON() throws {
         #expect(!MCPSettings().approvesAgents)
         let older = Data(#"{"agents":[],"allowsHistory":true,"allowsScripts":false}"#.utf8)

@@ -1,2 +1,5 @@
+#459   Packages/CraCore/Tests/CraCoreTests/MCPIdleReleaseTests.swift::aNearlyFullCraAsksTheLongestQuietAndNoMoreThanItNeeds  39b2a9f6d03e
+#459   Packages/CraCore/Tests/CraCoreTests/MCPIdleReleaseTests.swift::anAgentAtWorkInTheLastFifteenMinutesKeepsItsPlace  d833680d0270
+#459   Packages/CraCore/Tests/CraCoreTests/MCPIdleReleaseTests.swift::nobodyIsAskedWhileThereIsRoom  260d006c6eda
 #459   Packages/CraCore/Tests/CraCoreTests/MCPProtocolTests.swift::fullServerReplySaysWhy  c603156a09f1
 #459   Tests/MCPTransportTests.swift::fullServerSaysWhy  78c75dce7c78

@@ -84,17 +84,15 @@ after that it opens Cra hidden, as it does for an agent that starts without one.
 and only closes the agent's connection (**Take Over**, **Forget**), the bridge ends too, so a stopped agent
 can't come back by its next call (`MCPAgentLaunch.closedOnPurpose`).
 
-**Settings ▸ AI ▸ Agents ▸ Close idle agent connections after** frees slots for other agents
-without ending a Claude or Codex session (#459). The default is **Never**. Choose **15 minutes**,
-**1 hour** or **4 hours** (`idleConnectionMinutes` in `mcp.json`). Cra checks once a minute.
-The wait starts when the bridge connects and starts again when a request finishes. A `ping`
-keeps the agent reachable without restarting the wait.
+**Quiet agents make room for others.** When 24 of the 32 places are taken, Cra asks the agents that have had no
+answer for 15 minutes to give theirs back, the longest quiet first and only as many as it takes to be under 24 again
+(`MCPIdleRelease`, #459). It looks once a minute and whenever another agent connects. The agent's session goes on: its
+bridge answers pings and tool discovery itself and connects again at the next tool call. A `ping` doesn't count as work.
 
-Cra skips busy connections and sessions with open or attached tabs, a clean profile, header rules
-or REPL state. Named `cra` sessions keep their own lifetime. For an idle connection Cra sends
-`notifications/cra/idle` to its bridge. The bridge releases the socket only if it has no unanswered
-requests. It answers pings and tool discovery locally and reconnects on the next tool call.
-Older bridges and clients connected directly to the socket can ignore the notice and stay connected.
+An agent keeps its place while it is at work or would lose something: a windowless tab or a pane it opened, a mock, a
+header rule, a clean profile, script state, or a named `cra` session. A tab it only read doesn't count. Cra asks with
+`notifications/cra/idle`; the bridge lets go only when no request is unanswered, so a call already on its way goes
+through. Older bridges, and clients connected to the socket without one, can ignore it and stay connected.
 
 A Cra that an agent opened quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
 connected, so you have time to allow a new one), without asking, unless you have clicked or typed
@@ -975,8 +973,8 @@ every `launchd` job on the Mac.
 The bridge (`Cra --mcp <socket>`) talks to the running app over a Unix socket in the data
 folder, mode 0600; both ends check they run as the same macOS user. No TCP port is opened. An
 exclusive lock keeps a second instance from taking a live socket. 32 clients and 32 messages
-in flight per client are admitted. By default an agent session holds its connection for as long
-as it runs. Past 32, the agent's first request is answered with an error that says Cra is
+in flight per client are admitted. An agent session holds its connection for as long as it runs, unless Cra is nearly
+full and it has been quiet for 15 minutes. Past 32, the agent's first request is answered with an error that says Cra is
 full, and the bridge prints the same on stderr and exits 1 (one that had a Cra before a restart stays, and only
 that call fails). A socket path is limited to 104
 bytes, so a data folder deep in the file system can't run MCP (Settings shows the error, and

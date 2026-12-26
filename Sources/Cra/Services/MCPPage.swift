@@ -1000,6 +1000,9 @@ final class MCPPage {
         applyMockEffect(mockLifecycle.clearAll(browserClosed: browser.isClosed))
     }
 
+    /// The sessions with a mock on this page.
+    var mockOwners: Set<UUID> { Set(mockLifecycle.store.rules.compactMap(\.ownerID)) }
+
     func clearMocks(for owner: UUID) {
         applyMockEffect(mockLifecycle.clearOwner(
             owner,

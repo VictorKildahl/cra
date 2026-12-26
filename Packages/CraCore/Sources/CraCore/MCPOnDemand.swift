@@ -12,7 +12,7 @@ import Foundation
 /// lines that reach Cra are followed (`passed`), so the next call finds the handshake to replay to the new Cra.
 @MainActor
 public final class MCPOnDemand {
-    /// Cra offers to release a slot. Only the bridge knows if a new request is already on its way.
+    /// Cra asks for the place back (MCPIdleRelease). Only the bridge knows if a new request is already on its way.
     public nonisolated static let idleNotice = Data(#"{"jsonrpc":"2.0","method":"notifications/cra/idle"}"#.utf8)
 
     public enum Step: Equatable, Sendable {

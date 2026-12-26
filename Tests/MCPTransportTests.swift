@@ -504,29 +504,26 @@ enum MCPTransportTests {
         } onDisconnected: { disconnected = true }
         channel.start()
         now.addTimeInterval(900)
-        channel.releaseIfIdle(after: .never)
-        precondition(harness.received.isEmpty)
-        channel.releaseIfIdle(after: .fifteenMinutes)
+        precondition(channel.quietSince == Date(timeIntervalSince1970: 0), "quiet since it connected")
+        channel.askToRelease()
         harness.pump { harness.received.count == 1 }
         precondition(harness.takeReceived().first?["method"] as? String == "notifications/cra/idle")
+        precondition(channel.quietSince == now, "one that stays is asked again only after others")
 
-        // A request raced the notice. Count from its answer, even if pings keep coming.
+        // A request raced the notice: the agent is busy until its answer, and quiet from there, even if pings keep coming.
+        now.addTimeInterval(10)
         harness.send(["jsonrpc": "2.0", "id": 1, "method": "tools/call"])
         harness.pump { finish != nil }
+        precondition(channel.quietSince == nil, "at work")
         now.addTimeInterval(900)
-        channel.releaseIfIdle(after: .fifteenMinutes)
-        precondition(harness.received.isEmpty)
         finish?(nil)
+        let answered = now
+        precondition(channel.quietSince == answered)
         now.addTimeInterval(899)
         harness.send(["jsonrpc": "2.0", "id": 2, "method": "ping"])
         harness.pump { harness.received.count == 1 }
         precondition(harness.takeReceived().first?["id"] as? Int == 2)
-        channel.releaseIfIdle(after: .fifteenMinutes)
-        precondition(harness.received.isEmpty)
-        now.addTimeInterval(1)
-        channel.releaseIfIdle(after: .fifteenMinutes)
-        harness.pump { harness.received.count == 1 }
-        precondition(harness.takeReceived().first?["method"] as? String == "notifications/cra/idle")
+        precondition(channel.quietSince == answered, "a ping is no work")
         harness.closeWrite()
         harness.pump { disconnected }
     }

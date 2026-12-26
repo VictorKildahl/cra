@@ -474,6 +474,10 @@ extension AppDelegate {
             MCPServer.shared.showsWorkBehind = v == "behind"
             CraLog.note("mcp shows work: \(v)"); return true
         }
+        // mcpQuiet=<seconds>: asks quiet agents for their places as it would that many seconds from now (MCPIdleRelease, #459).
+        if let seconds = dict["mcpQuiet"].flatMap(Double.init) {
+            MCPServer.shared.releaseIdleConnections(now: composition.clock.now.addingTimeInterval(seconds)); return true
+        }
         if let url = dict["mcpOpen"] {
             MCPServer.shared.debugOpenTab(url: url, windowless: dict["windowless"] == "1", select: dict["select"] == "1"); return true
         }
