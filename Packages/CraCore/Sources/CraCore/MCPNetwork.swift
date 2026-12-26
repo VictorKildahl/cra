@@ -121,8 +121,8 @@ public struct MCPNetworkLog: Sendable {
         public var requestHeadersTruncated: Bool
         public var responseHeaders: [String: String]
         public var responseHeadersTruncated: Bool
-        public let requestContentType: String?
-        public let requestContentLength: Int?
+        public var requestContentType: String?
+        public var requestContentLength: Int?
         public var responseContentType: String?
         public var responseContentLength: Int?
         public let hasPostDataFlag: Bool
@@ -775,6 +775,12 @@ public struct MCPNetworkLog: Sendable {
               let rawHeaders = params["headers"] as? [String: Any] else { return }
         let filtered = rawHeaders.filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(":") }
         guard !filtered.isEmpty else { return }
+        if entries[idx].requestContentType == nil {
+            entries[idx].requestContentType = Self.extractHeaderMIME(filtered)
+        }
+        if entries[idx].requestContentLength == nil {
+            entries[idx].requestContentLength = Self.extractContentLength(filtered)
+        }
         let (extra, extraTrunc) = Self.sanitizeHeaders(filtered, extraVisibleNames: extraVisibleHeaders)
         var merged = entries[idx].requestHeaders
         var truncated = entries[idx].requestHeadersTruncated || extraTrunc
