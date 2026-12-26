@@ -5,6 +5,10 @@ import Darwin
 enum MCPConnection {
     static let limit = MCPProtocol.messageLimit
 
+    static func serverVersion(in bundle: Bundle = .main) -> String {
+        MCPSession.normalizedServerVersion(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+    }
+
     static func address(_ path: String) throws -> sockaddr_un {
         var value = sockaddr_un()
         let bytes = Array(path.utf8) + [0]
@@ -753,7 +757,9 @@ enum MCPConnection {
             }
         }
         do {
-            let handshake = MainActor.assumeIsolated { MCPOnDemand(disabledTools: { disabledTools(socketPath: path) }) }
+            let handshake = MainActor.assumeIsolated {
+                MCPOnDemand(disabledTools: { disabledTools(socketPath: path) }, serverVersion: Self.serverVersion())
+            }
             var link: Link?
             var closedAt: Date?
             func closeLink(_ dead: Link) {
