@@ -34,6 +34,105 @@ struct UBlockOriginTests {
         #expect(UBlockOrigin.package(updateManifest: "<gupdate/>") == nil)
     }
 
+    @Test func invalidManifestPathsAndVersionsAreRejected() throws {
+        func manifest(codebase: String? = "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.chromium.crx",
+                      version: String? = "1.77.4") -> String {
+            let codebaseAttr = codebase.map { #" codebase="\#($0)""# } ?? ""
+            let versionAttr = version.map { #" version="\#($0)""# } ?? ""
+            return """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gupdate xmlns="http://www.google.com/update2/response" protocol="2.0">
+              <app appid="\(UBlockOrigin.extensionID)">
+                <updatecheck\(codebaseAttr)\(versionAttr) />
+              </app>
+            </gupdate>
+            """
+        }
+
+        let releases = "https://github.com/gorhill/uBlock/releases/download/"
+        let invalidURLs = [
+            // Unencoded dot segments and traversal.
+            releases + "1.77.4/..",
+            releases + "1.77.4/.",
+            releases + "../uBlock0.crx",
+            releases + "./uBlock0.crx",
+            releases + "1.77.4/../1.77.3/uBlock0.crx",
+            releases + "1.77.4/./uBlock0.crx",
+            releases + "../../other/repo/releases/download/1.77.4/uBlock0.crx",
+            // Empty, incomplete, extra, or doubled path segments.
+            releases,
+            releases + "1.77.4",
+            releases + "1.77.4/",
+            releases + "uBlock0.crx",
+            releases + "1.77.4/uBlock0.crx/",
+            releases + "1.77.4/sub/uBlock0.crx",
+            releases + "/1.77.4/uBlock0.crx",
+            releases + "1.77.4//uBlock0.crx",
+            // Percent-encoded dot segments, separators, backslashes, null/control, and bad escapes.
+            releases + "1.77.4/%2e/uBlock0.crx",
+            releases + "1.77.4/%2E/uBlock0.crx",
+            releases + "1.77.4/%2e%2e/uBlock0.crx",
+            releases + "1.77.4/%2E%2E/uBlock0.crx",
+            releases + "1.77.4/.%2e/uBlock0.crx",
+            releases + "1.77.4/%2e./uBlock0.crx",
+            releases + "1.77.4/%2e%2e",
+            releases + "%2e/uBlock0.crx",
+            releases + "%2E/uBlock0.crx",
+            releases + "%2e%2e/uBlock0.crx",
+            releases + "%2E%2E/uBlock0.crx",
+            releases + ".%2e/uBlock0.crx",
+            releases + "%2e./uBlock0.crx",
+            releases + "%252e%252e/uBlock0.crx",
+            releases + "1.77.4/%252525252e%252525252e",
+            releases + "1.77.4/foo%2f..%2fbar.crx",
+            releases + "1.77.4/foo%2Fbar.crx",
+            releases + "1.77.4/foo%5cbar.crx",
+            releases + "1.77.4/foo%5Cbar.crx",
+            releases + #"1.77.4/..\uBlock0.crx"#,
+            releases + "1.77.4/%252e%252e/uBlock0.crx",
+            releases + "1.77.4/foo%252fbar.crx",
+            releases + "1.77.4/%00uBlock0.crx",
+            releases + "1.77.4/bad%ZZ.crx",
+            releases + "1.77.4/%20",
+            // Query, fragment, userinfo, port, casing, and whitespace.
+            releases + "1.77.4/uBlock0.crx?download=1",
+            releases + "1.77.4/uBlock0.crx?",
+            releases + "1.77.4/uBlock0.crx#frag",
+            releases + "1.77.4/uBlock0.crx#",
+            "https://user@github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0.crx",
+            "https://user:pass@github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0.crx",
+            "https://github.com:443/gorhill/uBlock/releases/download/1.77.4/uBlock0.crx",
+            "https://GITHUB.COM/gorhill/uBlock/releases/download/1.77.4/uBlock0.crx",
+            "HTTPS://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0.crx",
+            releases + "1.77.4/uBlock0.crx ",
+            releases + "1.77.4/uBlock0.crx&#x0a;",
+            "",
+        ]
+        for url in invalidURLs {
+            #expect(UBlockOrigin.package(updateManifest: manifest(codebase: url)) == nil, "should reject \(url)")
+        }
+        #expect(UBlockOrigin.package(updateManifest: manifest(codebase: nil)) == nil)
+
+        for version in ["", "   ", "\t", " 1.77.4", "1.77.4 ", "1.77.4&#x0a;", "1.77.4&#x09;"] {
+            #expect(UBlockOrigin.package(updateManifest: manifest(version: version)) == nil, "should reject version \(String(reflecting: version))")
+        }
+        #expect(UBlockOrigin.package(updateManifest: manifest(version: nil)) == nil)
+
+        let valid = [
+            ("1.77.4/uBlock0_1.77.4.chromium.crx", "1.77.4"),
+            ("1.77.5b0/uBlock0_1.77.5b0.chromium.crx", "1.77.5b0"),
+            ("1.77.4.1/uBlock0_1.77.4.1.chromium.crx", "1.77.4.1"),
+            ("v1.77.4-rc.1/uBlock0_1.77.4-rc.1.chromium.crx", "1.77.4-rc.1"),
+            ("1.77.4/uBlock0%20beta.chromium.crx", "1.77.4"),
+        ]
+        for (path, version) in valid {
+            let expectedURL = releases + path
+            let package = try #require(UBlockOrigin.package(updateManifest: manifest(codebase: expectedURL, version: version)))
+            #expect(package.url.absoluteString == expectedURL)
+            #expect(package.version == version)
+        }
+    }
+
     /// The ID a package says it is, from its signed header (Chrome checks that the signature covers it): uBlock Origin's
     /// GitHub release 1.77.4, whose header is the fixture.
     @Test func aPackageSaysWhichExtensionItIs() throws {
