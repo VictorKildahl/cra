@@ -321,6 +321,10 @@ enum StoreTests {
             { launchAutoArchiveTabsKeptForPageHistoryPrune() },
             { anImportWaitsForTheFilesBehindTheWindow() },
             { repairOfALongList() },
+            { try sidebarBackupSurvivesFreshWrites() },
+            { try sidebarRecoveryChoice() },
+            { try sidebarRecoveryFailures() },
+            { try unreadableSidebarKeepsItsWindows() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -3937,6 +3941,131 @@ enum StoreTests {
         expect(CraLog.faultCount == before + 2, "a value JSON can't hold is a fault, not a silent skip")
         expect(!JSONStore<[String]>("missing-folder/x.json").saveNow(["x"]), "saveNow reports a write failure")
         expect(CraLog.faultCount == before + 3, "a write that fails is a fault")
+    }
+
+    @MainActor private static func sidebarBackupSurvivesFreshWrites() throws {
+        let url = AppPaths.file("sidebar.json")
+        let backup = url.appendingPathExtension("bak")
+        let recovery = url.appendingPathExtension("recovery")
+        let original = SidebarDocument.fresh()
+        expect(JSONStore<SidebarDocument>("sidebar.json").saveNow(original), "seed a readable sidebar")
+        let bytes = try Data(contentsOf: url)
+        try bytes.write(to: backup)
+        try bytes.prefix(12).write(to: url)
+        let fresh = SidebarStore(clock: ManualScheduler())
+        var asked = 0
+        let windows = AppPaths.file("windows.json"), windowsBefore = try? Data(contentsOf: windows)
+        fresh.offerSidebarRecovery {
+            asked += 1
+            fresh.saveAll()
+            waitForPersistenceWrites()
+            expect((try? Data(contentsOf: windows)) == windowsBefore, "windows.json stays the old sidebar's while the question is open")
+            return false
+        }
+        fresh.offerSidebarRecovery { asked += 1; return true }
+        expect(asked == 1, "ask only once, and only about a valid backup")
+        expect(fresh.spaceOrder != original.spaceOrder, "no silent restoration")
+        fresh.saveAll()
+        _ = fresh.createSpace(title: "After recovery", emoji: "🌱")
+        fresh.saveAll()
+        let reopened = SidebarStore(clock: ManualScheduler())
+        expect(reopened.spaceOrder == fresh.spaceOrder, "new work survives the next launch")
+        expect((try? Data(contentsOf: recovery)) == bytes, "the last good sidebar survives normal backup rotation")
+        expect((try? Data(contentsOf: url.appendingPathExtension("corrupt"))) == bytes.prefix(12), "keep the damaged file too")
+    }
+
+    @MainActor private static func sidebarRecoveryChoice() throws {
+        let url = AppPaths.file("sidebar.json")
+        let store = SidebarStore(clock: ManualScheduler())
+        let sid = store.createSpace(title: "Work", emoji: "🌊").id
+        let pins = (0..<12).map { i in
+            let tab = store.createTab(url: "https://example.org/\(i)", in: sid, select: false)
+            store.pinTab(tab.id)
+            return tab.id
+        }
+        let blank = store.addBlankWindow(frame: nil).id
+        let local = store.createTab(url: "https://example.org/standalone", window: blank)
+        store.saveAll()
+        let bytes = try Data(contentsOf: url)
+        try bytes.write(to: url.appendingPathExtension("bak"))
+        try Data().write(to: url)
+        let recovered = SidebarStore(clock: ManualScheduler(), deferSecondaryLoad: true)
+        recovered.offerSidebarRecovery { true }
+        expect(recovered.spaceOrder == store.spaceOrder && recovered.integrityProblems().isEmpty, "restore both spaces and their containers")
+        recovered.saveAll()
+        let reopened = SidebarStore(clock: ManualScheduler())
+        reopened.offerSidebarRecovery { fatalError("a readable primary needs no prompt") }
+        expect(reopened.spaceOrder == store.spaceOrder, "an immediate quit keeps the recovered sidebar")
+        expect(pins.allSatisfy { reopened.item($0)?.parentID == reopened.spaces[sid]?.pinnedContainerID },
+               "all twelve pinned tabs keep their identities and original space")
+        expect(reopened.isBlank(window: blank) && reopened.selectedTabID(window: blank) == local.id,
+               "local recovery includes a blank window and its tab, unlike a sync from another Mac")
+        try Data("{".utf8).write(to: url)
+        let next = SidebarDocument.fresh()
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(next).write(to: url.appendingPathExtension("bak"))
+        let again = SidebarStore(clock: ManualScheduler())
+        again.offerSidebarRecovery { true }
+        expect(again.spaceOrder == next.spaceOrder, "a new incident gets the latest backup")
+        expect((try? Data(contentsOf: url.appendingPathExtension("recovery"))) == bytes, "never overwrite the first recovery")
+    }
+
+    /// A sidebar.json that can't be read is left alone, and so is windows.json, which names its spaces and Blank Windows.
+    @MainActor private static func unreadableSidebarKeepsItsWindows() throws {
+        let store = SidebarStore(clock: ManualScheduler())
+        let blank = store.addBlankWindow(frame: nil).id
+        let local = store.createTab(url: "https://example.org/kept", window: blank)
+        store.saveAll()
+        waitForPersistenceWrites()
+        let url = AppPaths.file("sidebar.json"), windows = AppPaths.file("windows.json")
+        let saved = (try Data(contentsOf: url), try Data(contentsOf: windows))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let standIn = SidebarStore(clock: ManualScheduler())
+        standIn.offerSidebarRecovery { fatalError("nothing was found damaged") }
+        _ = standIn.createSpace(title: "Meanwhile", emoji: "🌱")
+        standIn.saveAll()
+        standIn.flushSaves()
+        waitForPersistenceWrites()
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        expect((try? Data(contentsOf: url)) == saved.0, "the unreadable sidebar is untouched")
+        expect((try? Data(contentsOf: windows)) == saved.1, "and so are its windows")
+        let again = SidebarStore(clock: ManualScheduler())
+        expect(again.isBlank(window: blank) && again.selectedTabID(window: blank) == local.id, "readable again, its Blank Window is back")
+    }
+
+    private static func sidebarRecoveryFailures() throws {
+        let store = JSONStore<[Int]>("missing-sidebar.json")
+        let url = store.url
+        let backup = url.appendingPathExtension("bak")
+        let good = Data("[1]".utf8)
+        try good.write(to: backup)
+        let missing = store.loadProtectingBackup(or: { [] })
+        expect(missing.value.isEmpty && missing.backup == nil && store.saveNow([2]), "a missing primary starts fresh even with an old backup")
+        let normal = store.loadProtectingBackup(or: { [] }) { path in
+            expect(path == url, "the healthy path reads only the primary")
+            return try Data(contentsOf: path)
+        }
+        expect(normal.value == [2] && normal.backup == nil, "a healthy sidebar loads as before")
+        for path in [url, backup] {
+            let blocked = JSONStore<[Int]>("missing-sidebar.json")
+            let primary = path == url ? good : Data("{".utf8)
+            try primary.write(to: url)
+            let unreadable = blocked.loadProtectingBackup(or: { [] }) { file in
+                if file == path { throw CocoaError(.fileReadNoPermission) }
+                return try Data(contentsOf: file)
+            }
+            expect(unreadable.backup == nil && !blocked.saveNow([3]), "do not save over unreadable files")
+            expect((try? Data(contentsOf: url)) == primary && (try? Data(contentsOf: backup)) == good, "permission failure keeps both files")
+        }
+        try Data().write(to: backup)
+        let broken = store.loadProtectingBackup(or: { [] })
+        expect(broken.backup == nil && broken.value.isEmpty && store.saveNow([4]), "two broken files start a usable new sidebar")
+        expect(!FileManager.default.fileExists(atPath: url.appendingPathExtension("recovery").path), "no invalid recovery copy")
+        try FileManager.default.removeItem(at: backup)
+        try Data().write(to: url)
+        let alone = store.loadProtectingBackup(or: { [] })
+        expect(alone.backup == nil && store.saveNow([5]), "a missing backup does not prevent new work")
     }
 
     /// Open in Cra has written the pictures, but a directory at the document's path blocks the final write.
