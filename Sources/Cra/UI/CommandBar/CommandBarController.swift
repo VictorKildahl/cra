@@ -601,6 +601,7 @@ extension CommandBarController {
         if scope == nil, let request = quickActionRequest, request.query == query, quickActionTask == nil {
             let row: Suggestion
             if let action = scriptedQuickActionRow {
+                r.items.removeAll { $0.id == action.id }
                 row = action
                 r.scope = nil
             } else {
