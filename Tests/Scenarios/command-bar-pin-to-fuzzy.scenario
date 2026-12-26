@@ -1,0 +1,32 @@
+# promise: #2798
+# "Pin to" in the command bar finds a folder without its name typed perfectly (softwarefollower): any word of it after "pin
+# to", also behind an emoji, the space's name with it, and a slip in it, with ⌘T as with ⌘L. A slip in the name alone finds
+# it too, among the five rows the bar shows. A parent's name still doesn't list the folders inside it.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-01T03:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-01T03:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"🍝 Recipes","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000022","title":"Blandet","children":["F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"Release notes","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}}]}
+cra://open?url=${PAGE}?n=fuzzy
+wait 2
+cra://commandbar?mode=newTab&query=Pin%20to
+until-log cra://debug?commandBarRows=all Cra command bar rows all: open=1 .*other:Pin to Home / 🍝 Recipes
+expect-log Cra command bar rows all: open=1 .*other:Pin to Work / Blandet / Release notes
+cra://commandbar?mode=newTab&query=Pin%20to%20rec
+until-log cra://debug?commandBarRows=emoji Cra command bar rows emoji: open=1 .*other:Pin to Home / 🍝 Recipes
+cra://commandbar?mode=newTab&query=pin%20to%20notes
+until-log cra://debug?commandBarRows=later Cra command bar rows later: open=1 .*other:Pin to Work / Blandet / Release notes
+cra://dismiss
+wait 1
+cra://commandbar?mode=edit&query=pin%20to%20work%20notes
+until-log cra://debug?commandBarRows=space Cra command bar rows space: open=1 mode=editURL .*other:Pin to Work / Blandet / Release notes
+cra://commandbar?mode=newTab&query=pin%20to%20relaese
+until-log cra://debug?commandBarRows=slip Cra command bar rows slip: open=1 .*other:Pin to Work / Blandet / Release notes
+reject-log Cra command bar rows slip: .*Recipes
+cra://commandbar?mode=newTab&query=recpies
+until-log cra://debug?commandBarRows=bare Cra command bar rows bare: open=1 [^|]*(\| [^|]*){0,3}\| other:Pin to Home / 🍝 Recipes
+cra://commandbar?mode=newTab&query=pin%20to%20blan
+until-log cra://debug?commandBarRows=parent Cra command bar rows parent: open=1 .*other:Pin to Work / Blandet
+reject-log Cra command bar rows parent: .*Release
+cra://commandbar?mode=newTab&query=pin%20to%20relaese
+until-log cra://debug?commandBarRows=pick Cra command bar rows pick: open=1 .*q=pin%20to%20relaese.*other:Pin to Work / Blandet / Release notes
+cra://debug?commandBarPick=Pin%20to%20Work%20/%20Blandet%20/%20Release%20notes
+until-log cra://debug?itemParent=n=fuzzy Cra: item parent n=fuzzy: Work / Blandet / Release notes$
