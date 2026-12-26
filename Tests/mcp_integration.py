@@ -129,6 +129,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         seen_paths.add(self.path)
         if self.path == "/slow-navigation": time.sleep(.5)
+        if self.path == "/no-content":
+            self.send_response(204)
+            self.end_headers()
+            return
         page = (Path(__file__).parent / "Fixtures/MCP/index.html").read_text()
         if self.path == "/transfers":
             page = (Path(__file__).parent / "Fixtures/MCP/transfers.html").read_text()
@@ -718,6 +722,11 @@ try:
     wake_busy_read = batch_peer.tool("page_read", {"tabId": batch_tab})["result"]
     wake_busy_close = batch_peer.tool("tab_close", {"tabId": batch_tab})["result"]
     wake_busy_handoff = batch_peer.tool("tab_handoff", {"tabId": batch_tab, "action": "start"})["result"]
+    wake_busy_sleep = batch_peer.tool("tab_update", {"tabId": batch_tab, "sleep": True})["result"]
+    wake_busy_sleep_title = batch_peer.tool("tab_update", {"tabId": batch_tab, "title": "ShouldNotStick", "sleep": True})["result"]
+    batch_tab_after_reject = next(t for t in tabs(batch_peer) if t["id"] == batch_tab)
+    wake_busy_title = batch_peer.tool("tab_update", {"tabId": batch_tab, "title": "RenamedWhileBusy", "muted": True})["result"]
+    batch_tab_after_rename = next(t for t in tabs(batch_peer) if t["id"] == batch_tab)
     check("concurrent page_batch fails with tab_busy while batch wakes sleeping tab",
           wake_busy_batch.get("isError") is True
           and wake_busy_batch.get("structuredContent") == {"error": {"code": "tab_busy"}},
@@ -734,6 +743,19 @@ try:
           wake_busy_handoff.get("isError") is True
           and wake_busy_handoff.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
           wake_busy_handoff)
+    check("concurrent tab_update(sleep=true) fails with tab_busy while batch wakes sleeping tab",
+          wake_busy_sleep.get("isError") is True
+          and wake_busy_sleep.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          wake_busy_sleep)
+    check("concurrent tab_update(sleep=true, title=...) rejects atomically without renaming",
+          wake_busy_sleep_title.get("isError") is True
+          and wake_busy_sleep_title.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy"
+          and batch_tab_after_reject.get("title") != "ShouldNotStick",
+          {"reply": wake_busy_sleep_title, "tab": batch_tab_after_reject})
+    check("concurrent tab_update(title=..., muted=...) stays allowed while tab is busy",
+          wake_busy_title.get("isError") is False
+          and batch_tab_after_rename.get("title") == "RenamedWhileBusy",
+          {"reply": wake_busy_title, "tab": batch_tab_after_rename})
     batch_wake_release.set()
     wake_thread.join(timeout=15)
     batch_wake_armed.clear()
@@ -985,6 +1007,14 @@ try:
     pdf = value(client.tool("page_pdf", {"tabId": tab}))
     pdf_path = Path(pdf["path"])
     check("PDF export is private and valid", pdf_path.read_bytes().startswith(b"%PDF-") and pdf_path.stat().st_mode & 0o777 == 0o600 and pdf_path.parent.resolve() == (profile / "mcp-exports").resolve())
+    # A tab whose first load was a 204 never showed a page: it was exported as an empty PDF.
+    no_page = value(client.tool("tab_open", {"url": url + "/no-content", "windowless": True}))["tabId"]
+    asked = time.monotonic()
+    refused_pdf = client.tool("page_pdf", {"tabId": no_page})["result"]
+    check("PDF export of a tab that never showed a page is refused at once",
+          refused_pdf["isError"] and refused_pdf.get("structuredContent", {}).get("error", {}).get("code") == "page_unavailable"
+          and time.monotonic() - asked < 10, refused_pdf)
+    value(client.tool("tab_close", {"tabId": no_page}))
     # Set up a replacement deliberately; a previously retained ref must never follow it.
     value(evaluate(client, tab, "document.querySelector('#name').replaceWith(document.querySelector('#name').cloneNode(true)); true"))
     check("detached ref cannot retarget replacement", client.tool("page_click", {"tabId": tab, "ref": name_ref})["result"]["isError"])

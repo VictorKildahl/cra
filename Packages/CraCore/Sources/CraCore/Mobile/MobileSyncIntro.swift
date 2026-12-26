@@ -60,4 +60,7 @@ public enum MobileSyncIntro {
         GuideStep(label: L10n.tr("Step 3:"), text: L10n.tr("Tap Edit, find \u{201C}Cra\u{201D}, tap {icon}"), symbol: "plus.circle.fill"),
     ]
     public static let guideButton = L10n.tr("Show share menu")
+    /// The title of the share sheet's Apps list, in step 3's picture. A key of its own: the Mac's "Apps" are the sites
+    /// installed with Cra, which a language can name differently (French, "Applications web").
+    public static var appsListTitle: String { L10n.lookup(L10n.key("Share sheet’s Apps list"), english: L10n.tr("Apps")) }
 }

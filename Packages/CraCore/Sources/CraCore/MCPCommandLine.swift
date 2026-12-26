@@ -858,20 +858,24 @@ public enum MCPCommandLine {
         }
         var object: [String: Any] = ["ok": exit == .ok]
         let text = texts.joined(separator: "\n")
+        let parsedStructured = structuredContent.flatMap {
+            try? JSONSerialization.jsonObject(with: Data($0.utf8))
+        }
         if exit == .ok {
-            if case .call("page_batch", _) = command, let steps = parsedBatchSteps(texts) {
+            if case .call("page_batch", _) = command,
+               let steps = structuredBatchSteps(printed: printed, structured: parsedStructured as? [String: Any])
+                   ?? parsedBatchSteps(texts) {
                 object["result"] = steps
             } else {
-                object["result"] = texts.count == 1 ? ((try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) ?? text) : text
+                object["result"] = texts.count == 1 ? parsedJSONOrText(text) : text
             }
         } else {
             object["code"] = ["failed", "failed", "usage", "unreachable"][Int(exit.rawValue)]
             object["error"] = text
         }
         if !files.isEmpty { object["images"] = files }
-        if let structuredContent,
-           let parsed = try? JSONSerialization.jsonObject(with: Data(structuredContent.utf8)) {
-            object["structuredContent"] = parsed
+        if let parsedStructured {
+            object["structuredContent"] = parsedStructured
         }
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
         // JSONSerialization escapes C0 but leaves DEL and C1 (U+009B is a terminal's CSI) raw: escape them too.
@@ -880,6 +884,62 @@ public enum MCPCommandLine {
             if (0x7F...0x9F).contains(scalar.value) { safe += String(format: "\\u%04x", scalar.value) } else { safe.unicodeScalars.append(scalar) }
         }
         return safe
+    }
+
+    private static func exactInt(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        return Int(exactly: number)
+    }
+
+    private static func parsedJSONOrText(_ text: String) -> Any {
+        (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) ?? text
+    }
+
+    private static func structuredBatchSteps(printed: [Printed], structured: [String: Any]?) -> [[String: Any]]? {
+        guard let rows = structured?["steps"] as? [[String: Any]], !rows.isEmpty else { return nil }
+        var steps: [[String: Any]] = []
+        steps.reserveCapacity(rows.count)
+        var expectedStart = 0
+        for row in rows {
+            guard let step = exactInt(row["step"]), step >= 1,
+                  let tool = row["tool"] as? String, !tool.isEmpty,
+                  let status = row["status"] as? String, !status.isEmpty,
+                  let start = exactInt(row["contentStart"]),
+                  let count = exactInt(row["contentCount"]),
+                  start >= 0, count >= 0,
+                  start == expectedStart,
+                  start <= printed.count,
+                  count <= printed.count - start else {
+                return nil
+            }
+            expectedStart = start + count
+            let prefix = "\(step). \(tool)\(status == "failed" || status == "unknown" ? " failed" : ""): "
+            var stepTexts: [String] = []
+            var stepFiles: [String] = []
+            for piece in printed[start ..< start + count] {
+                switch piece {
+                case .text(let text):
+                    stepTexts.append(text.hasPrefix(prefix) ? String(text.dropFirst(prefix.count)) : text)
+                case .file(let path):
+                    stepFiles.append(path)
+                }
+            }
+            let payload: Any
+            switch stepTexts.count {
+            case 0: payload = NSNull()
+            case 1: payload = parsedJSONOrText(stepTexts[0])
+            default: payload = stepTexts.map(parsedJSONOrText)
+            }
+            var entry: [String: Any] = [
+                "step": step,
+                "tool": tool,
+                "ok": status == "succeeded",
+                "result": payload,
+            ]
+            if !stepFiles.isEmpty { entry["images"] = stepFiles }
+            steps.append(entry)
+        }
+        return steps
     }
 
     private static func parsedBatchSteps(_ texts: [String]) -> [[String: Any]]? {
@@ -894,7 +954,7 @@ public enum MCPCommandLine {
             let tool = failed ? String(header.dropLast(" failed".count)) : header
             guard tool.hasPrefix("page_") else { return nil }
             let payloadText = String(rest[colon.upperBound...])
-            let payload = (try? JSONSerialization.jsonObject(with: Data(payloadText.utf8), options: [.fragmentsAllowed])) ?? payloadText
+            let payload = parsedJSONOrText(payloadText)
             steps.append(["step": step, "tool": tool, "ok": !failed, "result": payload])
         }
         return steps

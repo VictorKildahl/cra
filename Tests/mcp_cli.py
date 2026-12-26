@@ -205,7 +205,8 @@ try:
 
     as_json = cli("--json", "tabs_list")
     check("--json prints one object", as_json.returncode == 0 and json.loads(as_json.stdout)["ok"] is True and isinstance(json.loads(as_json.stdout)["result"], list))
-    check("tab_close of the selected tab", cli("tab_close", "tabId=" + tab).returncode == 0)
+    closed = cli("tab_close", "tabId=" + tab)
+    check("tab_close of the selected tab", closed.returncode == 0, (closed.returncode, closed.stdout, closed.stderr))
 
     # Real-app `--keep`, `sessions`, `keepalive`, and `close` end-to-end checks.
     ctrl_tab = value(cli("--session", "ctrl-e2e", "--keep", "12", "tab_open", "url=" + url, "windowless=true"))["tabId"]

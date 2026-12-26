@@ -462,18 +462,11 @@ private struct SettingsPageButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Text(page.title).font(.system(size: 13))
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
-                .fill(Color.primary.opacity(selected ? 0.08 : hovered ? 0.04 : 0)))
-            .contentShape(Rectangle())
+            SettingsPageLabel(title: page.title, selected: selected)
+                .frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+                    .fill(Color.primary.opacity(selected ? 0.08 : hovered ? 0.04 : 0)))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }

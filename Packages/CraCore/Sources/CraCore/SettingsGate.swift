@@ -191,7 +191,10 @@ public struct UnloadedTabFadeChoice: Equatable, Sendable {
         case 1: return kinds.first!.title
         case 2:
             let names = Kind.allCases.filter(kinds.contains).map { $0 == .favorites ? L10n.tr("Favorites") : $0 == .pinned ? L10n.tr("Pinned") : L10n.tr("Today") }
-            return L10n.tr("\(names[0]) and \(names[1])")
+            // "Pinned" also stands for one tab and "Today" for a date, so a language can give the whole text instead.
+            let joined = L10n.tr("\(names[0]) and \(names[1])")
+            if !kinds.contains(.today) { return L10n.tr("Favorites and Pinned", otherwise: joined) }
+            return kinds.contains(.pinned) ? L10n.tr("Pinned and Today", otherwise: joined) : L10n.tr("Favorites and Today", otherwise: joined)
         default: return L10n.tr("Favorites, Pinned and Today")
         }
     }
