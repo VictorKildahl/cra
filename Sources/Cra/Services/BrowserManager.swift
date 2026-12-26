@@ -119,6 +119,8 @@ final class TabRuntime {
     /// The 2 s a page of Chrome's framework stays audible after it goes quiet, kept here because the framework
     /// says its sound as it is (BrowserManager.holdAudible), and the wait for them to end.
     var audibleHold = AudibleHold()
+    /// Muted because its space is locked (quietForLock), whatever the tab's own Mute says.
+    var mutedForLock = false
     var audibleQuiet: ScheduledWork?
     /// The page is playing sound or stopped less than 2 s ago, as Chrome's tab speaker has it: what the tab's
     /// speaker, tab sleeping and the player read.
@@ -676,7 +678,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let rt = TabRuntime(tabID: tabID, browser: browser)
         rt.hiddenAt = clock.now
         if let t = store.item(tabID)?.tab {
-            if t.muted { browser.setAudioMuted(true) }
+            rt.mutedForLock = store.isLocked(item: tabID)
+            if t.muted || rt.mutedForLock { browser.setAudioMuted(true) }
             // A slept or restored page's toolbar keeps its colour while it loads (Arc).
             rt.themeColor = t.themeColor ?? ""
         }
@@ -782,6 +785,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// `autoPictureInPicture` false: the pages going out of sight don't open their automatic Picture in Picture
     /// (another space came on screen, #703).
     func show(_ tabIDs: [UUID], focused: UUID?, focus: Bool, autoPictureInPicture: Bool = true) {
+        // Whoever asks, a locked space's page stays off the screen (#929).
+        if tabIDs.contains(where: { store.isLocked(item: $0) }) {
+            let open = tabIDs.filter { !store.isLocked(item: $0) }
+            return show(open, focused: focused.flatMap { open.contains($0) ? $0 : nil }, focus: focus, autoPictureInPicture: false)
+        }
         let started = Perf.now()
         let previousFocus = visibleTabID
         let currentSpace = store.focusedSpaceID(window: windowID)
@@ -1772,7 +1780,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// it off or on for one site (#326).
     private func leaveTab(_ tabID: UUID, video: Bool = true, switchingTabs: Bool = true) {
         if let rt = runtimes[tabID] { forgetLostPictureInPicture(rt) }
-        guard let rt = runtimes[tabID], store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
+        guard let rt = runtimes[tabID], !store.isLocked(item: tabID), store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
               !rt.browser.isInPictureInPicture else { return }
         rt.pendingAutoPictureInPicture = true
         guard rt.browser.isCapturingMedia, !(rt.browser is WebKitBrowser) else {
@@ -2147,8 +2155,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
+    /// Its space locked (#929). A call goes on until it ends (didChangeMediaCapture): only its card is gone.
+    func quietForLock(_ id: UUID) {
+        guard let rt = runtimes[id], !rt.discarded, rt.browser.quietForLock() else { return }
+        rt.mutedForLock = true
+    }
+
+    /// A space opened: its pages have the sound their tabs' Mute says again. What was paused stays paused.
+    func endLockQuiet() {
+        for (id, rt) in runtimes where rt.mutedForLock && !store.isLocked(item: id) {
+            rt.mutedForLock = false
+            rt.browser.setAudioMuted(store.item(id)?.tab?.muted ?? false)
+        }
+    }
+
     func browser(_ browser: CraBrowser, didChangePictureInPicture active: Bool) {
         guard let id = tabID(of: browser), let rt = runtimes[id] else { return }
+        // Asked for before its space locked, and up only now.
+        if active, store.isLocked(item: id) { browser.exitPictureInPicture() }
         if let np = nowPlaying, np.pictureInPicture.contains(id) != active {
             if active { np.pictureInPicture.insert(id) } else { np.pictureInPicture.remove(id) }
         }
@@ -2226,6 +2250,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         log(id, capturing ? "uses the camera or microphone" : "stopped using the camera and microphone")
         if !capturing { browser.setCallLeftForPictureInPicture(false) }
         followCall(id, capturing: capturing)
+        if !capturing, store.isLocked(item: id) { quietForLock(id) }
         delegate?.browserManagerDidUpdate(id)
     }
 
@@ -4115,7 +4140,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// it to Chromium (nil). The engine reads the answer's raw value.
     func browser(_ browser: CraBrowser, asksPasswordSave prompt: [String: Any],
                  completion: @escaping (Int) -> Void) -> (() -> Void)? {
-        guard tabID(of: browser) != nil else { return nil }
+        guard let id = tabID(of: browser) else { return nil }
+        // A locked space's page asks nothing over another space (#929): as Not Now.
+        guard !store.isLocked(item: id) else { DispatchQueue.main.async { completion(PasswordSavePrompt.Answer.notNow.rawValue) }; return {} }
         return delegate?.browserManagerAsksPasswordSave(prompt) { completion($0.rawValue) }
     }
 
@@ -4331,4 +4358,17 @@ enum PageLastClick {
 
     /// One click, one tab.
     static func taken() { time = -1 }
+}
+
+extension CraBrowser {
+    /// The page's space locked (#929): its video comes home, and what plays pauses. Muted as well, because macOS's media
+    /// controls keep a paused page's title and Chromium takes a muted page out of them. False for a call, which goes on.
+    @discardableResult
+    func quietForLock() -> Bool {
+        if isInPictureInPicture { exitPictureInPicture() }
+        guard !isCapturingMedia else { return false }
+        sendDevToolsMethod("Cra.pauseMedia", params: "{}") { _, _ in }
+        setAudioMuted(true)
+        return true
+    }
 }

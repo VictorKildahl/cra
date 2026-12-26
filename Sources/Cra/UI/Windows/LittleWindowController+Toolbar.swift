@@ -284,7 +284,7 @@ extension LittleWindowController {
     /// Arc's Little Arc grows out of the pointer: at its final frame from the start, drawn scaled by the window server
     /// from 17 % on a spring (CraCore LittleWindowGrowth), no fade.
     func show() {
-        guard let window else { return }
+        guard let window, !hiddenWithSpace else { return }
         browsersBehind.putBack(clickedIfKey: false)
         if isCard {
             // Arc's card is on screen at its size from its first frame (98 % of it, settling within
@@ -499,8 +499,11 @@ extension LittleWindowController {
             store.selectTab(id)
             app.main.showWindow(nil)
         case .archived(let id):
+            // Air Traffic Control names the place, as in the browser window's bar (#2320).
+            let route = app.routeArchived(id)
+            if route.opened { return }
             app.useNormalWindow()
-            store.restoreArchived(id)
+            store.restoreArchived(id, into: route.space)
             app.main.showWindow(nil)
         case .navigate:
             let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == query,

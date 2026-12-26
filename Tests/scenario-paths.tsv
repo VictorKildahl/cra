@@ -39,6 +39,7 @@
 ^Sources/Cra/UI/CommandBar/CommandBarController\.swift	command-bar-folder,command-bar-folder-delete,command-bar-delete-arrowed,command-bar-delete-archived,command-bar-notice-quick-action
 ^(Sources/Cra/UI/Settings/(AirTrafficControlView|RouteDrag|RouteHandleView)|Packages/CraCore/Sources/CraCore/LinkRouteList)\.swift	air-traffic-reorder,air-traffic-edge-scroll
 ^Sources/Cra/UI/Sidebar/Library(View|BoostRow)\.swift	library-boost-menu,library-boost-switch
+^Sources/Cra/(UI/Sidebar/Library(View|EaselGrid)|UI/Easel/EaselBrowser|Services/EaselFolder)\.swift	library-easel-renamed,library-easel-capture-picture,easel-delete-closes
 ^(resources/l10n/shipped\.txt|Sources/Cra/UI/Settings/LanguageMenu\.swift|Packages/CraCore/Sources/CraCore/L10nLa(nguage|unch)\.swift)	language-setting
 ^Sources/Cra/Services/(ToolbarSampler|PageCapture)\.swift	toolbar-colour-dark-canvas,page-picture-copy,toolbar-live-appearance
 ^Packages/CraCore/Sources/CraCore/(FavoritesLayout|PinnedExtensionGrid|SidebarDensity)\.swift	narrow-sidebar,favorites-per-row,stretch-last-favorites-row
@@ -46,6 +47,7 @@
 ^Packages/CraCore/Sources/CraCore/DataFolderOwner\.swift	second-launch-hands-over
 ^Packages/CraCore/Sources/CraCore/HeadlessLaunch\.swift	headless-launch,no-first-run-skips-onboarding
 ^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks
+^(Packages/CraCore/Sources/CraCore/CopyURL|Sources/Cra/Services/CopyURL\+Pasteboard)\.swift	copy-link-pastes-as-link,copy-url-without-trackers,copy-url-command-bar
 ^(Sources/Cra/UI/Settings/Settings(Kit|WindowController)|Packages/CraCore/Sources/CraCore/SettingsTab)\.swift	settings-window,settings-layout
 ^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash

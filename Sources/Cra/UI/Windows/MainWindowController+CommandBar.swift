@@ -345,7 +345,8 @@ extension MainWindowController {
         // A command that opens the bar again (Add Split View) leaves the Library to the pick made there.
         defer { if !commandBar.isOpen { closeLibrary(shownBefore: before, picked: picked) } }
         // address: what opens is an address entered, not a search; counted for the completion (#667).
-        func open(_ url: String, address: Bool = false) {
+        // unlocked: the space was locked and opened for this page, which gets a tab of its own there (#929).
+        func open(_ url: String, address: Bool = false, unlocked: Bool = false) {
             // cra://design is Cra's own page, the design system's gallery, in a window of its own (no tab).
             if DesignGallery.isGallery(url) {
                 DesignGalleryWindow.shared.show()
@@ -358,8 +359,7 @@ extension MainWindowController {
             case .openApp, .refuse: return
             case .search: url = commandBar.engine.searchURL(typed); entered = false
             }
-            store.recordQuerySelection(query: query, url: url)
-            let fillsEmptyPane = selectedTab?.isEmptyTab == true
+            let fillsEmptyPane = !unlocked && selectedTab?.isEmptyTab == true
             // A pinned tab keeps to its host: another host's address opens a Today tab (Arc).
             let leavesPinned = !fillsEmptyPane && selectedTabID.map(store.isPinned) == true
                 && PinnedNavigation.typedURLOpensNewTab(url, from: selectedTab?.tab?.url ?? "")
@@ -370,16 +370,27 @@ extension MainWindowController {
             }
             // A group's + row asked for a tab at the group's end, while the group is still there.
             let group = commandBar.group.flatMap { store.item($0)?.isFolder == true ? $0 : nil }
-            let destination = TypedDestination.of(loadsInSelectedTab: (mode == .editURL || fillsEmptyPane) && selectedTabID != nil && !leavesPinned,
+            let destination = TypedDestination.of(loadsInSelectedTab: ((mode == .editURL && !unlocked) || fillsEmptyPane) && selectedTabID != nil && !leavesPinned,
                                                   route: route, focused: focusedSpaceID, group: group)
             // Its route may be a Little Window, which leaves this window's tab as it is, as in Arc (#2320).
             if mode == .newTab, destination != .selectedTab, !isStandalone,
                case .littleWindow(let space)? = store.settings.littleWindow(forTypedURL: url) {
+                store.recordQuerySelection(query: query, url: url)
                 let space = app.openableSpace(space)
                 if entered { store.recordTyped(url: url, profile: store.profileID(space: space ?? focusedSpaceID)) }
                 app.openLittleWindow(url: url, space: space)
                 return
             }
+            // Behind the lock the page would open unseen: macOS asks first, and it opens once the space has.
+            let space = destination.space(focused: focusedSpaceID)
+            if store.isLocked(space: space) {
+                app.unlockSpace(space) { [weak self] in
+                    guard let self, !store.isLocked(space: space) else { return }
+                    open(url, address: address, unlocked: true)
+                }
+                return
+            }
+            store.recordQuerySelection(query: query, url: url)
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
 
@@ -423,7 +434,9 @@ extension MainWindowController {
             if selectedTab?.isEmptyTab == true, selectedTabID.flatMap({ store.splitContaining($0) }) != nil {
                 if store.restoreArchived(id, select: false) != nil { showPickedTab(id) }
             } else {
-                store.restoreArchived(id)
+                // Air Traffic Control names the place, as for the Library's Restore and a typed address (#2320).
+                let route = isStandalone ? (space: nil, opened: false) : app.routeArchived(id)
+                if !route.opened { store.restoreArchived(id, into: route.space) }
             }
         case .navigate:
             let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query,
@@ -513,7 +526,8 @@ extension MainWindowController {
     /// ⌘Return in the bar (Arc): the row's page in a new background tab, the current tab staying
     /// in front; an open tab's row opens its address again rather than switching (GitHub #85).
     func openInBackground(_ s: Suggestion?, typed: String) -> Bool {
-        guard let url = pageURL(s, typed: typed) else { return false }
+        // In a locked space it opens as Return does, which asks to unlock it first (#929).
+        guard !store.isLocked(space: focusedSpaceID), let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
         if let existing = store.reusableTab(for: url, in: focusedSpaceID, fresh: true, window: windowID) {
             let before = shownNow
@@ -597,6 +611,15 @@ extension MainWindowController {
         toast.show(text, action: ShinyToast.Action(title: action) {}, page: page, in: window, theme: focusedSpace.theme,
                    onClose: {})
         CraLog.note("sticky toast shown: \(text)")
+    }
+
+    /// A toast that stays until its button or its ✕ is pressed. False without a window to show it in.
+    func showAnsweredToast(_ text: String, action: String, run: @escaping () -> Void) -> Bool {
+        guard let window, window.isVisible else { return false }
+        protectedVideoPromptUp = false
+        toast.show(text, action: ShinyToast.Action(title: action, run: run, answers: true),
+                   page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window, theme: focusedSpace.theme, onClose: {})
+        return true
     }
 
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.

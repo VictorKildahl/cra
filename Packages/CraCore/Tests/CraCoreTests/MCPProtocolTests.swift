@@ -329,6 +329,35 @@ struct MCPProtocolTests {
         }
     }
 
+    @Test func emptyHostURLsAreNotNavigable() {
+        for url in [
+            "https://:443",
+            "https://user@",
+            "https://user:pass@:443/path",
+            "https://:443/path?a=1#b",
+            "http://@",
+            "http://:@",
+            "http://user:pass@",
+            "https://[]/",
+            "http://",
+            "https:///path",
+            "https://?q=1",
+            "https://#frag",
+        ] {
+            #expect(!MCPProtocol.navigable(url), "\(url) must not be navigable")
+        }
+        for url in [
+            "https://example.com",
+            "http://localhost:8080",
+            "http://[::1]:8080",
+            "http://127.0.0.1/",
+            "https://user@example.com",
+            "https://user:pass@example.com:8443/path?q=1#f",
+        ] {
+            #expect(MCPProtocol.navigable(url), "\(url) must remain navigable")
+        }
+    }
+
     @Test func envelopesRoundTrip() throws {
         let error = MCPProtocol.error(id: "request-1", code: -32602, message: "Invalid")
         let encoded = try JSONSerialization.data(withJSONObject: error)
@@ -714,6 +743,8 @@ struct MCPProtocolTests {
                 return ["action": "set", "domains": ["example.com"], "requestHeaders": ["X-Test": "1"]]
             case "browser_repl":
                 return ["code": "return 1;"]
+            case "page_wait" where key == "match":
+                return ["tabId": "id", "event": "console"]
             default:
                 return ["tabId": "id"]
             }

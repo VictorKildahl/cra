@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import CraCore
 
@@ -12,5 +13,17 @@ struct CopyURLTests {
         // No row, or one with no address (a command).
         #expect(CopyURL.source(commandBarOpen: true, rowURL: nil, rowIsPage: true) == .tabs)
         #expect(CopyURL.source(commandBarOpen: true, rowURL: "", rowIsPage: true) == .tabs)
+    }
+
+    @Test func onlyASingleWebAddressPastesAsALink() {
+        let address = "https://example.com/a%20b?id=7#section"
+        #expect(CopyURL.webAddress(address)?.absoluteString == address)
+        #expect(CopyURL.webAddress("http://example.com") != nil)
+        let query = "https://example.com/?tag=[Draft]%20Notes"
+        #expect(CopyURL.webAddress(query)?.absoluteString == "https://example.com/?tag=%5BDraft%5D%20Notes")
+        for text in [CleanURL.links([address, address]), CleanURL.markdown(title: "Page", url: address),
+                     "file:///tmp/example", "just text", "https://"] {
+            #expect(CopyURL.webAddress(text) == nil)
+        }
     }
 }

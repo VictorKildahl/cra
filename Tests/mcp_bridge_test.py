@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 with tempfile.TemporaryDirectory(prefix="cra-mcp-wire-", dir="/tmp") as folder:
     path = str(pathlib.Path(folder) / "socket")
@@ -393,3 +394,239 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-restart-", dir="/tmp") as folde
     assert ("tools/call", "later") not in stopper.gone()
     stopper.listener.close()
 print("MCP bridge after a restart (#2567): it stays, answers the lost call, and reaches each new Cra after the session's handshake; Take Over still ends it")
+
+# On-demand replay/send failure cleanup and full-server refusal (#459 / #2567):
+# 1. Peer closes and unlinks immediately after accept() during .needsCra replay -> no leaked Unix socket FD,
+#    immediate closedReply, local handshake continues, next Cra succeeds, EOF exits 0.
+# 2. Peer answers replay[0] with fullReply and closes while a large tools/call write is in flight (both cold-start
+#    and post-restart reconnect) -> agent gets exactly one refusal reply (not closedReply), no leaked FD,
+#    cold-start exits 1, reconnect stays alive and recovers.
+def unix_socket_fds(pid):
+    res = subprocess.run(["/usr/sbin/lsof", "-n", "-a", "-p", str(pid), "-U"], capture_output=True, text=True)
+    return [
+        line for line in res.stdout.splitlines()[1:]
+        if line.strip() and "/var/run/" not in line and "/System/" not in line
+    ]
+
+def serve_full_once(sock_path):
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(sock_path)
+    listener.listen()
+    def run():
+        peer, _ = listener.accept()
+        try:
+            with peer.makefile("rb") as reader:
+                first = json.loads(reader.readline())
+            reply = {"jsonrpc": "2.0", "id": first.get("id"), "error": {
+                "code": -32001,
+                "message": "Cra already has 32 agent connections open. Close an agent session you aren't using, then reconnect.",
+            }}
+            peer.sendall(json.dumps(reply).encode() + b"\n")
+            peer.shutdown(socket.SHUT_RDWR)
+        finally:
+            peer.close()
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    return listener, worker
+
+with tempfile.TemporaryDirectory(prefix="cra-mcp-replay-fail-", dir="/tmp") as folder:
+    path = str(pathlib.Path(folder) / "mcp.sock")
+
+    def line(message):
+        return json.dumps(message).encode() + b"\n"
+
+    def request(id, method, **params):
+        return {"jsonrpc": "2.0", "id": id, "method": method, "params": params}
+
+    # Case 1: peer accepts and immediately unlinks + closes with a >SO_SNDBUF initialize replay.
+    big_init = request(0, "initialize", protocolVersion="2025-06-18", capabilities={},
+                       clientInfo={"name": "claude-code", "version": "2.1.332"},
+                       _meta={"pad": "p" * 262_144})
+    ready = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    bridge = subprocess.Popen([sys.argv[1], "--mcp-on-demand", path],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    bridge.stdin.write(line(big_init) + line(ready))
+    bridge.stdin.flush()
+    assert json.loads(bridge.stdout.readline())["id"] == 0
+    assert unix_socket_fds(bridge.pid) == [], unix_socket_fds(bridge.pid)
+
+    dead_listener = socket.socket(socket.AF_UNIX)
+    dead_listener.bind(path)
+    dead_listener.listen()
+    def accept_and_drop():
+        peer, _ = dead_listener.accept()
+        pathlib.Path(path).unlink()
+        dead_listener.close()
+        peer.close()
+    dropper = threading.Thread(target=accept_and_drop, daemon=True)
+    dropper.start()
+
+    bridge.stdin.write(line(request("dropped", "tools/call", name="tabs_list", arguments={})))
+    bridge.stdin.flush()
+    dropped = json.loads(bridge.stdout.readline())
+    dropper.join(timeout=5)
+    assert dropped["id"] == "dropped" and dropped["result"]["isError"] is True, dropped
+    assert "closed before it answered" in dropped["result"]["content"][0]["text"], dropped
+    leaked = unix_socket_fds(bridge.pid)
+    assert leaked == [], f"leaked Unix socket fd after failed replay: {leaked}"
+
+    # Handshake continues locally, then next Cra receives the replayed initialize + call and exits cleanly.
+    bridge.stdin.write(line(request(1, "ping")) + line(request(2, "tools/list")))
+    bridge.stdin.flush()
+    assert json.loads(bridge.stdout.readline())["id"] == 1
+    assert len(json.loads(bridge.stdout.readline())["result"]["tools"]) == 37
+
+    ok_listener = socket.socket(socket.AF_UNIX)
+    ok_listener.bind(path)
+    ok_listener.listen()
+    seen = []
+    def serve_ok():
+        peer, _ = ok_listener.accept()
+        with peer, peer.makefile("rb") as reader:
+            for raw in reader:
+                req = json.loads(raw)
+                seen.append(req.get("method"))
+                if "id" in req:
+                    val = {"serverInfo": {"name": "cra"}} if req["method"] == "initialize" else {"ok": True}
+                    peer.sendall(line({"jsonrpc": "2.0", "id": req["id"], "result": val}))
+    ok_worker = threading.Thread(target=serve_ok, daemon=True)
+    ok_worker.start()
+    bridge.stdin.write(line(request("after", "tools/call", name="tabs_list", arguments={})))
+    bridge.stdin.close()
+    after = json.loads(bridge.stdout.readline())
+    assert after["id"] == "after" and after["result"] == {"ok": True}, after
+    assert bridge.stdout.read() == b""
+    assert bridge.wait(timeout=10) == 0, bridge.stderr.read()
+    ok_worker.join(timeout=5)
+    ok_listener.close()
+    pathlib.Path(path).unlink(missing_ok=True)
+    assert seen == ["initialize", "notifications/initialized", "tools/call"], seen
+
+    # Case 2a: cold-start --mcp-on-demand hits a full Cra during replay with a >SO_SNDBUF tools/call.
+    small_init = request(0, "initialize", protocolVersion="2025-06-18", capabilities={},
+                         clientInfo={"name": "claude-code", "version": "2.1.332"})
+    big_call = request("full-cold", "tools/call", name="page_fill", arguments={"text": "x" * 262_144})
+    full_listener, full_worker = serve_full_once(path)
+    try:
+        bridge = subprocess.Popen([sys.argv[1], "--mcp-on-demand", path],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        bridge.stdin.write(line(small_init) + line(ready))
+        bridge.stdin.flush()
+        assert json.loads(bridge.stdout.readline())["id"] == 0
+        bridge.stdin.write(line(big_call))
+        bridge.stdin.flush()
+        rest, err = bridge.communicate(timeout=10)
+        full_worker.join(timeout=5)
+        assert bridge.returncode == 1, (bridge.returncode, rest, err)
+        replies = [json.loads(l) for l in rest.splitlines()]
+        assert len(replies) == 1 and replies[0]["id"] == "full-cold", (replies, err)
+        assert replies[0]["result"]["isError"] is True, replies[0]
+        assert "32 agent connections" in replies[0]["result"]["content"][0]["text"], replies[0]
+        assert b"32 agent connections" in err, err
+    finally:
+        full_listener.close()
+        pathlib.Path(path).unlink(missing_ok=True)
+
+    # Case 2b: post-restart reconnect (--mcp, again == true) hits a full Cra during replay with a >SO_SNDBUF tools/call.
+    first_listener = socket.socket(socket.AF_UNIX)
+    first_listener.bind(path)
+    first_listener.listen()
+    def serve_first():
+        peer, _ = first_listener.accept()
+        with peer, peer.makefile("rb") as reader:
+            for raw in reader:
+                req = json.loads(raw)
+                if req.get("params", {}).get("name") == "tab_close":
+                    break
+                if "id" in req:
+                    peer.sendall(line({"jsonrpc": "2.0", "id": req["id"], "result": {"from": "first"}}))
+            first_listener.close()
+            pathlib.Path(path).unlink()
+            peer.shutdown(socket.SHUT_RDWR)
+    first_worker = threading.Thread(target=serve_first, daemon=True)
+    first_worker.start()
+
+    bridge = subprocess.Popen([sys.argv[1], "--mcp", path],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    bridge.stdin.write(line(small_init) + line(ready) + line(request("a", "tools/call", name="tabs_list", arguments={})))
+    bridge.stdin.flush()
+    first_replies = {json.loads(bridge.stdout.readline())["id"] for _ in range(2)}
+    assert first_replies == {0, "a"}, first_replies
+    bridge.stdin.write(line(request("lost", "tools/call", name="tab_close", arguments={})))
+    bridge.stdin.flush()
+    lost = json.loads(bridge.stdout.readline())
+    assert lost["id"] == "lost" and lost["result"]["isError"] is True, lost
+    first_worker.join(timeout=5)
+
+    full_listener, full_worker = serve_full_once(path)
+    try:
+        bridge.stdin.write(line(dict(big_call, id="full-again")))
+        bridge.stdin.flush()
+        full_reply = json.loads(bridge.stdout.readline())
+        full_worker.join(timeout=5)
+        assert full_reply["id"] == "full-again" and full_reply["result"]["isError"] is True, full_reply
+        assert "32 agent connections" in full_reply["result"]["content"][0]["text"], full_reply
+        # On refusal, forward writes the reply right before signaling main to close(fd); wait briefly for that close.
+        deadline = time.monotonic() + 2.0
+        leaked = unix_socket_fds(bridge.pid)
+        while leaked and time.monotonic() < deadline:
+            time.sleep(0.01)
+            leaked = unix_socket_fds(bridge.pid)
+        assert leaked == [], f"leaked Unix socket fd after refused reconnect: {leaked}"
+    finally:
+        full_listener.close()
+        pathlib.Path(path).unlink(missing_ok=True)
+
+    # Verify reconnect bridge stays alive, emits no duplicate reply, and recovers on next Cra.
+    bridge.stdin.write(line(request(10, "ping")) + line(request(11, "tools/list")))
+    bridge.stdin.flush()
+    local_replies = [json.loads(bridge.stdout.readline()), json.loads(bridge.stdout.readline())]
+    assert [r["id"] for r in local_replies] == [10, 11], local_replies
+
+    recovered_listener = socket.socket(socket.AF_UNIX)
+    recovered_listener.bind(path)
+    recovered_listener.listen()
+    def serve_recovered():
+        peer, _ = recovered_listener.accept()
+        with peer, peer.makefile("rb") as reader:
+            for raw in reader:
+                req = json.loads(raw)
+                if "id" in req:
+                    peer.sendall(line({"jsonrpc": "2.0", "id": req["id"], "result": {"from": "recovered"}}))
+    rec_worker = threading.Thread(target=serve_recovered, daemon=True)
+    rec_worker.start()
+    bridge.stdin.write(line(request("ok", "tools/call", name="tabs_list", arguments={})))
+    bridge.stdin.close()
+    ok = json.loads(bridge.stdout.readline())
+    assert ok["id"] == "ok" and ok["result"] == {"from": "recovered"}, ok
+    rest, err = bridge.communicate(timeout=10)
+    assert bridge.returncode == 0 and rest == b"", (bridge.returncode, rest, err)
+    assert b"32 agent connections" in err and b"Cra closed the connection" in err, err
+    rec_worker.join(timeout=5)
+    recovered_listener.close()
+    pathlib.Path(path).unlink(missing_ok=True)
+
+    # Case 2c: repeated !replayed (large notifications/initialized > SO_SNDBUF) + fullReply never drops the refusal.
+    big_ready = {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {"pad": "p" * 262_144}}
+    for attempt in range(10):
+        full_listener, full_worker = serve_full_once(path)
+        try:
+            bridge = subprocess.Popen([sys.argv[1], "--mcp-on-demand", path],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            bridge.stdin.write(line(small_init) + line(big_ready))
+            bridge.stdin.flush()
+            assert json.loads(bridge.stdout.readline())["id"] == 0
+            bridge.stdin.write(line(request(f"full-replay-{attempt}", "tools/call", name="tabs_list", arguments={})))
+            bridge.stdin.flush()
+            rest, err = bridge.communicate(timeout=10)
+            full_worker.join(timeout=5)
+            assert bridge.returncode == 1, (attempt, bridge.returncode, rest, err)
+            replies = [json.loads(l) for l in rest.splitlines()]
+            assert len(replies) == 1 and replies[0]["id"] == f"full-replay-{attempt}", (attempt, replies, err)
+            assert replies[0]["result"]["isError"] is True, (attempt, replies[0])
+            assert "32 agent connections" in replies[0]["result"]["content"][0]["text"], (attempt, replies[0])
+            assert b"32 agent connections" in err, (attempt, err)
+        finally:
+            full_listener.close()
+            pathlib.Path(path).unlink(missing_ok=True)
+print("MCP bridge replay/send failure cleanup: no leaked fd, full-server refusal preserved on cold-start and reconnect, recovery clean")

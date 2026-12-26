@@ -43,6 +43,8 @@ final class PageWatchNotifier {
     @ObservationIgnored private let center: PageWatchNotificationCenter?
     @ObservationIgnored private let inApp: @MainActor (PageWatch, PageWatchNotification.Content) -> Void
     @ObservationIgnored private var asking = false
+    /// A watched page of a locked space is told to nobody but its row (AppDelegate.isPageHidden, #929).
+    @ObservationIgnored var isHidden: @MainActor (PageWatch) -> Bool = { _ in false }
 
     /// - Parameters:
     ///   - center: nil where there is none (no app bundle): matches then show in Cra alone.
@@ -83,7 +85,7 @@ final class PageWatchNotifier {
         deliveredCount += 1
         lastDelivered = content
         inApp(watch, content)
-        guard let center else { return }
+        guard let center, !isHidden(watch) else { return }
         var info = [Self.urlKey: watch.url, Self.watchKey: watch.id.uuidString]
         if let profile = watch.profileID { info[Self.profileKey] = profile.uuidString }
         // One identifier per match: an older notification about the page stays in Notification Center.
@@ -97,7 +99,7 @@ final class PageWatchNotifier {
         brokenCount += 1
         lastBroken = content
         inApp(watch, content)
-        guard let center else { return }
+        guard let center, !isHidden(watch) else { return }
         var info = [Self.urlKey: watch.url, Self.watchKey: watch.id.uuidString]
         if let profile = watch.profileID { info[Self.profileKey] = profile.uuidString }
         // One per watch: a second run of failures replaces the first notice instead of stacking under it.

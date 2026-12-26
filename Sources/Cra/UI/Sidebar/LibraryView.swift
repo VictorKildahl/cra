@@ -539,6 +539,9 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private var scrollHover: NSObjectProtocol?
     /// This page's files at MediaScanner: each window's Media page reads its own search's.
     private let mediaPage = UUID()
+    private var easelScan: Task<Void, Never>?
+    private var easelRevision: Int?
+    private var easelEntries: [EaselEntry]?
     /// The width the grid rows were last sized for.
     private var gridWidth: CGFloat = 0
     private let searchBox = NSView()
@@ -691,6 +694,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         if let scrollHover { NotificationCenter.default.removeObserver(scrollHover) }
         if let mediaHiddenObserver { NotificationCenter.default.removeObserver(mediaHiddenObserver) }
         // Its files and its walk, if one waits, are no one's now.
+        easelScan?.cancel()
         let page = mediaPage
         Task { @MainActor in MediaScanner.shared.forget(page) }
     }
@@ -710,7 +714,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     private func observe() {
         withObservationTracking {
-            _ = store.archive
+            _ = store.shownArchive
             _ = DownloadHistory.shared.entries
             _ = DownloadHistory.shared.live
             _ = DownloadHistory.shared.thumbnails.count
@@ -725,12 +729,41 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
+        // Drawn on or renamed, an easel is written 0.4 s later or as its tab closes: whatever brings the list back here
+        // reads the files again. Typing in the search field doesn't.
+        easelRevision = nil
         reload()
     }
 
     private var needle: String { query.lowercased().trimmingCharacters(in: .whitespaces) }
 
+    /// A page owns one index, read again when something it observes changes. Typing filters the last scan.
+    private func scanEaselsIfNeeded() {
+        let revision = EaselFiles.Changes.shared.count
+        guard easelRevision != revision else { return }
+        easelRevision = revision
+        easelScan?.cancel()
+        let folder = AppPaths.file(SettingsSync.easelsName)
+        easelScan = Task.detached(priority: .userInitiated) { [weak self] in
+            let entries = EaselFolder.entries(in: folder)
+            await self?.showEasels(entries, revision: revision)
+        }
+    }
+
+    private func showEasels(_ entries: [EaselEntry], revision: Int) {
+        guard !Task.isCancelled, page == .easels, revision == EaselFiles.Changes.shared.count else { return }
+        easelScan = nil
+        easelEntries = entries
+        reload()
+    }
+
     private func reload(pageChanged: Bool = false) {
+        if pageChanged {
+            easelScan?.cancel()
+            easelScan = nil
+            easelEntries = nil
+            easelRevision = nil
+        }
         var out: [Row] = []
         mediaCard?.isHidden = true
         searchBox.alphaValue = 1
@@ -765,18 +798,22 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
                 guard case .finished(let e) = $0 else { return downloadFilter.isEmpty }
                 return downloadFilter.shows(profile: e.profile ?? "Default")
             }
-            for (label, entries) in Self.grouped(shown, date: \.date) {
+            for (label, indices) in Self.grouped(shown, date: \.date) {
                 out.append(.header(label))
-                out += entries.map { .download($0) }
+                for i in indices { out.append(.download(shown[i])) }
             }
             // Arc's words.
             empty.show(symbol: "arrow.down.circle", title: all.isEmpty ? L10n.tr("Nothing here yet!") : L10n.tr("No matches"),
                        detail: all.isEmpty ? L10n.tr("Come back after you’ve found some cool stuff to save.") : nil)
         case .easels:
-            let all = EaselFiles.all()
-            let shown = needle.isEmpty ? all : all.filter { $0.title.lowercased().contains(needle) }
+            scanEaselsIfNeeded()
+            guard let scanned = easelEntries else { break }
+            let all = EaselFiles.all(onDisk: scanned)
+            // An open easel's name stays once its canvas has gone, also when the scan came before the file had it.
+            easelEntries = all
+            let text = needle
+            let entries = text.isEmpty ? all : all.filter { $0.title.lowercased().contains(text) }
             // Arc: one grid, newest edit first, two to a row, no day headers.
-            let entries = shown.map { EaselEntry(id: $0.id, title: $0.title, edited: $0.edited) }
             out = stride(from: 0, to: entries.count, by: 2).map { .easels(Array(entries[$0..<min($0 + 2, entries.count)])) }
             // Arc's empty Easels page: "Out of ideas!"
             empty.show(symbol: "pencil.and.scribble", title: all.isEmpty ? L10n.tr("Out of ideas!") : L10n.tr("No matches"),
@@ -792,21 +829,27 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             break
         case .archive:
             let filter = archiveFilter
-            let shown = (needle.isEmpty ? store.archive : store.archive.filter {
-                $0.item.displayTitle.lowercased().contains(needle) || ($0.item.tab?.url.lowercased().contains(needle) ?? false)
-            }).filter(filter.shows)
-            for (label, entries) in Self.grouped(shown, date: \.archivedAt) {
-                out.append(.header(label))
-                out += entries.map { .archived($0) }
+            let text = needle
+            let archive = store.shownArchive
+            let shown = text.isEmpty && filter.isEmpty ? archive : archive.filter {
+                filter.shows($0) && (text.isEmpty || $0.item.displayTitle.lowercased().contains(text)
+                    || ($0.item.tab?.url.lowercased().contains(text) ?? false))
             }
-            empty.show(symbol: "archivebox", title: store.archive.isEmpty ? L10n.tr("Nothing here yet!") : L10n.tr("No matches"),
-                       detail: store.archive.isEmpty ? L10n.tr("Tabs you close end up here.") : nil)
+            let groups = Self.grouped(shown, date: \.archivedAt)
+            out.reserveCapacity(shown.count + groups.count)
+            for (label, indices) in groups {
+                out.append(.header(label))
+                for i in indices { out.append(.archived(shown[i])) }
+            }
+            empty.show(symbol: "archivebox", title: store.shownArchive.isEmpty ? L10n.tr("Nothing here yet!") : L10n.tr("No matches"),
+                       detail: store.shownArchive.isEmpty ? L10n.tr("Tabs you close end up here.") : nil)
         }
-        let inPlace = ListRefresh.inPlace(old: rows.map(\.refreshKey), new: out.map(\.refreshKey))
+        let inPlace = !pageChanged && (page == .downloads || page == .boosts)
+            && ListRefresh.inPlace(old: rows.map(\.refreshKey), new: out.map(\.refreshKey))
         rows = out
         needsLayout = true
         let wasHidden = empty.isHidden
-        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction)
+        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction) || (page == .easels && easelEntries == nil)
         if empty.isHidden {
             empty.cancelAppearance()
         } else if wasHidden || pageChanged {
@@ -887,20 +930,14 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         needsLayout = true
     }
 
-    private static func grouped<T>(_ items: [T], date: KeyPath<T, Date>) -> [(String, [T])] {
+    private static func grouped<T>(_ items: [T], date: KeyPath<T, Date>) -> [(String, [Int])] {
         let cal = Calendar.current
         let df = DateFormatter()
         df.locale = L10n.dateLocale()
         df.dateStyle = .medium
-        var order: [String] = []
-        var groups: [String: [T]] = [:]
-        for e in items {
-            let d = e[keyPath: date]
-            let label = cal.isDateInToday(d) ? L10n.tr("Today") : (cal.isDateInYesterday(d) ? L10n.tr("Yesterday") : df.string(from: d))
-            if groups[label] == nil { order.append(label) }
-            groups[label, default: []].append(e)
+        return LibraryDayGroups.group(items, date: date, calendar: cal) { d in
+            cal.isDateInToday(d) ? L10n.tr("Today") : (cal.isDateInYesterday(d) ? L10n.tr("Yesterday") : df.string(from: d))
         }
-        return order.map { ($0, groups[$0]!) }
     }
 
     override func layout() {
@@ -1012,7 +1049,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         case .archive:
             let m = NSMenu()
             m.autoenablesItems = false
-            MenuItems.add(m, L10n.tr("Clear Archive"), enabled: !store.archive.isEmpty) { SidebarMenus.confirmClearArchive(store, in: window) }
+            MenuItems.add(m, L10n.tr("Clear Archive"), enabled: !store.shownArchive.isEmpty) { SidebarMenus.confirmClearArchive(store, in: window) }
             return m
         default: return nil
         }
@@ -1258,8 +1295,7 @@ extension LibraryListView: NSMenuDelegate {
             let actions = actions, store = store
             MenuItems.add(menu, L10n.tr("Restore")) { actions.restoreArchived(e.id) }
             MenuItems.add(menu, L10n.tr("Copy Link")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(CleanURL.withoutTrackers(e.item.tab?.url ?? ""), forType: .string)
+                CopyURL.put(CleanURL.withoutTrackers(e.item.tab?.url ?? ""), on: AppDelegate.pasteboard)
             }
             menu.addItem(.separator())
             MenuItems.add(menu, L10n.tr("Remove from Archive")) { store.removeFromArchive(e.id) }

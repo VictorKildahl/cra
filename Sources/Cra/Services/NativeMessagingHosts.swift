@@ -51,9 +51,11 @@ enum NativeMessagingHosts {
         let folders = OtherBrowserData.nativeMessagingFolders(browsers, imported: imported, system: systemFolders)
         for dir in folders.map({ URL(fileURLWithPath: $0, isDirectory: true) }) {
             for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasSuffix(".json") && !skipped.contains(name) {
+                let source = dir.appendingPathComponent(name)
+                guard isRegularFile(at: source) else { continue }
                 let link = dest.appendingPathComponent(name)
                 if (try? link.checkResourceIsReachable()) == true { continue }
-                try? fm.createSymbolicLink(at: link, withDestinationURL: dir.appendingPathComponent(name))
+                try? fm.createSymbolicLink(at: link, withDestinationURL: source)
             }
         }
 
@@ -73,6 +75,11 @@ enum NativeMessagingHosts {
             if (try? Data(contentsOf: file)) != manifest.data { try? manifest.data.write(to: file, options: .atomic) }
             try? fm.createSymbolicLink(at: dest.appendingPathComponent(manifest.file), withDestinationURL: file)
         }
+    }
+
+    /// Whether `host`'s app is on this Mac: its helper is there to run.
+    static func helperInstalled(_ host: KnownNativeHosts.Host) -> Bool {
+        host.paths.contains { FileManager.default.isExecutableFile(atPath: ($0 as NSString).expandingTildeInPath) }
     }
 
     /// Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra changed (MCPServer): links again off the main thread, which
@@ -134,15 +141,24 @@ enum NativeMessagingHosts {
         return String(cString: resolved)
     }
 
+    /// Follows symlinks so dangling links, cycles and directories named `*.json` don't shadow a later source or KnownNativeHosts.
+    private static func isRegularFile(at url: URL) -> Bool {
+        var info = stat()
+        return stat(url.path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFREG
+    }
+
     /// The person started an import from `source`: Cra may read its folder from now on, so its
     /// manifests link at once (Chromium reads them each time an extension connects) and at
-    /// every launch after. The link runs on the queue `relink` uses, so it never runs beside one.
+    /// every launch after. Both the imported-browsers.json update and link run on the queue
+    /// `relink` uses, so concurrent calls and relinks never interleave or drop an entry.
     static func recordImport(from source: ImportSource, into profileRoot: URL) {
-        let before = importedBrowsers()
-        let after = before.adding(source.id)
-        guard after != before else { return }
-        save(after)
-        relinkQueue.async { link(into: profileRoot) }
+        relinkQueue.async {
+            let before = importedBrowsers()
+            let after = before.adding(source.id)
+            guard after != before else { return }
+            save(after)
+            link(into: profileRoot)
+        }
     }
 
     /// The browsers imported from. Cra from before #757 had no such file and linked every

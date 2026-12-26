@@ -34,6 +34,13 @@ struct FileMenuTests {
         #expect(FileMenu.closeTab(commandBarOpen: false, tabSelected: false) == .window)
     }
 
+    /// Discussion #929: a locked space shows no tab, and ⌘W there takes neither the hidden tab nor the window.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/929"))
+    func closeTabLeavesALockedSpaceAlone() {
+        #expect(FileMenu.closeTab(commandBarOpen: false, tabSelected: false, spaceLocked: true) == .nothing)
+        #expect(FileMenu.closeTab(commandBarOpen: true, tabSelected: false, spaceLocked: true) == .commandBar)
+    }
+
     /// Victor, 5 Dec 2026: on a new tab's home page ⌘W took two presses, the first closing only the page's search. The
     /// bar there is the page's own search field, not a bar over the tab, so ⌘W closes the tab at once.
     @Test func closeTabOnTheHomePagesSearchClosesTheTabAtOnce() {

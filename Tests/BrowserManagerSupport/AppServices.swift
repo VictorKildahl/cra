@@ -135,6 +135,9 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     var standaloneWindows: Set<UUID> = []
     func isStandalone(space id: UUID?) -> Bool { id.map { standaloneSpaces.contains($0) || incognitoItems.contains($0) } ?? false }
     func isStandalone(window id: UUID?) -> Bool { id.map(standaloneWindows.contains) ?? false || isStandalone(space: focusedSpace) }
+    /// Tabs of a locked space (Discussion #929).
+    var lockedItems: Set<UUID> = []
+    func isLocked(item id: UUID) -> Bool { lockedItems.contains(id) }
     var pinnedItems: Set<UUID> = []
     var favoriteItems: Set<UUID> = []
     func isPinned(_ id: UUID) -> Bool { pinnedItems.contains(id) || favoriteItems.contains(id) }

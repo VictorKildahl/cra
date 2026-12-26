@@ -45,12 +45,12 @@ public enum SidebarBookmarks {
 
     /// Default first, then every profile in the file's order, each with the spaces on it. A profile with no space
     /// gets an empty tree, so the spaces it had leave its bookmarks.
-    public static func trees(_ doc: SidebarDocument) -> [Tree] {
+    public static func trees(_ doc: SidebarDocument, hiding locked: Set<UUID> = []) -> [Tree] {
         let items = Dictionary(doc.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let shared = Set((doc.profileFavorites ?? []).map(\.containerID))
         let byID = Dictionary(doc.spaces.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let spaces = doc.spaceOrder.compactMap { byID[$0] }.filter { space in
-            space.standaloneWindowID == nil && space.theme != .incognito && items[space.pinnedContainerID] != nil
+            !locked.contains(space.id) && space.standaloneWindowID == nil && space.theme != .incognito && items[space.pinnedContainerID] != nil
         }
 
         func nodes(under id: UUID) -> [Node] {

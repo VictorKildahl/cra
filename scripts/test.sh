@@ -109,6 +109,7 @@ if [ "${1:-}" != core ]; then
   suite "Easel canvas" scripts/test-easel-canvas.sh
   suite "Extension state" scripts/test-extension-state.sh
   suite "Extension store migration" scripts/test-extension-store-migration.sh
+  suite "Native messaging hosts" scripts/test-native-messaging-hosts.sh
   suite "Store and importers" scripts/test-store.sh
   suite "Site icons" scripts/test-site-icons.sh
   suite "Tidy Downloads lifecycle" scripts/test-tidy-downloads.sh
@@ -158,9 +159,11 @@ if [ "${1:-}" != core ]; then
   suite "Perf recorder" scripts/test-perf.sh
   suite "MCP transport" scripts/test-mcp-transport.sh
   suite "MCP input cleanup" scripts/test-mcp-input.sh
+  suite "MCP transfers" scripts/test-mcp-transfers.sh
   suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
+  suite "MCP agent installer" scripts/test-mcp-agent-installer.sh
   suite "MCP REPL host" scripts/test-mcp-repl-host.sh
   suite "MCP handoff service" scripts/test-mcp-handoff.sh
   suite "Agent cursor leaves with its tab (#2213)" scripts/test-agent-cursor.sh

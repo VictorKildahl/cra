@@ -1,0 +1,74 @@
+# promise: #2648
+# A grouped rule takes its second address, then keeps its addresses and precedence when dragged.
+# The controls edit one address at a time; the first address remains backwards-readable in text.
+budget rss=900 stalls50=30
+pace 1.2
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"mostRecentSpace":{}},"linkRoutes":[{"id":"E0000000-0000-0000-0000-000000000001","match":"contains","host":true,"text":"first.invalid","destination":{"space":{"_0":"A0000000-0000-0000-0000-000000000002"}}}]}
+
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
+cra://debug?systemAppearance=light
+cra://debug?airTrafficControl=${DATA}/single-light.png
+cra://debug?systemAppearance=dark
+cra://debug?airTrafficControl=${DATA}/single-dark.png
+
+# Add a second field through the inline +, then type into the real field editor.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=0&airTrafficControlClick=475:121
+expect-log air traffic control addresses: first.invalid \| $
+cra://debug?systemAppearance=light
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlText=127.0.0.1
+expect-log air traffic control addresses: first.invalid \| 127.0.0.1$
+cra://debug?airTrafficControl=${DATA}/editing-light.png&airTrafficControlFocus=1
+cra://debug?systemAppearance=dark
+cra://debug?airTrafficControl=${DATA}/editing-dark.png&airTrafficControlFocus=1
+cra://debug?systemAppearance=light
+cra://debug?airTrafficControl=${DATA}/multiple-light.png
+cra://debug?systemAppearance=dark
+cra://debug?airTrafficControl=${DATA}/multiple-dark.png
+
+# Contains the second address in its query, but is a different host: no match.
+cra://debug?externalURL=${WEBKIT}/page.html?to=127.0.0.1
+until-log cra://debug?browserWindows=otherHost Cra browser windows otherHost: kind=normal space=Home .*open=\S*to=127\.0\.0\.1
+cra://debug?externalURL=${PAGE}?n=second
+until-log cra://debug?browserWindows=second Cra browser windows second: kind=normal space=Work .*open=\S*n=second
+
+# Add a third address and a second rule, through the same controls users use.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=475:121
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=2&airTrafficControlText=third.invalid
+expect-log air traffic control addresses: first.invalid \| 127.0.0.1 \| third.invalid$
+cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=367:44
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=3&airTrafficControlText=exception.test
+expect-log air traffic control addresses: first.invalid \| 127.0.0.1 \| third.invalid ; exception.test$
+
+# A tall grouped rule moves below a short one, then back above it.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlDrag=160:285
+wait 3
+expect-log air traffic control dragged: exception.test first.invalid$
+cra://debug?airTrafficControl=/dev/null&airTrafficControlDrag=236:110
+wait 3
+expect-log air traffic control dragged: first.invalid exception.test$
+
+# Removing the first field promotes the second, rather than deleting the group.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlClick=454:121
+expect-log air traffic control addresses: 127.0.0.1 \| third.invalid ; exception.test$
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlClick=454:149
+expect-log air traffic control addresses: 127.0.0.1 ; exception.test$
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
+cra://debug?externalURL=${PAGE}?n=after-edit
+until-log cra://debug?browserWindows=afterEdit Cra browser windows afterEdit: kind=normal space=Work .*open=\S*n=after-edit
+
+# Saved groups survive a restart and still route by their second address.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=475:121
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlText=localhost
+expect-log air traffic control addresses: 127.0.0.1 \| localhost ; exception.test$
+relaunch
+until-log cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=0 air traffic control addresses: 127.0.0.1 \| localhost ; exception.test$
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
+cra://debug?externalURL=${WEBKIT}/page.html?n=persisted
+until-log cra://debug?spaceContainer=? space container Work:
+
+# The - of a rule's last address removes the rule, as Arc's does.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlClick=454:149
+expect-log air traffic control addresses: 127.0.0.1 ; exception.test$
+cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=454:121
+expect-log air traffic control addresses: exception.test$

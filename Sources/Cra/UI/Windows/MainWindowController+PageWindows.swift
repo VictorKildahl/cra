@@ -1790,6 +1790,8 @@ extension MainWindowController {
     /// sight while another is, and goes with its tab (PeekPresence).
     func syncPeeks(onScreen panes: [UUID]) {
         for p in peeks {
+            // One with no tab of its own (the Library's) goes with the space it was opened in (#929).
+            if store.isLocked(space: p.originSpaceID) { p.parkPeek(); continue }
             switch PeekPresence.of(peekFrom: p.peekSourceTab, onScreen: panes, tabExists: p.peekSourceTab.map { store.item($0) != nil } ?? false) {
             case .shown:
                 p.unparkPeek()

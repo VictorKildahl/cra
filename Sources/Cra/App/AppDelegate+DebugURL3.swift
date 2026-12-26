@@ -175,10 +175,14 @@ extension AppDelegate {
         // airTrafficControl=<png path>: the Air Traffic Control sheet with the current routes,
         // drawn off screen (#258), so its popups can be checked without taking the screen.
         if let out = dict["airTrafficControl"] {
+            // Focus/type into a real URL field, or click a control, for the multi-address editing scenario (#2648).
+            let focus = dict["airTrafficControlFocus"].flatMap(Int.init)
+            let click = (dict["airTrafficControlClick"] ?? "").split(separator: ":").compactMap { Double($0) }
+            let editing = focus != nil || click.count == 2
             let host = NSHostingView(rootView: AirTrafficControlView().environment(store).background(Color.settingsWindow))
             host.frame = NSRect(x: 0, y: 0, width: 508, height: 440)
             let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 508, height: 440),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
+                                  styleMask: editing ? .titled : .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
             // &airTrafficControlDrag=<y>:<to y>[:<held seconds>]: a route's handle dragged from one height to another, in
@@ -186,11 +190,41 @@ extension AppDelegate {
             // presses Escape before the button is let go.
             let drag = (dict["airTrafficControlDrag"] ?? "").split(separator: ":").compactMap { Double($0) }
             let held = drag.count >= 2
-            func mouse(_ type: NSEvent.EventType, _ y: Double) {
-                guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 38, y: host.bounds.height - y), modifierFlags: [],
+            func mouse(_ type: NSEvent.EventType, _ y: Double, x: Double = 38) {
+                guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: host.bounds.height - y), modifierFlags: [],
                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                  context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else { return }
                 TestGesture.post(e)
+            }
+            if editing {
+                window.makeKeyAndOrderFront(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    if let focus {
+                        func fields(_ view: NSView) -> [NSTextField] {
+                            view.subviews.flatMap { child in
+                                if let field = child as? NSTextField, field.isEditable { return [field] }
+                                return fields(child)
+                            }
+                        }
+                        let sorted = fields(host).sorted {
+                            let a = host.convert($0.bounds, from: $0), b = host.convert($1.bounds, from: $1)
+                            return host.isFlipped ? a.midY < b.midY : a.midY > b.midY
+                        }
+                        if sorted.indices.contains(focus) {
+                            window.makeFirstResponder(sorted[focus])
+                            if let text = dict["airTrafficControlText"], let editor = sorted[focus].currentEditor() as? NSTextView {
+                                editor.string = text
+                                editor.didChangeText()
+                            }
+                        }
+                    }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                    if click.count == 2 {
+                        mouse(.leftMouseDown, click[1], x: click[0])
+                        mouse(.leftMouseUp, click[1], x: click[0])
+                    }
+                }
             }
             let seconds = (drag.count > 2 ? drag[2] : 1) + (dict["airTrafficControlMoves"].flatMap(Double.init) ?? 0) / 60 + 0.3
             let handles = {
@@ -249,13 +283,16 @@ extension AppDelegate {
                     }
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (held ? 0.8 + seconds : 0.5)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (held ? 0.8 + seconds : editing ? 1 : 0.5)) {
                 host.layoutSubtreeIfNeeded()
                 if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
                     host.cacheDisplay(in: host.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
                 }
                 CraLog.note("air traffic control drawn to \(out)")
+                if editing {
+                    CraLog.note("air traffic control addresses: \(self.store.settings.linkRoutes.map { $0.texts.joined(separator: " | ") }.joined(separator: " ; "))")
+                }
                 if !held { window.close() }
             }
             return true

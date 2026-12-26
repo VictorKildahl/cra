@@ -116,10 +116,11 @@ public enum MCPCommandLine {
                  cra https://example.com
                  cra tab_open url=https://example.com
                  cra page_read tabId=<id from tab_open>
-        Commands one after another share a session for 30 seconds: the windowless pages, split panes and console logs
-        they started stay. --session NAME (or CRA_SESSION) keeps independent work apart.
+        Commands one after another share a session for 30 seconds: the windowless pages, split panes, console logs
+        and browser_headers overrides they started stay (tab_handoff requires a persistent MCP connection, not CLI).
+        --session NAME (or CRA_SESSION) keeps independent work apart.
         Options: --json          one JSON object: {"ok": true, "result", "images"} or {"ok": false, "code", "error"}
-                 --compact       token-efficient plain text for tabs_list, page_read and page_snapshot (or CRA_COMPACT=1)
+                 --compact       token-efficient plain text for tabs_list, tabs_search, page_read and page_snapshot (or CRA_COMPACT=1; ignored with --json)
                  --session NAME  a session of its own (or CRA_SESSION)
                  --keep S        keep session alive S seconds after command exits (default 30, max 1800; or CRA_SESSION_KEEP)
                  --timeout S     seconds to wait for Cra's answer (default 630)
@@ -1231,7 +1232,7 @@ public enum MCPCommandLine {
 
         - `tab_open` prints `tabId`. `tabs_list` lists tabs (`active`: the user sees it). `tabs_search query=mail` finds one.
         - `page_snapshot` gives refs (`e12`) to click, type and fill; narrow big pages with `viewport=true`, `compact=true`,
-          `maxElements`, or `rootRef`. Each action prints what changed, so another snapshot is rarely needed.
+          `maxElements`, or `rootRef`. Actions print what changed: rarely snapshot again.
         - Several steps in one command:
 
         ```sh
@@ -1244,19 +1245,20 @@ public enum MCPCommandLine {
         \(c) browser_repl code='return await cra.page_screenshot({tabId: "<id>"});'
         ```
 
-        - JS dialogs (alert, confirm, prompt) block tools on that tab until answered: `\(c) page_dialog tabId=<id> action=accept`
+        - JS dialogs block tools on that tab until answered: `\(c) page_dialog tabId=<id> action=accept`
           (`dismiss`, `promptText=...`). Native prompts (`permission`, `bubble`, `external_app`) report read-only as `blocker` in
           `tabs_list` and action replies; `page_dialog` doesn't handle them.
-        - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
+        - Long text or JSON goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
-        - `page_console` and `page_network` show logs and requests; `page_mock` stubs or fails loopback HTTP(S) (`localhost`,
-          `127.0.0.1`, `::1`) when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on.
+        - Act, then `page_wait event=console` (response, dialog, download, closed).
+        - `page_console`/`page_network` show logs/requests; `page_mock` (loopback HTTP(S)) and `browser_headers` require
+          Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
 
         ## Sessions
 
-        Commands share a session for 30 s after each (`--keep S` or `CRA_SESSION_KEEP`, max 1800 s; `0` ends now),
-        keeping windowless pages, split panes and console logs. Isolate work with `--session`, or manage via `sessions`,
-        `keepalive` and `close`:
+        Commands share a session for 30 s (`--keep S` or `CRA_SESSION_KEEP`, max 1800 s; `0` ends now), keeping windowless
+        pages, split panes, logs and `browser_headers` rules. `tab_handoff` requires persistent MCP (refused on CLI). Use
+        `--session`, `sessions`, `keepalive` and `close`:
 
         ```sh
         \(c) --session research --keep 300 tab_open url=https://example.com windowless=true
@@ -1272,9 +1274,8 @@ public enum MCPCommandLine {
           local agents to control Cra.
         - First command asks the user to allow it and waits up to 90 s. If it fails with "Cra is asking the user to allow", tell
           the user and retry once allowed.
-        - `\(c) --json <tool> ...` prints one JSON object: `{"ok": true, "result": ..., "images": [...]}` or
-          `{"ok": false, "code": ..., "error": ...}`.
-        - `\(c) --compact <tool> ...` (or `CRA_COMPACT=1`) prints compact text for `tabs_list`, `page_read` and `page_snapshot`.
+        - `\(c) --json <tool> ...` prints `{"ok": true, "result": ..., "images": [...]}` or `{"ok": false, "code": ..., "error": ...}`.
+        - `\(c) --compact <tool> ...` (or `CRA_COMPACT=1`) compacts `tabs_list`, `tabs_search`, `page_read`, `page_snapshot` (ignored with `--json`).
 
         ## Rules
 

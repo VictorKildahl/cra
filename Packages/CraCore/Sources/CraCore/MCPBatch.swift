@@ -37,10 +37,10 @@ public enum MCPBatch {
             let disabled = disabledTools().contains(tool)
             if otherTab {
                 result = MCPError.content("This step names another tab. A batch runs on its own tab only: leave tabId out of its steps, or batch the other tab separately.", code: .invalidArgument)
-            } else if disabled {
-                result = MCPError.content("\(tool) can't run in a batch (it is turned off): only this tab's page_ tools.", code: .toolDisabled, setting: MCPSettings.setting(forDisabledTool: tool))
             } else if !tool.hasPrefix("page_") || tool == "page_batch" {
                 result = MCPError.content("\(tool) can't run in a batch: only this tab's page_ tools.", code: .invalidArgument)
+            } else if disabled {
+                result = MCPError.content("\(tool) can't run in a batch (it is turned off): only this tab's page_ tools.", code: .toolDisabled, setting: MCPSettings.setting(forDisabledTool: tool))
             } else if let problem = MCPProtocol.problem(name: tool, arguments: stepArguments) {
                 result = MCPError.content(problem, code: .invalidArgument)
             } else {
