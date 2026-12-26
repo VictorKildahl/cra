@@ -508,8 +508,7 @@ class HomeSiteControl: NSView {
     @objc private func addWebsite() { onAddWebsite?() }
     @objc private func openBehind() { onOpen?(.command) }
     @objc private func copyLink() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(CleanURL.withoutTrackers(site.url), forType: .string)
+        CopyURL.put(CleanURL.withoutTrackers(site.url), on: AppDelegate.pasteboard)
     }
     @objc private func hide() { onHide?() }
     @objc private func pin() { onPin?() }

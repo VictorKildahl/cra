@@ -1295,8 +1295,7 @@ extension LibraryListView: NSMenuDelegate {
             let actions = actions, store = store
             MenuItems.add(menu, L10n.tr("Restore")) { actions.restoreArchived(e.id) }
             MenuItems.add(menu, L10n.tr("Copy Link")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(CleanURL.withoutTrackers(e.item.tab?.url ?? ""), forType: .string)
+                CopyURL.put(CleanURL.withoutTrackers(e.item.tab?.url ?? ""), on: AppDelegate.pasteboard)
             }
             menu.addItem(.separator())
             MenuItems.add(menu, L10n.tr("Remove from Archive")) { store.removeFromArchive(e.id) }
