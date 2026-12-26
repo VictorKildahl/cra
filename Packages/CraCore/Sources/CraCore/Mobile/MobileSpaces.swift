@@ -109,7 +109,8 @@ public enum MobileSpaces {
         return ordered.filter { $0.standaloneWindowID == nil }.map { space in
             let pinned = rows(under: space.pinnedContainerID, depth: 0)
             let today = rows(under: space.todayContainerID, depth: 0)
-            let header = today.isEmpty ? [] : [Row(id: space.todayContainerID, kind: .todayHeader, title: L10n.tr("Today"), depth: 0)]
+            let header = today.isEmpty ? [] : [Row(id: space.todayContainerID, kind: .todayHeader,
+                                                   title: L10n.lookup(L10n.key("Today tab group"), english: L10n.tr("Today")), depth: 0)]
             let newTabRow = newTab ? [Row(id: space.pinnedContainerID, kind: .newTab, title: L10n.tr("New Tab"), depth: 0)] : []
             return SpaceView(id: space.id, title: space.title, emoji: space.emoji, symbol: space.symbol,
                              iconImage: space.iconImage, iconImageTinted: space.iconImageTinted == true,
