@@ -32,14 +32,19 @@ enum WindowDragRegion {
         guard let target = event.window, owner.isMovable, !owner.styleMask.contains(.fullScreen),
               !(cursorIsCurrent ?? Self.cursorIsCurrent(at: event)) || NSCursor.current == .arrow else { return false }
         let point = target.convertPoint(toScreen: event.locationInWindow)
-        guard owner.styleMask.contains(.resizable) else { return true }
+        return !resizes(at: owner.convertPoint(fromScreen: point), in: owner)
+    }
+
+    /// Whether a press at `point`, in the window's coordinates, resizes the window: on its edge or a corner.
+    static func resizes(at point: NSPoint, in window: NSWindow) -> Bool {
+        guard window.styleMask.contains(.resizable), !window.styleMask.contains(.fullScreen) else { return false }
         // AppKit's corner targets reach farther inward than its straight edges. Chromium uses
         // this same hit test before starting a window drag; -1 means the point is not a resize.
-        if let method = class_getInstanceMethod(type(of: owner), resizeDirectionSelector) {
+        if let method = class_getInstanceMethod(type(of: window), resizeDirectionSelector) {
             let direction = unsafeBitCast(method_getImplementation(method), to: ResizeDirection.self)
-            return direction(owner, resizeDirectionSelector, owner.convertPoint(fromScreen: point)) == -1
+            return direction(window, resizeDirectionSelector, point) != -1
         }
-        return owner.frame.insetBy(dx: resizeInset, dy: resizeInset).contains(point)
+        return !NSRect(origin: .zero, size: window.frame.size).insetBy(dx: resizeInset, dy: resizeInset).contains(point)
     }
 }
 

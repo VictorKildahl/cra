@@ -94,7 +94,12 @@ extension AppDelegate {
             return true
         }
         // commandBarShadow=<label> (#1049): the open bar's shadow panel (room round the bar, opacity, blur, drop).
+        // &resizeFirst=<w>x<h> (#2747): the window at that size first, the shadow read in the same turn, as each step of a
+        // drag of the window's edge draws it.
         if let label = dict["commandBarShadow"] {
+            if let size = dict["resizeFirst"]?.split(separator: "x").compactMap({ Double($0) }), size.count == 2, let w = main.window {
+                w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size[1], width: size[0], height: size[1]), display: false)
+            }
             NSLog("Cra command bar shadow %@: %@", label, main.debugCommandBarShadow ?? "none")
             return true
         }

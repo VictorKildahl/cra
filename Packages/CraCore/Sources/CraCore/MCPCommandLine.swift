@@ -287,6 +287,9 @@ public enum MCPCommandLine {
                              fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Command, Failure> {
         guard let first = words.first else { return .success(.help) }
         if let sub = subcommand(first) {
+            if sub.name != "help", words.count == 2, words[1] == "-h" || words[1] == "--help" {
+                return .success(.usage(sub.name))
+            }
             switch sub.name {
             case "help":
                 if words.count == 1 { return .success(.help) }
@@ -295,7 +298,6 @@ public enum MCPCommandLine {
                 if let targetSub = subcommand(target) { return .success(.usage(targetSub.name)) }
                 return schema(target) == nil ? .failure(unknown(target)) : .success(.usage(target))
             case "open":
-                if words == ["open", "-h"] || words == ["open", "--help"] { return .success(.usage("open")) }
                 var targets = Array(words.dropFirst())
                 if targets.first == "--" { targets.removeFirst() }
                 guard !targets.isEmpty else { return .failure(Failure(message: sub.usage)) }
