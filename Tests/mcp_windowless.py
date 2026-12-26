@@ -560,9 +560,10 @@ try:
     ready(agent, opened)
     check("the opened Cra works", js(agent, opened, "innerWidth") == 390)
     check("it uses the socket's data folder", (profile / "Chromium").exists() and listening())
-    frontmost = subprocess.run(["osascript", "-e", "tell application \"System Events\" to get name of first process whose frontmost is true"],
+    frontmost = subprocess.run(["osascript", "-e", "tell application \"System Events\" to get unix id of first process whose frontmost is true"],
                                capture_output=True, text=True).stdout.strip()
-    check("it didn't come to the front", frontmost != info["CFBundleExecutable"], frontmost)
+    # By process: the user's own Cra, which may be in front, has the same name.
+    check("it didn't come to the front", frontmost.isdigit() and frontmost not in pids, frontmost)
     log_text = lambda: (profile / "cra.log").read_text(errors="replace") if (profile / "cra.log").exists() else ""
     # Coming to the front isn't the user taking over (macOS hands the front to a hidden app when another quits): only a
     # click, a keypress or Take Over is.
