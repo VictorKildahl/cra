@@ -41,4 +41,24 @@ struct SiteDataClearingTests {
                                                                     "Manage Boosts…", "New Boost…", "Manage Extensions…",
                                                                     "Add Extension…", "All Site Settings"])
     }
+
+    @Test("IPv6 hosts keep their brackets in the origin and clearing plans")
+    func ipv6HostsAreBracketed() {
+        #expect(SiteDataClearing.origin(of: "http://[::1]:8080/a") == "http://[::1]:8080")
+        #expect(SiteDataClearing.origin(of: "https://[::1]/a") == "https://[::1]")
+        #expect(SiteDataClearing.origin(of: "https://[2001:DB8::1]:8443/path") == "https://[2001:db8::1]:8443")
+        #expect(SiteDataClearing.origin(of: "https://[2001:DB8::1]/path") == "https://[2001:db8::1]")
+        #expect(SiteDataClearing.origin(of: "http://[::ffff:127.0.0.1]:8080/a") == "http://[::ffff:127.0.0.1]:8080")
+
+        #expect(SiteDataClearing.plan(.cookies, address: "http://[::1]:8080/a") ==
+                .init(call: .init(method: "Storage.clearDataForOrigin",
+                                  params: ["origin": "http://[::1]:8080", "storageTypes": "cookies"]),
+                      reload: .normal))
+        #expect(SiteDataClearing.plan(.siteData, address: "https://[2001:DB8::1]:8443/path") ==
+                .init(call: .init(method: "Storage.clearDataForOrigin",
+                                  params: ["origin": "https://[2001:db8::1]:8443", "storageTypes": "all"]),
+                      reload: .ignoringCache))
+        #expect(SiteDataClearing.plan(.cache, address: "http://[::1]:8080/a") ==
+                .init(call: .init(method: "Network.clearBrowserCache", params: [:]), reload: .normal))
+    }
 }
