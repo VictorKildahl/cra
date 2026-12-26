@@ -135,7 +135,7 @@ struct SpaceMenuLayoutTests {
         #expect(!SpaceMenuLayout.sections(spaceCount: 3, incognito: true, containers: true).joined().contains(.defaultContainer))
     }
 
-    /// Discussion #929: a space with a lock that is open now offers Lock Now and Remove Lock in Lock Space's place.
+    /// Discussion #929: a space with a lock that is open now offers Lock Space Now and Remove Space Lock in Lock Space's place.
     @Test(.bug("https://github.com/crabrowser/cra/discussions/929"))
     func anOpenSpaceWithALockOffersToLockItNow() {
         #expect(SpaceMenuLayout.sections(spaceCount: 3)[2] == [.lock])

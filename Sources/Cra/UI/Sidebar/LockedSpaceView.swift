@@ -62,6 +62,9 @@ final class LockedSpaceView: NSView {
         button.frame = NSRect(x: floor((w - bw) / 2), y: y, width: bw, height: SpaceUnlockButton.height)
     }
 
+    /// Scenarios: whether the text is dark, for a light ground.
+    var debugDrawsLight: Bool { button.light }
+
     /// Scenarios: the button pressed as VoiceOver does.
     func debugPress() { _ = button.accessibilityPerformPress() }
 }
@@ -73,7 +76,7 @@ final class SpaceUnlockButton: NSView {
     var onClick: () -> Void = {}
     var light = true { didSet { refresh() } }
     private let label = NSTextField(labelWithString: L10n.tr("Unlock"))
-    private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
+    private var hovering = false { didSet { if hovering != oldValue { refresh(fade: .button) } } }
     private var pressed = false
     private var area: NSTrackingArea?
 
@@ -98,11 +101,12 @@ final class SpaceUnlockButton: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private func refresh() {
-        var fill = Design.Ink.separator(light: light)
-        if hovering { fill = .init(white: fill.white, alpha: fill.alpha * 1.5) }
-        layer?.backgroundColor = Self.color(fill).cgColor
-        label.textColor = Self.color(Design.Ink.text(.primary, light: light))
+    /// The faint fill the sidebar's other plain buttons have on a space's colour (OldTabsCard, UpdateBanner).
+    private func refresh(fade: SidebarHoverFade? = nil) {
+        let ink = Self.color(Design.Ink.text(.primary, light: light))
+        let fill = ink.withAlphaComponent(OldTabsCard.plainButtonFill(dark: !light, hovering: hovering))
+        SidebarHoverFade.fill(fill.cgColor, on: layer, fade: fade)
+        label.textColor = ink
     }
 
     static func color(_ fill: Design.Ink.Fill) -> NSColor { NSColor(white: fill.white, alpha: fill.alpha) }
@@ -118,7 +122,7 @@ final class SpaceUnlockButton: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let area { removeTrackingArea(area) }
-        let a = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
+        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         addTrackingArea(a)
         area = a
     }

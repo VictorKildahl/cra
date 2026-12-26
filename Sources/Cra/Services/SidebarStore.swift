@@ -1906,7 +1906,8 @@ extension SidebarStore {
     /// `origin` is the space it was opened from when that one has a lock: its page is then hidden with the space's (#929).
     func archiveLittleWindowPage(url: String, title: String, profile: UUID?, origin: UUID? = nil) {
         let it = SidebarItem.tab(url, title: title, parent: nil)
-        archiveInFront(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: origin.flatMap { spaces[$0]?.isLockable == true ? $0 : nil }, wasPinned: false, item: it, fromLittleWindow: true,
+        let source = origin.flatMap { spaces[$0]?.isLockable == true ? $0 : nil }
+        archiveInFront(ArchivedItem(archivedAt: clock.now, reason: .manual, sourceSpaceID: source, wasPinned: false, item: it, fromLittleWindow: true,
                                     sourceProfile: CommandBarProfileScope.key(profile)))
         touch()
     }
@@ -1962,10 +1963,10 @@ extension SidebarStore {
     func replace(document synced: SidebarDocument) {
         let previousAskProfiles = askProfileOwnership(of: allTabs().map(\.id))
         let previousSpaceProfiles = spaces.mapValues(\.profileID)
-        let wereLocked = Set(spaces.keys.filter { isLocked(space: $0) })
+        let wereLocked = lockedSpaces
         defer {
             // A lock made on the other Mac.
-            let locked = Set(spaces.keys.filter { isLocked(space: $0) }).subtracting(wereLocked)
+            let locked = lockedSpaces.subtracting(wereLocked)
             if !locked.isEmpty { onLocksChanged(locked) }
             let changedSpaces = Set(previousSpaceProfiles.keys.filter { previousSpaceProfiles[$0]! != spaces[$0]?.profileID })
             notifyAskProfileChanges(previousAskProfiles, spaces: changedSpaces)
@@ -4348,7 +4349,7 @@ extension SidebarStore {
 
     /// A locked space's tabs aren't in the list it clears, and stay.
     func clearArchive() {
-        if spaces.values.contains(where: { isLocked(space: $0.id) }) {
+        if !lockedSpaces.isEmpty {
             waitForSecondaryLoad()
             return removeFromArchive(shownArchive.map(\.id))
         }
@@ -5058,7 +5059,7 @@ extension SidebarStore {
 
     // MARK: Locked spaces (Discussion #929, not in Arc)
 
-    /// Lock Space (locked from now on) and Remove Lock. Never an incognito or Blank Window's, whose space goes with it.
+    /// Lock Space (locked from now on) and Remove Space Lock. Never an incognito or Blank Window's, whose space goes with it.
     func setLocked(_ locked: Bool, forSpace id: UUID) {
         guard let space = spaces[id], !isStandalone(space: id), space.isLockable != locked else { return }
         spaces[id]?.locked = locked
@@ -5075,7 +5076,7 @@ extension SidebarStore {
         changeLocks { $0.unlock(id, at: clock.now) }
     }
 
-    /// Lock Now.
+    /// Lock Space Now.
     func lock(space id: UUID) { changeLocks { $0.lock(id) } }
 
     /// The Mac goes to sleep or its screen locked.
@@ -5088,10 +5089,13 @@ extension SidebarStore {
 
     func isLocked(space id: UUID?) -> Bool { id.map { lockState(space: $0) == .locked } ?? false }
 
+    /// The spaces locked now.
+    var lockedSpaces: Set<UUID> { Set(spaces.keys.filter { isLocked(space: $0) }) }
+
     /// Whether a tab, folder or list shows nowhere: each space that lists it is locked. A favorite a locked space shares with
     /// an open one shows in that one (#154).
     func isLocked(item id: UUID) -> Bool {
-        guard spaces.values.contains(where: { isLocked(space: $0.id) }) else { return false }
+        guard !lockedSpaces.isEmpty else { return false }
         let ids = spaceIDs(ofItem: id)
         return !ids.isEmpty && ids.allSatisfy { isLocked(space: $0) }
     }
@@ -5101,7 +5105,7 @@ extension SidebarStore {
 
     /// The archive without the locked spaces' tabs: what lists show. `archive` itself is what is saved and synced.
     var shownArchive: [ArchivedItem] {
-        guard spaces.values.contains(where: { isLocked(space: $0.id) }) else { return archive }
+        guard !lockedSpaces.isEmpty else { return archive }
         return archive.filter { !isLocked(archived: $0) }
     }
 

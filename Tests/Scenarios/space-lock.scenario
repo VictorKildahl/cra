@@ -2,7 +2,7 @@
 # Lock Space (Discussion #929): a dialog says what the lock hides and what it doesn't, then the space's list and page make
 # way for Unlock. Its name stays; its tabs, its Little Window and what agents reach go, and come back with Touch ID or the
 # Mac's password, which answers for itself here (spaceLockAnswer). A refused prompt leaves it locked, the Mac's screen
-# locking locks it, a relaunch starts locked and Remove Lock still works then.
+# locking locks it, a relaunch starts locked and Remove Space Lock still works then.
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${PAGE}?n=secret
@@ -12,6 +12,11 @@ until-log cra://debug?spaceLock=start space lock start: .* without a lock in fro
 cra://debug?spaceLockAnswer=noPassword
 cra://debug?spaceLockDo=lock
 expect-log space lock: not offered, this Mac has no password
+cra://dismiss
+# Nor while macOS can't ask.
+cra://debug?spaceLockAnswer=failed
+cra://debug?spaceLockDo=lock
+expect-log space lock: not offered, macOS can't ask
 cra://dismiss
 cra://debug?spaceLockAnswer=no
 cra://open?url=${PAGE}?n=little&little=1
@@ -43,3 +48,22 @@ until-log cra://debug?spaceLock=relaunched space lock relaunched: .* locked in f
 cra://debug?spaceLockAnswer=yes
 cra://debug?spaceLockDo=remove
 until-log cra://debug?spaceLock=removed space lock removed: .* without a lock in front, sidebar list, page page, pages 1, agents 1
+# ⌃⌘L, the Spaces menu and the command bar do the same, each row saying what it will do.
+cra://debug?menuRows=Spaces&label=off
+expect-log menu rows off: .*\|──\|Lock Space…\|──\|Next Space
+cra://debug?key=l,37,1310720
+wait 1
+cra://debug?answerDialog=Lock%20Space
+until-log cra://debug?spaceLock=keyed space lock keyed: .* locked in front, sidebar lock, page lock, pages 0, agents 0
+cra://debug?menuRows=Spaces&label=locked
+expect-log menu rows locked: .*\|──\|Unlock Space…\|Remove Space Lock…\|──\|Next Space
+cra://debug?suggest=lock
+expect-log Cra suggest lock .*command\("lockSpace"\) Unlock Space…
+cra://debug?key=l,37,1310720
+until-log cra://debug?spaceLock=keyopen space lock keyopen: .* open in front, sidebar list, page page, pages 1
+cra://debug?menuPress=Spaces/Lock%20Space%20Now
+until-log cra://debug?spaceLock=menu space lock menu: .* locked in front, sidebar lock, page lock, pages 0
+cra://action/lockSpace
+until-log cra://debug?spaceLock=action space lock action: .* open in front, sidebar list, page page, pages 1
+cra://action/removeSpaceLock
+until-log cra://debug?spaceLock=unlocked space lock unlocked: .* without a lock in front, sidebar list

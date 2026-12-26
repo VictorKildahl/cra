@@ -20,7 +20,7 @@ cra://debug?menuRows=Tabs&label=on
 expect-log menu rows on: .*New Group…
 reject-log menu rows on: .*New Folder
 cra://debug?spaceMenu=on
-expect-log space menu on: .*\|New Group\|Live Folders ▸\|──\|Export “Home” into Group ▸
+expect-log space menu on: .*\|New Group\|Live Folders ▸\|──\|Lock Space…\|──\|Export “Home” into Group ▸
 reject-log space menu on: .*New Folder
 
 # The command, which the + menu's row and the Tabs menu's row run: Group 1 at the top of Today, its name in the field.
@@ -57,7 +57,7 @@ wait 1
 cra://debug?menuRows=Tabs&label=off
 expect-log menu rows off: .*New Folder…
 cra://debug?spaceMenu=off
-expect-log space menu off: .*\|New Folder\|Live Folders ▸\|──\|Export “Home” into Folder ▸
+expect-log space menu off: .*\|New Folder\|Live Folders ▸\|──\|Lock Space…\|──\|Export “Home” into Folder ▸
 cra://action/newFolder
 wait 1
 cra://debug?key=%1B,53,0

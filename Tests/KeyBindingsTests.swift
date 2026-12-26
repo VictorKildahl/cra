@@ -50,6 +50,7 @@ enum KeyBindingsTests {
         priorities(registry, file: file)
         openPasswordsKey(registry)
         openPasswordsArcWords(registry)
+        lockSpaceKey(registry)
         siteDataKey(registry)
         newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
@@ -213,6 +214,16 @@ enum KeyBindingsTests {
         expect(registry.action("openPasswords")?.shortcuts == [chord], "Open Passwords is ⌥⌘P")
         let others = registry.actions.filter { $0.id != "openPasswords" && $0.shortcuts.contains(chord) }.map(\.id)
         expect(others.isEmpty, "no other command is ⌥⌘P: \(others)")
+    }
+
+    // promise: #929
+    /// Lock Space… has ⌃⌘L of its own (Discussion #929), and Remove Space Lock has no key until one is set.
+    @MainActor
+    static func lockSpaceKey(_ registry: KeyBindingRegistry) {
+        let chord = Shortcut("l", [.command, .control])
+        let holders = registry.actions.filter { $0.shortcuts.contains(chord) }.map(\.id)
+        expect(holders == [SpaceLockCommand.toggle], "⌃⌘L is Lock Space's alone: \(holders)")
+        expect(registry.action(SpaceLockCommand.remove)?.shortcuts == [], "Remove Space Lock has no default shortcut")
     }
 
     // promise: #1543

@@ -91,7 +91,9 @@ extension MainWindowController {
             }
         }
         guard let page = lockedPage else { return false }
-        page.show(space: focusedSpace.title, light: card.emptyCardIsLight)
+        // By the ground under it, as the home page: a pale theme on Dark keeps its pale card.
+        page.show(space: focusedSpace.title,
+                  light: HomePage.drawsLight(appearanceLight: card.emptyCardIsLight, colors: focusedSpace.theme.shown.colors))
         guard card.homeView !== page else { return true }
         card.homeDim = nil
         card.homeView = page

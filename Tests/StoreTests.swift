@@ -13777,6 +13777,7 @@ enum StoreTests {
         return (store, clock, secret, open, tab)
     }
 
+    // promise: #929
     /// A locked space (Discussion #929) gives none of its tabs to the page, the switcher, the command bar or agents, and gives
     /// back the tab that was open when it opens.
     @MainActor
@@ -13798,14 +13799,15 @@ enum StoreTests {
         expect(store.lockState(space: secret) == .open && store.selectedTabID(in: secret) == tab, "unlocked, the same tab is open again")
         expect(store.mcpTab(tab) != nil, "and agents reach it again")
         store.lock(space: secret)
-        expect(store.isLocked(item: tab), "Lock Now hides it again")
+        expect(store.isLocked(item: tab), "Lock Space Now hides it again")
         store.setLocked(false, forSpace: secret)
-        expect(store.lockState(space: secret) == .off && store.selectedTabID(in: secret) == tab, "Remove Lock gives everything back")
+        expect(store.lockState(space: secret) == .off && store.selectedTabID(in: secret) == tab, "Remove Space Lock gives everything back")
         store.setLocked(true, forSpace: open)
         store.setLocked(true, forSpace: open)
         expect(told.count == 5, "locking a locked space again says nothing")
     }
 
+    // promise: #929
     /// What was closed in a locked space stays out of the Library, ⇧⌘T and Clear Archive until it opens (#929).
     @MainActor
     private static func lockedSpaceKeepsClosedTabsHidden() {
@@ -13832,6 +13834,7 @@ enum StoreTests {
         expect(shown().contains("https://private.example/a"), "unlocked, the Library lists it again")
     }
 
+    // promise: #929
     /// Fifteen minutes in another space or app, or the Mac asleep, lock it; in front it stays open (#929).
     @MainActor
     private static func lockedSpaceLocksAgain() {
@@ -13859,7 +13862,8 @@ enum StoreTests {
         expect(store.isLocked(space: secret), "the Mac's sleep locks it in front too")
     }
 
-    /// The lock is in the saved file, a relaunch starts locked, and Remove Lock works then (#929).
+    // promise: #929
+    /// The lock is in the saved file, a relaunch starts locked, and Remove Space Lock works then (#929).
     @MainActor
     private static func spaceLockIsKept() {
         let (store, _, secret, open, tab) = storeWithPrivateSpace()

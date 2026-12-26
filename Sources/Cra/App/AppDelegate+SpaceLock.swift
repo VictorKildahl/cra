@@ -31,13 +31,38 @@ extension AppDelegate {
         }
     }
 
+    /// The lock of the space in front, which the menu bar, the command bar and ⌃⌘L act on.
+    var spaceLockInFront: (state: SpaceLock.State, standalone: Bool) {
+        guard let main else { return (.off, true) }
+        return (store.lockState(space: main.focusedSpaceID), main.isStandalone)
+    }
+
+    /// Lock Space…, Lock Space Now and Unlock Space… are one command, Remove Space Lock the other (SpaceLockCommand).
+    func performSpaceLock(_ id: String) {
+        let lock = spaceLockInFront
+        guard SpaceLockCommand.offers(id, state: lock.state, standalone: lock.standalone) else { return }
+        // Held down, the key would lock the space and ask to open it at once.
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        let space = store.focusedSpace
+        if id == SpaceLockCommand.remove { return removeSpaceLock(space.id) }
+        switch lock.state {
+        case .off: lockSpace(space, over: main?.window)
+        case .open: store.lock(space: space.id)
+        case .locked: unlockSpace(space.id)
+        }
+    }
+
     /// Lock Space: says what it does and what it doesn't before it does it.
     func lockSpace(_ space: Space, over window: NSWindow?) {
         guard let window = window ?? main?.window else { return }
-        guard SpaceLock.canLock(SpaceLockPrompt.check()) else {
-            CraLog.note("space lock: not offered, this Mac has no password")
-            AppDialog(title: L10n.tr("Your Mac has no password."),
-                      message: L10n.tr("A locked space opens with Touch ID or your Mac’s password. Set a password in System Settings first."))
+        let check = SpaceLockPrompt.check()
+        guard SpaceLock.canLock(check) else {
+            let noPassword = check == .noPassword
+            CraLog.note("space lock: not offered, \(noPassword ? "this Mac has no password" : "macOS can't ask")")
+            AppDialog(title: noPassword ? L10n.tr("Your Mac has no password.") : L10n.tr("Your Mac can’t ask for your password right now."),
+                      message: noPassword
+                          ? L10n.tr("A locked space opens with Touch ID or your Mac’s password. Set a password in System Settings first.")
+                          : L10n.tr("A locked space opens with Touch ID or your Mac’s password. Try again later."))
                 .present(over: window) { _ in }
             return
         }
@@ -60,7 +85,7 @@ extension AppDelegate {
         }
     }
 
-    /// Remove Lock on a locked space asks first, after a restart too.
+    /// Remove Space Lock on a locked space asks first, after a restart too.
     func removeSpaceLock(_ id: UUID) {
         guard let space = store.space(id) else { return }
         guard store.isLocked(space: id) else { return store.setLocked(false, forSpace: id) }
@@ -92,7 +117,7 @@ extension AppDelegate {
         return "\(store.space(id)?.title ?? "?") \(state) in front, sidebar \(views.contains { $0 !== w.lockedPage } ? "lock" : "list"), "
             + "page \(w.lockedPage.map { views.contains($0) } == true ? "lock" : "page"), pages \(w.browsers.visibleTabIDs.count), agents \(agents), "
             + "players \(w.sidebarUI.nowPlaying.shown.count), little \(little.filter { $0.window?.isVisible == true }.count) of \(little.count), "
-            + "title \(w.window?.title ?? "")"
+            + "title \(w.window?.title ?? "")\(w.lockedPage.map { ", page text \($0.debugDrawsLight ? "dark" : "light")" } ?? "")"
     }
 }
 

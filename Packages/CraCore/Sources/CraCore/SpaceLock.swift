@@ -27,11 +27,40 @@ public enum SpaceLock {
     public static func opensUnasked(_ check: Check) -> Bool { check == .noPassword }
 
     /// The lock two synced Macs end up with: the side that changed it since `base` wins. An older Cra drops the field, so nil
-    /// from the other Mac says nothing and never takes a lock off; Remove Lock saves false. With no base to compare (nil),
+    /// from the other Mac says nothing and never takes a lock off; Remove Space Lock saves false. With no base to compare (nil),
     /// a lock on either Mac stays: the password opens it, while a lost lock would show the space.
     public static func merged(base: Space?, local: Space, remote: Space) -> Bool? {
         guard let base else { return local.isLockable || remote.isLockable ? true : remote.locked ?? local.locked }
         return local.locked != base.locked ? local.locked : remote.locked ?? local.locked
+    }
+}
+
+/// The lock's two commands, in the Spaces menu, the command bar and Settings ▸ Shortcuts. They act on the space in front.
+public enum SpaceLockCommand {
+    /// Locks the space, and opens it again: one row, and one key, that says what it will do.
+    public static let toggle = "lockSpace"
+    public static let remove = "removeSpaceLock"
+
+    /// What the command `id` is called while the space in front is `state`, in English; `name` for every other command.
+    public static func name(_ id: String, name: String, state: SpaceLock.State) -> String {
+        switch (id, state) {
+        case (toggle, .off): L10n.key("Lock Space…")
+        case (toggle, .open): L10n.key("Lock Space Now")
+        case (toggle, .locked): L10n.key("Unlock Space…")
+        case (remove, .locked): L10n.key("Remove Space Lock…")
+        case (remove, _): L10n.key("Remove Space Lock")
+        default: name
+        }
+    }
+
+    /// Whether the command `id` is offered: neither in an Incognito or Blank Window (`standalone`), whose space takes no
+    /// lock, and Remove Space Lock only with a lock to remove. Every other command is.
+    public static func offers(_ id: String, state: SpaceLock.State, standalone: Bool) -> Bool {
+        switch id {
+        case toggle: !standalone
+        case remove: !standalone && state != .off
+        default: true
+        }
     }
 }
 

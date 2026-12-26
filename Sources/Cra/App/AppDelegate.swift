@@ -2731,10 +2731,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "toggleToolbar": return store.settings.showToolbar ? L10n.tr("Hide Toolbar") : L10n.tr("Show Toolbar")
         case "collapsePinned": return store.isPinnedCollapsed(main.focusedSpaceID) ? L10n.tr("Expand Pinned Tabs") : L10n.tr("Collapse Pinned Tabs")
         case "readerMode": return main.readerShown ? L10n.tr("Hide Reader") : L10n.tr("Show Reader")
+        case SpaceLockCommand.toggle, SpaceLockCommand.remove:
+            return L10n.lookup(SpaceLockCommand.name(id, name: "", state: spaceLockInFront.state))
         default: return nil
         }
     }
-    private static let flippingRows = ["toggleSidebar", "toggleToolbar", "collapsePinned"]
+    private static let flippingRows = ["toggleSidebar", "toggleToolbar", "collapsePinned", SpaceLockCommand.toggle, SpaceLockCommand.remove]
 
     /// System Settings ▸ Keyboard ▸ App Shortcuts names a menu row by its title, and AppKit looks a
     /// key up among the titles the menu bar has at that moment, before it validates the row. So a
@@ -2829,6 +2831,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return store.selectedTabID.flatMap { store.splitContaining($0) } != nil
         case "addSplitView", "addRightSplit", "addBottomSplit": return store.selectedTabID != nil
         case "editTheme", "renameSpace", "deleteSpace", "nextSpace", "previousSpace", "manageSpaces", "changeProfile": return !main.isStandalone
+        case let id? where id == SpaceLockCommand.toggle || id == SpaceLockCommand.remove:
+            let lock = spaceLockInFront
+            return SpaceLockCommand.offers(id, state: lock.state, standalone: lock.standalone)
         // A Blank Window has no favorites or pinned section to put a tab in (Arc).
         case "favoriteTab", "newFolder", "resetTab": return !main.isBlank
         case let id? where LiveFolderPluginStore.shared.entry(forCommand: id) != nil: return !main.isStandalone
@@ -3608,6 +3613,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "renameSpace": if !main.isStandalone { main.showRenameSpaceDialog(space: store.focusedSpace) }
         case "changeProfile": if !main.isStandalone { main.showChangeProfileDialog(forSpace: store.focusedSpace.id) }
         case "deleteSpace": if !main.isStandalone { confirmDeleteSpace(store.focusedSpace) }
+        case SpaceLockCommand.toggle, SpaceLockCommand.remove: performSpaceLock(id)
         case "manageSpaces": if !main.isStandalone { main.showManageSpaces() }
         case "closeTab":
             // Arc: "Close current tab or window". With the command bar open over a tab, ⌘W closes the bar,

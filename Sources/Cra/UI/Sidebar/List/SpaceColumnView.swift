@@ -94,8 +94,6 @@ final class SpaceColumnView: NSView {
         place(animated: false)
     }
 
-    var debugLockView: LockedSpaceView? { lockView }
-
     /// Scenarios (#1095): the row `id` dragged over the space's name, handed on as the header's draggingUpdated does.
     func debugDragOverName(_ id: UUID) { header.onDragOver?(id) }
 
@@ -721,6 +719,7 @@ enum SpaceMenu {
     private static func add(_ item: SpaceMenuLayout.Item, to m: NSMenu, space: Space, store: SidebarStore, ui: SidebarUIState,
                             actions: SidebarActions, anchor: NSView, open: @escaping () -> Void, rename: (() -> Void)?) {
         let id = space.id
+        let lockTitle = { (command: String) in L10n.lookup(SpaceLockCommand.name(command, name: "", state: store.lockState(space: id))) }
         switch item {
         case .changeIcon:
             MenuItems.add(m, L10n.tr("Change Space Icon…")) { [weak anchor] in if let anchor { actions.changeSpaceIcon(space, anchor) } }
@@ -759,13 +758,13 @@ enum SpaceMenu {
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, L10n.tr("Live Folders")), space: id, store: store, window: anchor.sheetWindow)
         case .lock:
-            MenuItems.add(m, L10n.tr("Lock Space…")) { actions.lockSpace(space) }
+            MenuItems.add(m, action: SpaceLockCommand.toggle, title: lockTitle(SpaceLockCommand.toggle)) { actions.lockSpace(space) }
         case .lockNow:
-            MenuItems.add(m, L10n.tr("Lock Now")) { store.lock(space: id) }
+            MenuItems.add(m, action: SpaceLockCommand.toggle, title: lockTitle(SpaceLockCommand.toggle)) { store.lock(space: id) }
         case .unlock:
-            MenuItems.add(m, L10n.tr("Unlock Space…")) { actions.unlockSpace(id) }
+            MenuItems.add(m, action: SpaceLockCommand.toggle, title: lockTitle(SpaceLockCommand.toggle)) { actions.unlockSpace(id) }
         case .removeLock:
-            MenuItems.add(m, store.isLocked(space: id) ? L10n.tr("Remove Lock…") : L10n.tr("Remove Lock")) { actions.removeSpaceLock(id) }
+            MenuItems.add(m, action: SpaceLockCommand.remove, title: lockTitle(SpaceLockCommand.remove)) { actions.removeSpaceLock(id) }
         case .export:
             let cards = store.settings.folderCards
             let title = SpaceMenuTitle.named(space.title, in: TabGroupEdits.exportRow(cards: cards, space: L10nSlots.at(0)))

@@ -34,6 +34,7 @@ enum CommandBarIndexTests {
         siteSearchSeedWaitsForTheRows()
         actionsListsEveryCommand()
         arcsWordsFindCommands()
+        lockCommandsFollowTheSpace()
         searchTabsHoldsMoreThanItShows()
         changedSiteShortcutHoldsOnceSeeded()
         print("Command bar index: \(checks) checks passed")
@@ -578,10 +579,36 @@ enum CommandBarIndexTests {
         let engine = SuggestionEngine(store: store, bindings: bindings)
         func ids(_ query: String) -> [String] { engine.suggestions(forActionsMatching: query, currentTabID: nil).items.map(\.id) }
         let all = Set(ids(""))
-        let expected = bindings.actions.filter { $0.inCommandBar && $0.id != "newTab" && $0.id != "editURL" && TabGroupEdits.offers(action: $0.id, cards: false) }
+        let expected = bindings.actions.filter { $0.inCommandBar && $0.id != "newTab" && $0.id != "editURL" && TabGroupEdits.offers(action: $0.id, cards: false)
+            && SpaceLockCommand.offers($0.id, state: .off, standalone: false) }
         let missing = expected.filter { !all.contains("cmd:\($0.id)") }.map(\.id).filter { $0 != PageWatchCommand.id }
         check(missing.isEmpty && expected.count > 60, "Actions lists every command (missing \(missing))")
         check(ids("split").count > 5, "and every one the text names")
+    }
+
+    // promise: #929
+    /// Typing "lock" offers what the space in front can do (Discussion #929), in the bar and in Actions.
+    @MainActor
+    private static func lockCommandsFollowTheSpace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.focusedSpaceID
+        func titles() -> [String] {
+            let bar = engine.suggestions(for: "lock", mode: .newTab, currentTabID: nil).items
+            let actions = engine.suggestions(forActionsMatching: "lock", currentTabID: nil).items
+            let ids = ["cmd:\(SpaceLockCommand.toggle)", "cmd:\(SpaceLockCommand.remove)"]
+            let rows = [bar, actions].map { list in ids.compactMap { id in list.first { $0.id == id }?.title } }
+            check(rows[0] == rows[1], "the bar and Actions offer the same lock commands (\(rows))")
+            return rows[0]
+        }
+        check(titles() == ["Lock Space…"], "a space without a lock offers one (\(titles()))")
+        store.setLocked(true, forSpace: space)
+        check(titles() == ["Unlock Space…", "Remove Space Lock…"], "a locked one offers to open it (\(titles()))")
+        store.unlock(space: space)
+        check(titles() == ["Lock Space Now", "Remove Space Lock"], "an open one locks at once (\(titles()))")
+        store.setLocked(false, forSpace: space)
+        check(titles() == ["Lock Space…"], "and with the lock gone it's as before (\(titles()))")
     }
 
     // promise: #2590

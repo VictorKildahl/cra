@@ -501,6 +501,8 @@ enum ShortcutDescriptions {
         "renameSpace": L10n.key("Give the current space a new name."),
         "changeProfile": L10n.key("Pick the profile the space’s sign-ins, cookies and extensions come from."),
         "deleteSpace": L10n.key("Delete the current space."),
+        SpaceLockCommand.toggle: L10n.key("Lock the current space behind Touch ID or your Mac’s password, or unlock it."),
+        SpaceLockCommand.remove: L10n.key("Take the lock off the current space."),
         "manageSpaces": L10n.key("Open the Library’s Spaces page: every space side by side, to reorder or edit them."),
         "pinTab": L10n.key("Pin the tab or unpin it."),
         "nextTab": L10n.key("Switch to the next tab."),

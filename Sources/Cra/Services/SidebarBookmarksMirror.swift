@@ -50,7 +50,7 @@ final class SidebarBookmarksMirror {
         guard ready, Self.available else { return }
         let key = store.documentKey
         // A locked space's folder leaves the bookmarks until it opens (#929): extensions and chrome://bookmarks read them.
-        let locked = Set(store.spaces.keys.filter { store.isLocked(space: $0) })
+        let locked = store.lockedSpaces
         guard key != lastKey || locked != lastLocked else { return }
         lastKey = key
         lastLocked = locked

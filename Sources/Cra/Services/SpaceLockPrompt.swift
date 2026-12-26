@@ -6,7 +6,7 @@ import LocalAuthentication
 @MainActor
 enum SpaceLockPrompt {
     /// What a scenario answers in place of a person (`cra://debug?spaceLockAnswer=`), who alone can answer the real prompt.
-    enum TestAnswer: String { case yes, no, noPassword }
+    enum TestAnswer: String { case yes, no, noPassword, failed }
 
     /// Only a test copy, on a data folder of its own, takes one: the installed Cra always asks macOS.
     static var testAnswer: TestAnswer? {
@@ -20,7 +20,12 @@ enum SpaceLockPrompt {
     private static var asking: LAContext?
 
     static func check() -> SpaceLock.Check {
-        if let testAnswer { return testAnswer == .noPassword ? .noPassword : .canAsk }
+        switch testAnswer {
+        case .noPassword: return .noPassword
+        case .failed: return .failed
+        case .yes, .no: return .canAsk
+        case nil: break
+        }
         var error: NSError?
         if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) { return .canAsk }
         return error?.domain == LAError.errorDomain && error?.code == LAError.passcodeNotSet.rawValue ? .noPassword : .failed

@@ -15,12 +15,12 @@ extension AppDelegate {
             CraLog.note("space lock \(label): \(debugSpaceLock(debugWindow(dict)))")
             return true
         }
-        // spaceLockAnswer=yes|no|noPassword: what the Touch ID prompt answers, in a copy started with CRA_DATA_DIR only.
+        // spaceLockAnswer=yes|no|noPassword|failed: what the Touch ID prompt answers, in a copy started with CRA_DATA_DIR only.
         if let answer = dict["spaceLockAnswer"] {
             SpaceLockPrompt.testAnswer = SpaceLockPrompt.TestAnswer(rawValue: answer)
             return true
         }
-        // spaceLockDo=lock|lockNow|remove|press|pagePress[&window=<n>]: Lock Space (its dialog), Lock Now and Remove Lock on the
+        // spaceLockDo=lock|lockNow|remove|press|pagePress[&window=<n>]: Lock Space (its dialog), Lock Space Now and Remove Space Lock on the
         // space in front; the Unlock button in the sidebar or on the page pressed.
         if let what = dict["spaceLockDo"] {
             let w = debugWindow(dict), id = w.focusedSpaceID

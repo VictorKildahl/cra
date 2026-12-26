@@ -528,7 +528,7 @@ final class SuggestionEngine {
         spaceProfiles.reserveCapacity(store.spaces.count)
         for (id, space) in store.spaces { spaceProfiles[id] = space.profileID }
         let archive = ArchiveStamp(profile: profile, archiveVersion: store.archiveVersion,
-                                   lockedSpaces: Set(store.spaces.keys.filter { store.isLocked(space: $0) }), spaceProfiles: spaceProfiles)
+                                   lockedSpaces: store.lockedSpaces, spaceProfiles: spaceProfiles)
         let history = HistoryStamp(profile: profile, historyVersion: store.historyVersion)
         return (tab, archive, history)
     }
@@ -1131,13 +1131,15 @@ final class SuggestionEngine {
         // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
         let cards = folderCards ?? store.settings.folderCards
         let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
+        let lock = store.lockState(space: store.focusedSpaceID), standalone = store.isStandalone(space: store.focusedSpaceID)
         for a in bindings.actions where (scoped ? ActionSearchScope.lists(actionID: a.id, inCommandBar: a.inCommandBar) : a.inCommandBar)
             && TabGroupEdits.offers(action: a.id, cards: cards) {
             if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
+            guard SpaceLockCommand.offers(a.id, state: lock, standalone: standalone) else { continue }
             // On cards New Folder is New Group (TabGroupEdits.commandName). The row shows the name in Cra's language; typing
             // finds it by that name, its English one, Arc's other words for it (#2590), and the search words its
             // translators gave it (#240).
-            let english = TabGroupEdits.commandName(a.id, name: a.name, cards: cards)
+            let english = SpaceLockCommand.name(a.id, name: TabGroupEdits.commandName(a.id, name: a.name, cards: cards), state: lock)
             let name = L10n.lookup(english)
             let triggers = a.triggers + ActionAliases.words(a.id) + L10n.searchWords(a.id)
             var s = L10n.searchNames(english).map { nameScore($0, triggers: triggers) }.max() ?? 0

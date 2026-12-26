@@ -122,7 +122,7 @@ struct SpaceLockTests {
         let bad = saved.replacingOccurrences(of: "\"locked\"\\s*:\\s*true", with: "\"locked\":\"yes\"", options: .regularExpression)
         #expect(bad != saved)
         #expect(try ModelFixtureTests.decoder.decode(SidebarDocument.self, from: Data(bad.utf8)).spaces[0].locked == nil)
-        // Remove Lock saves false, which sync tells from a Cra that doesn't know locks.
+        // Remove Space Lock saves false, which sync tells from a Cra that doesn't know locks.
         doc.spaces[0].locked = false
         let removed = try ModelFixtureTests.decoder.decode(SidebarDocument.self, from: ModelFixtureTests.encoder.encode(doc)).spaces[0]
         #expect(removed.locked == false && !removed.isLockable)
@@ -151,5 +151,21 @@ struct SpaceLockTests {
         #expect(SidebarMerge.mergeWithoutBase(local: locked, remote: base).spaces[0].locked == true)
         #expect(SidebarMerge.mergeWithoutBase(local: base, remote: locked).spaces[0].locked == true)
         #expect(SidebarMerge.mergeWithoutBase(local: base, remote: renamed).spaces[0].locked == nil)
+    }
+
+    /// One command locks the space and opens it again, and its name says which. Remove Space Lock is there only with a lock.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/929")) func commandsSayWhatTheyDo() {
+        let names = [SpaceLock.State.off, .open, .locked].map { SpaceLockCommand.name(SpaceLockCommand.toggle, name: "", state: $0) }
+        #expect(names == ["Lock Space…", "Lock Space Now", "Unlock Space…"])
+        #expect(SpaceLockCommand.name(SpaceLockCommand.remove, name: "", state: .open) == "Remove Space Lock")
+        #expect(SpaceLockCommand.name(SpaceLockCommand.remove, name: "", state: .locked) == "Remove Space Lock…")
+        #expect(SpaceLockCommand.name("newFolder", name: "New Folder", state: .locked) == "New Folder")
+        for state in [SpaceLock.State.off, .open, .locked] {
+            #expect(SpaceLockCommand.offers(SpaceLockCommand.toggle, state: state, standalone: false))
+            #expect(!SpaceLockCommand.offers(SpaceLockCommand.toggle, state: state, standalone: true))
+            #expect(SpaceLockCommand.offers(SpaceLockCommand.remove, state: state, standalone: false) == (state != .off))
+            #expect(!SpaceLockCommand.offers(SpaceLockCommand.remove, state: state, standalone: true))
+            #expect(SpaceLockCommand.offers("newFolder", state: state, standalone: true))
+        }
     }
 }

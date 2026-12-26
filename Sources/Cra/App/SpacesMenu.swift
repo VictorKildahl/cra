@@ -20,6 +20,12 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         menu.addItem(boundItem("newSpace"))
         for id in ["editTheme", "renameSpace", "changeProfile", "deleteSpace"] { menu.addItem(boundItem(id)) }
         menu.addItem(.separator())
+        let lock = app.spaceLockInFront
+        menu.addItem(boundItem(SpaceLockCommand.toggle))
+        if SpaceLockCommand.offers(SpaceLockCommand.remove, state: lock.state, standalone: lock.standalone) {
+            menu.addItem(boundItem(SpaceLockCommand.remove))
+        }
+        menu.addItem(.separator())
         menu.addItem(boundItem("nextSpace"))
         menu.addItem(boundItem("previousSpace"))
         menu.addItem(.separator())
@@ -44,7 +50,8 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
 
     private func boundItem(_ id: String) -> NSMenuItem {
         guard let action = app.bindings.action(id) else { return NSMenuItem() }
-        let item = NSMenuItem(title: L10n.lookup(action.name), action: #selector(AppDelegate.menuAction(_:)), keyEquivalent: "")
+        let name = SpaceLockCommand.name(id, name: action.name, state: app.spaceLockInFront.state)
+        let item = NSMenuItem(title: L10n.lookup(name), action: #selector(AppDelegate.menuAction(_:)), keyEquivalent: "")
         item.representedObject = action.id
         item.target = app
         item.showShortcut(of: id)

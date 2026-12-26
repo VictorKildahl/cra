@@ -404,7 +404,7 @@ final class SidebarActions {
     var newProfile: (UUID) -> Void = { _ in }
     var manageSpaces: () -> Void = {}
     var deleteSpace: (Space) -> Void = { _ in }
-    /// The space menu's Lock Space, Unlock and Remove Lock (Discussion #929); the locked list's button unlocks too.
+    /// The space menu's Lock Space, Unlock Space and Remove Space Lock (Discussion #929); the locked list's button unlocks too.
     var lockSpace: (Space) -> Void = { _ in }
     var unlockSpace: (UUID) -> Void = { _ in }
     var removeSpaceLock: (UUID) -> Void = { _ in }
