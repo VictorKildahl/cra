@@ -312,6 +312,37 @@ struct LinkSummaryTests {
     }
 
     /// Looking for each title's end again made a page of unclosed titles take seconds.
+    /// A title is text: a tag written in it is neither the page's description nor the start of its body.
+    @Test func tagsInATitleAreText() {
+        let fake = LinkSummaryContent.extractText(from: #"<head><title>Using <meta name="description" content="fake"> in HTML</title><meta name="description" content="Real description"></head><body><p>Body.</p></body>"#)
+        #expect(fake.title == #"Using <meta name="description" content="fake"> in HTML"#)
+        #expect(fake.description == "Real description")
+
+        let openQuote = LinkSummaryContent.extractText(from: #"<head><title>Why <a href="broken> fails</title><meta name="description" content="Real description"></head><body><p>Body.</p></body>"#)
+        #expect(openQuote.title == #"Why <a href="broken> fails"#)
+        #expect(openQuote.description == "Real description")
+
+        // Without a </head> the title is read with the body.
+        let noHead = LinkSummaryContent.extractText(from: #"<title>Why <a href="broken> fails</title><p>Real body text.</p>"#)
+        #expect(noHead.bodyText.contains("Real body text."))
+        let article = LinkSummaryContent.extractText(from: "<title>Using <article> tags</title><nav>Nav</nav><article><p>Real story.</p></article><footer>Footer</footer>")
+        #expect(article.title == "Using <article> tags")
+        #expect(article.bodyText == "Real story.")
+
+        // Entities in a title are still decoded once.
+        #expect(LinkSummaryContent.extractText(from: "<head><title>A &amp;lt; B &lt; C < D</title></head>").title == "A &lt; B < C < D")
+    }
+
+    /// `<script … />` ends there in an SVG; the text after the drawing is the page's.
+    @Test func selfClosingScriptAndStyleInAnSVGKeepTheText() {
+        for tag in [#"<script href="a.js" />"#, "<style />"] {
+            let page = LinkSummaryContent.extractText(from: "<body><svg>\(tag)</svg><p>Real body text.</p></body>")
+            #expect(page.bodyText == "Real body text.", "\(tag)")
+        }
+        // In HTML the slash means nothing: the script runs to its end tag.
+        #expect(LinkSummaryContent.extractText(from: "<body><script/>var a = 1</script><p>Text.</p></body>").bodyText == "Text.")
+    }
+
     @Test(.timeLimit(.minutes(1))) func unclosedTitlesTakeOnePass() {
         let titles = String(repeating: "<title>", count: 57_000)
         #expect(LinkSummaryContent.extractText(from: titles).title == nil)

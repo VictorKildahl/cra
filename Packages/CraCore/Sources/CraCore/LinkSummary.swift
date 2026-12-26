@@ -253,6 +253,7 @@ public enum LinkSummaryContent {
     private static let singleQuote = UInt8(ascii: "'")
     private static let space = UInt8(ascii: " ")
     private static let bang = UInt8(ascii: "!")
+    private static let escapedLessThan = Array("&lt;".utf8)
     private static let commentOpen = Array("<!--".utf8)
     private static let commentClose = Array("-->".utf8)
     private static let headTag = Array("head".utf8)
@@ -434,14 +435,15 @@ public enum LinkSummaryContent {
             guard let tagEnd = tag.end else { return bytes.endIndex }
             // Treat nested <script>/<style> as raw text so strings like "</template>" or unclosed
             // quotes inside JS/CSS cannot close the outer element early or swallow past </script>.
-            if equalsASCII(tagName, scriptTag) {
+            // In an SVG, `<script … />` and `<style />` end there.
+            if isSVG && tag.selfClosing {
+                i = tagEnd
+            } else if equalsASCII(tagName, scriptTag) {
                 i = findRawTextClose(bytes, from: tagEnd, name: scriptTag)?.end ?? bytes.endIndex
             } else if equalsASCII(tagName, styleTag) {
                 i = findRawTextClose(bytes, from: tagEnd, name: styleTag)?.end ?? bytes.endIndex
             } else {
-                if equalsASCII(tagName, name) && !(isSVG && tag.selfClosing) {
-                    depth += 1
-                }
+                if equalsASCII(tagName, name) { depth += 1 }
                 i = tagEnd
             }
         }
@@ -449,8 +451,8 @@ public enum LinkSummaryContent {
     }
 
     /// Single linear pass over UTF-8 bytes stripping comments and non-content elements while
-    /// locating the first top-level `</head>`. `<title>` is copied verbatim as RCDATA so literal
-    /// `<!--` or `<script>` inside a title cannot swallow the rest of the head.
+    /// locating the first top-level `</head>`. `<title>` is copied as the text it is (RCDATA), its `<` as
+    /// `&lt;`, so a literal `<!--`, `<script>`, `<meta …>` or `<article>` in a title is a tag to no later pass.
     private static func stripNonContentAndSplitHead(_ source: [UInt8]) -> (head: ArraySlice<UInt8>, body: ArraySlice<UInt8>) {
         let bytes = source[...]
         var out: [UInt8] = []
@@ -506,10 +508,17 @@ public enum LinkSummaryContent {
                 out.append(space)
                 i = skipNestedElement(bytes, from: tagEnd, name: templateTag)
             } else if titlesClose, equalsASCII(name, titleTag) {
-                let end = findRawTextClose(bytes, from: tagEnd, name: titleTag)?.end
-                titlesClose = end != nil
-                out.append(contentsOf: bytes[i..<(end ?? tagEnd)])
-                i = end ?? tagEnd
+                out.append(contentsOf: bytes[i..<tagEnd])
+                i = tagEnd
+                if let close = findRawTextClose(bytes, from: tagEnd, name: titleTag) {
+                    for b in bytes[tagEnd..<close.start] {
+                        if b == lessThan { out.append(contentsOf: escapedLessThan) } else { out.append(b) }
+                    }
+                    out.append(contentsOf: bytes[close.start..<close.end])
+                    i = close.end
+                } else {
+                    titlesClose = false
+                }
             } else {
                 out.append(contentsOf: bytes[i..<tagEnd])
                 i = tagEnd
