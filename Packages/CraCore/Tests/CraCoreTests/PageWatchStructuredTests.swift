@@ -28,6 +28,35 @@ struct PageWatchStructuredTests {
         let same = #"{"@type":"Product","offers":[{"@type":"Offer","price":"10.00","priceCurrency":"USD","availability":"InStock"},{"@type":"Offer","price":"10","availability":"OutOfStock"}]}"#
         #expect(lines(same) == ["Price: 10.00 USD"], "one price written twice is one price; the availabilities differ")
         #expect(lines(#"{"@type":"Offer","price":"10"}"#, #"{"@type":"Offer","price":"11"}"#).isEmpty, "across scripts too")
+        let currencyConflict = #"{"@type":"Product","offers":[{"@type":"Offer","price":"29.99","priceCurrency":"USD"},{"@type":"Offer","price":"29.99","priceCurrency":"EUR"}]}"#
+        #expect(lines(currencyConflict).isEmpty, "the same number in two currencies is not one price")
+        let currencyConflictWithOmitted = #"{"@type":"Product","offers":[{"@type":"Offer","price":"29.99","priceCurrency":"USD"},{"@type":"Offer","price":"29.99"},{"@type":"Offer","price":"29.99","priceCurrency":"EUR"}]}"#
+        #expect(lines(currencyConflictWithOmitted).isEmpty, "an omitted currency does not mask conflicting currencies")
+        #expect(lines(meta: [(name: "product:price:amount", value: "29.99"), (name: "product:price:currency", value: "USD"),
+                             (name: "og:price:currency", value: "EUR")]).isEmpty, "conflicting meta currencies reject the price")
+        #expect(lines(meta: [(name: "product:price:amount", value: "29.99"), (name: "product:price:currency", value: "USD"),
+                             (name: "og:price:currency", value: "<b>EUR</b>")]) == ["Price: 29.99 USD"],
+                "an invalid currency tag is ignored rather than treated as a conflict")
+    }
+
+    @Test func scientificNotationNumbersAreFormattedWithoutExponents() {
+        #expect(lines(#"{"@type":"Offer","price":0.00005,"priceCurrency":"USD"}"#) == ["Price: 0.00005 USD"])
+        #expect(lines(#"{"@type":"Offer","price":0.00007}"#) == ["Price: 0.00007"], "binary float drift does not leak")
+        #expect(lines(#"{"@type":"Offer","price":1.23e-5}"#) == ["Price: 0.0000123"])
+        #expect(lines(#"{"@type":"Offer","price":-0.00005}"#) == ["Price: -0.00005"])
+        #expect(lines(#"{"@type":"Offer","price":-0.0}"#) == ["Price: 0"])
+        #expect(lines(#"{"@type":"Offer","price":1e16}"#) == ["Price: 10000000000000000"])
+        #expect(lines(#"{"@type":"Offer","price":0.000000000000000123456789}"#) == ["Price: 0.000000000000000123456789"],
+                "high-precision decimal numbers keep their digits")
+        #expect(lines(#"{"@type":"Offer","price":0.00005}"#, #"{"@type":"Offer","price":5}"#).isEmpty,
+                "0.00005 must not match 5 via 5e-05 truncation")
+        #expect(lines(#"{"@type":"Offer","price":0.00005}"#, #"{"@type":"Offer","price":"0.00005"}"#) == ["Price: 0.00005"])
+        #expect(lines(#"{"@type":"Offer","price":"5e-05","priceCurrency":"USD"}"#) == ["Price: 0.00005 USD"])
+        #expect(lines(#"{"@type":"Offer","price":1e-100}"#).isEmpty, "expanded numbers past the length cap are rejected")
+        #expect(lines(#"{"@type":"Offer","price":1e308}"#).isEmpty, "out-of-range exponents are rejected")
+        #expect(lines(#"{"@type":"Offer","price":"1e308"}"#).isEmpty)
+        #expect(lines(#"{"@type":"Offer","price":"$5e-05"}"#).isEmpty, "embedded scientific notation is not misread as 5")
+        #expect(lines(#"{"@type":"Offer","price":"5e-0٥"}"#).isEmpty, "non-ASCII digits in an exponent are not silently truncated")
     }
 
     @Test func whatIsNotAPriceIsLeftOut() {
