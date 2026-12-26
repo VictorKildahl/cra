@@ -463,7 +463,8 @@ private struct SettingsPageButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Text(page.title).font(.system(size: 13))
+                // A longer name in another language (French "Barre de commandes") gets a little smaller, not cut off.
+                Text(page.title).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(selected ? Color.primary : Color.secondary)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))

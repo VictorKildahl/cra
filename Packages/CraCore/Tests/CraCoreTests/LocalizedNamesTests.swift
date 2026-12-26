@@ -1,3 +1,4 @@
+import CoreText
 import CraCore
 import Foundation
 import Testing
@@ -25,6 +26,25 @@ struct LocalizedNamesTests {
         }
         L10n.using(L10nCatalog(language: "ru", strings: ["Pinned": "Закреплённые", "Today": "Сегодня", "%@ and %@": "%@ и %@"])) {
             #expect(UnloadedTabFadeChoice([.pinned, .today]).title == "Закреплённые и Сегодня")
+        }
+    }
+
+    /// The list of pages down the left of Settings has room for 126 pt of text (`SettingsPageButton`), drawn at 13 pt and
+    /// down to 80 % of it. French showed "Barre de comman…" and "Icône de l’applica…".
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func everyLanguagesSettingsPagesFitTheirList() throws {
+        let folder = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../resources/l10n").standardized
+        let font = try #require(CTFontCreateUIFontForLanguage(.system, 13 * 0.8, nil))
+        let languages = L10nLaunch.shipped(in: folder, platform: "mac")
+        #expect(languages.contains("fr"))
+        for language in languages {
+            L10n.using(try catalog(language)) {
+                for page in SettingsPage.allCases {
+                    let text = CFAttributedStringCreate(nil, page.title as CFString, [kCTFontAttributeName: font] as CFDictionary)!
+                    let width = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil)
+                    #expect(width <= 126, "\(language): \(page.title) is \(width) pt wide")
+                }
+            }
         }
     }
 
