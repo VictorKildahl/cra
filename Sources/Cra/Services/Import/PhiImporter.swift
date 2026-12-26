@@ -93,12 +93,14 @@ enum PhiImporter {
             var skipped: [ImportSkip] = []
 
             // The pinned section: the space's bookmark tree, without its root.
+            var visited = Set<Int64>()
             func convert(_ r: [String: Any]) -> [ImportedItem] {
                 let created = (r["ZCREATEDDATE"] as? Double).map { Date(timeIntervalSinceReferenceDate: $0) } ?? Date()
                 switch int(r["ZTYPE"]) {
                 case 3:
+                    guard let id = r["Z_PK"] as? Int64, visited.insert(id).inserted else { return [] }
                     let title = text(r["ZTITLE"]) ?? "Folder"
-                    let kids = ordered(children[int(r["Z_PK"])] ?? []).flatMap(convert)
+                    let kids = ordered(children[id] ?? []).flatMap(convert)
                     return [ImportedItem(customTitle: title, pageTitle: title, url: nil, isFolder: true, children: kids, createdAt: created)]
                 case 2:
                     return pages(of: r).compactMap { page in
@@ -113,7 +115,10 @@ enum PhiImporter {
             }
             let root = (s["ZBOOKMARKROOT"] as? Int64)
                 ?? rows.first { int($0["ZTYPE"]) == 3 && $0["ZPARENT"] == nil && text($0["ZSPACEID"]) == spaceID }?["Z_PK"] as? Int64
-            let pinned = root.map { ordered(children[$0] ?? []).flatMap(convert) } ?? []
+            let pinned: [ImportedItem] = root.map {
+                visited.insert($0)
+                return ordered(children[$0] ?? []).flatMap(convert)
+            } ?? []
 
             // Favorites: the space's own pinned tabs, or the ones it shares with its profile or every space.
             let mine: [[String: Any]]
