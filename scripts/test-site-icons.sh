@@ -5,7 +5,10 @@ cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-site-icon-tests.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
+# The icon picker's cache extension without the popover.
+sed -n '/^import AppKit$/p; /^extension FaviconCache {/,/^}/p' Sources/Cra/UI/Sidebar/TabIconPicker.swift > "$TEST_DIR/TabIconImport.swift"
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
+  "$TEST_DIR/TabIconImport.swift" \
   "${CRACORE[@]}" \
   Sources/Cra/Services/SiteIconLoader.swift Sources/Cra/Services/FaviconCache.swift \
   Sources/Cra/Services/Persistence.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Perf/Perf.swift \
