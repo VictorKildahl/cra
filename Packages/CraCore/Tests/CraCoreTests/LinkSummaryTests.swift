@@ -170,6 +170,148 @@ struct LinkSummaryTests {
         #expect(LinkSummaryContent.extractText(from: "").bodyText.isEmpty)
     }
 
+    @Test func metaAttributesDoNotCrossMatchOrMisScanQuotes() {
+        let embeddedSingle = #"<head><meta property="og:description" content="Use name='keywords' in HTML"></head>"#
+        #expect(LinkSummaryContent.extractText(from: embeddedSingle).description == "Use name='keywords' in HTML")
+
+        let embeddedDouble = #"<head><meta content='Say content="fake"' name='description'></head>"#
+        #expect(LinkSummaryContent.extractText(from: embeddedDouble).description == #"Say content="fake""#)
+
+        let duplicateFirstWins = #"<head><meta name='description' content='first' name="keywords" content="second"></head>"#
+        #expect(LinkSummaryContent.extractText(from: duplicateFirstWins).description == "first")
+
+        let unquotedAndCase = #"<head><meta itemscope NAME = DESCRIPTION CONTENT = Hello /></head>"#
+        #expect(LinkSummaryContent.extractText(from: unquotedAndCase).description == "Hello")
+
+        let slashAfterName = #"<head><meta/name="twitter:description" content="Slash attr"></head>"#
+        #expect(LinkSummaryContent.extractText(from: slashAfterName).description == "Slash attr")
+
+        let quotedAngleBracket = #"<head><meta content="a > b" name="description"></head>"#
+        #expect(LinkSummaryContent.extractText(from: quotedAngleBracket).description == "a > b")
+
+        let boundaries = #"<head><meta-info name="description" content="wrong-tag"><meta data-name="description" content="wrong-attr"></head>"#
+        #expect(LinkSummaryContent.extractText(from: boundaries).description == nil)
+
+        let emptyFallsThrough = #"<head><meta name="description" content=""><meta property="og:description" content="Fallback"></head>"#
+        #expect(LinkSummaryContent.extractText(from: emptyFallsThrough).description == "Fallback")
+
+        let unclosedQuote = #"<head><meta name="description" content="unclosed"#
+        #expect(LinkSummaryContent.extractText(from: unclosedQuote).description == nil)
+    }
+
+    @Test func headIgnoresCommentsScriptsAndFakeHeadEnd() {
+        let html = """
+        <html><head>
+            <!-- <meta name="description" content="commented"> </head> -->
+            <script>const s = "</head><meta name='description' content='scripted'><title>Fake</title>";</script>
+            <style>/* <meta name="description" content="styled"> */</style>
+            <template><meta name="description" content="templated"></template>
+            <noscript><meta name="description" content="noscript"></noscript>
+            <meta content="</head>" name="og:title">
+            <title>Real Title</title>
+            <meta name="description" content="Real Description">
+        </head><body><p>Real body.</p></body></html>
+        """
+        let e = LinkSummaryContent.extractText(from: html)
+        #expect(e.title == "Real Title")
+        #expect(e.description == "Real Description")
+        #expect(e.bodyText == "Real body.")
+    }
+
+    @Test func stripsNonContentBeforeExtractingArticleOrMain() {
+        let articleHTML = """
+        <html><head><title>T</title></head><body>
+            <!-- <article>Comment article</article> -->
+            <script>const fake = "<article>Script article</article>";</script>
+            <style>/* <article>Style article</article> */</style>
+            <template><article>Template article</article></template>
+            <noscript><article>Noscript article</article></noscript>
+            <svg><article>SVG article</article></svg>
+            <nav>Nav noise</nav>
+            <article><p>Real story.</p></article>
+            <footer>Footer noise</footer>
+            <script>const tail = "</article>";</script>
+        </body></html>
+        """
+        #expect(LinkSummaryContent.extractText(from: articleHTML).bodyText == "Real story.")
+
+        let mainHTML = """
+        <html><body>
+            <!-- <main>Fake</main> -->
+            <script>const m = "<main>Script main</main>";</script>
+            <main><p>Real main.</p></main>
+            <footer>Footer noise</footer>
+            <script>const end = "</main>";</script>
+        </body></html>
+        """
+        #expect(LinkSummaryContent.extractText(from: mainHTML).bodyText == "Real main.")
+
+        let commentWins = #"<body><!-- <script> -->Visible one<script>hidden()</script></body>"#
+        #expect(LinkSummaryContent.extractText(from: commentWins).bodyText == "Visible one")
+
+        let scriptWinsOverComment = #"<body><script>var s = "<!--";</script>Visible two<!-- --></body>"#
+        #expect(LinkSummaryContent.extractText(from: scriptWinsOverComment).bodyText == "Visible two")
+
+        let scriptWinsOverStyle = #"<body><script>var s = "<style>fake";</script>Visible three<style>p{}</style></body>"#
+        #expect(LinkSummaryContent.extractText(from: scriptWinsOverStyle).bodyText == "Visible three")
+
+        let commentInsideScript = "<body><script><!--\nhidden();\n--></script>Visible four</body>"
+        #expect(LinkSummaryContent.extractText(from: commentInsideScript).bodyText == "Visible four")
+
+        let customTags = "<body><styled-card>Card</styled-card> <scripted-demo>Demo</scripted-demo> <svg-icon>Icon</svg-icon> <template-box>Box</template-box> <noscript-fallback>Note</noscript-fallback> <article-card>Custom</article-card> <main-nav>Nav</main-nav></body>"
+        #expect(LinkSummaryContent.extractText(from: customTags).bodyText == "Card Demo Icon Box Note Custom Nav")
+
+        let quotedAngleAndCase = #"<body><script data-x="a>b">secret()</SCRIPT ><img alt="a > b" src="x.png"><p>Clean.</p></body>"#
+        #expect(LinkSummaryContent.extractText(from: quotedAngleAndCase).bodyText == "Clean.")
+
+        let nestedNonContent = "<body><svg><svg></svg><text>nested svg</text></svg><template><template></template><p>nested template</p></template><noscript><noscript></noscript><p>nested noscript</p></noscript><p>After.</p></body>"
+        #expect(LinkSummaryContent.extractText(from: nestedNonContent).bodyText == "After.")
+
+        let selfClosingSVG = #"<body><svg viewBox="0 0 1 1" /><p>Keep me.</p><svg><text>Drop</text></svg></body>"#
+        #expect(LinkSummaryContent.extractText(from: selfClosingSVG).bodyText == "Keep me.")
+
+        let nestedArticle = "<body><article>Outer <article>Inner</article> Tail.</article><footer>Footer</footer></body>"
+        #expect(LinkSummaryContent.extractText(from: nestedArticle).bodyText == "Outer Inner Tail.")
+
+        let siblingArticles = "<body><article>First.</article><footer>Skip footer.</footer><article>Second.</article></body>"
+        #expect(LinkSummaryContent.extractText(from: siblingArticles).bodyText == "First.")
+
+        #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><script>unclosed secret").bodyText == "Before.")
+        #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><!-- unclosed comment").bodyText == "Before.")
+        #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><style>body{}").bodyText == "Before.")
+        #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><svg><text>x</text>").bodyText == "Before.")
+        #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><template><p>x</p>").bodyText == "Before.")
+        #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><noscript><p>x</p>").bodyText == "Before.")
+
+        let scriptInsideTemplate = #"<body><template><script>const x = "</template>";</script><p>Hidden</p></template><p>Real</p></body>"#
+        #expect(LinkSummaryContent.extractText(from: scriptInsideTemplate).bodyText == "Real")
+
+        let unclosedQuoteInTemplateScript = #"<body><template><script>const x = "<div data-a=\"unclosed";</script></template><p>Real</p></body>"#
+        #expect(LinkSummaryContent.extractText(from: unclosedQuoteInTemplateScript).bodyText == "Real")
+
+        let styleInsideTemplate = #"<body><template><style>/* </template> */</style><p>Hidden</p></template><p>Real</p></body>"#
+        #expect(LinkSummaryContent.extractText(from: styleInsideTemplate).bodyText == "Real")
+
+        let unclosedTitle = "<head><title>Forgot close</head><body><script>secret()</script><p>Real body.</p></body>"
+        let ut = LinkSummaryContent.extractText(from: unclosedTitle)
+        #expect(ut.title == nil)
+        #expect(ut.bodyText == "Real body.")
+
+        let doctypeAndLessThan = "<!DOCTYPE html><body><p>2 < 3</p></body>"
+        #expect(LinkSummaryContent.extractText(from: doctypeAndLessThan).bodyText == "2 < 3")
+    }
+
+    @Test func extractTextHandlesAdversarialLargeHTMLQuickly() {
+        let metaSpam = "<head>" + String(repeating: #"<meta content="a='b' c='d' > "#, count: 10_000) + "</head>"
+        #expect(LinkSummaryContent.extractText(from: metaSpam).description == nil)
+
+        let scriptSpam = "<body>" + String(repeating: "<article>x</article>", count: 20_000)
+        #expect(LinkSummaryContent.extractText(from: scriptSpam).bodyText.hasPrefix("x"))
+
+        let unclosedTags = "<body>" + String(repeating: "<div data-a=\"", count: 30_000)
+        #expect(LinkSummaryContent.extractText(from: unclosedTags).bodyText.isEmpty)
+    }
+
     // MARK: - The model's answer
 
     @Test func promptIsArcsWithTheSearchAndLanguage() {
