@@ -1,0 +1,11 @@
+# Check for Updates… opens centred over the browser window, also after it was dragged and closed, and keeps its middle
+# when the offer's notes column comes and goes (PR #2749). It used to open wherever it was last left, and grew from a
+# corner.
+cra://debug?updaterPlace=place
+wait 7
+expect-log updater place place: opened, -?[01],-?[01] from the browser window's middle, 270 wide
+expect-log updater place place: grown, -?[01],-?[01] from the browser window's middle, (6[5-9][0-9]|7[0-4][0-9]) wide
+expect-log updater place place: dragged, (59|60|61),(39|40|41) from
+expect-log updater place place: shown while open, (59|60|61),(39|40|41) from
+expect-log updater place place: shrunk, (59|60|61),(39|40|41) from the browser window's middle, 270 wide
+expect-log updater place place: opened again, -?[01],-?[01] from the browser window's middle, 270 wide

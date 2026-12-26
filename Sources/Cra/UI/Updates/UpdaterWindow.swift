@@ -28,7 +28,6 @@ final class UpdaterWindowController: NSWindowController, NSWindowDelegate {
         w.standardWindowButton(.zoomButton)?.isEnabled = false
         super.init(window: w)
         w.delegate = self
-        w.centerOnTestScreen()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -37,24 +36,60 @@ final class UpdaterWindowController: NSWindowController, NSWindowDelegate {
         MainActor.assumeIsolated { updater?.windowDidClose() }
     }
 
-    /// Where the window's middle stays while its content changes size (the offer adds the release notes column,
-    /// the download takes it away): AppKit keeps the bottom-left corner, which walked the window off the middle of
-    /// the browser window. A drag moves it.
+    /// Opens it centred over the browser window in use. One that is open already stays where it is.
+    override func showWindow(_ sender: Any?) {
+        if let w = window, !w.isVisible {
+            // The content decides the size, and until it's laid out the window has only its first guess.
+            w.contentView?.layoutSubtreeIfNeeded()
+            if let browser, let visible = browser.screen?.visibleFrame {
+                place(DialogPlacement.centre(w.frame.size, over: browser.frame, within: visible))
+            } else {
+                w.centerOnTestScreen()
+            }
+            middle = CGPoint(x: w.frame.midX, y: w.frame.midY)
+        }
+        super.showWindow(sender)
+    }
+
+    private var browser: NSWindow? {
+        guard let w = (NSApp.delegate as? AppDelegate)?.main?.window, w.isVisible else { return nil }
+        return w
+    }
+
+    /// Where the window's middle stays while its content changes size (the offer adds the release notes column, the
+    /// download takes it away): AppKit keeps a corner instead, which walked the window off the middle of the browser
+    /// window. A drag moves it.
     private var middle: CGPoint?
+    private var size = CGSize.zero
+    private var isPlacing = false
+
+    private func place(_ frame: CGRect) {
+        isPlacing = true
+        window?.setFrame(frame, display: false)
+        size = frame.size
+        isPlacing = false
+    }
 
     func windowDidMove(_ notification: Notification) {
         MainActor.assumeIsolated {
-            guard let w = window else { return }
+            // A new size can move the window too: that isn't a drag.
+            guard let w = window, !isPlacing, w.frame.size == size else { return }
             middle = CGPoint(x: w.frame.midX, y: w.frame.midY)
         }
     }
 
     func windowDidResize(_ notification: Notification) {
         MainActor.assumeIsolated {
-            guard let w = window, let middle, let visible = w.screen?.visibleFrame else { return }
-            let f = DialogPlacement.centre(w.frame.size, over: CGRect(origin: middle, size: .zero), within: visible)
-            if f.origin != w.frame.origin { w.setFrameOrigin(f.origin) }
+            guard let w = window, !isPlacing, let middle, let visible = w.screen?.visibleFrame else { return }
+            let frame = DialogPlacement.centre(w.frame.size, over: CGRect(origin: middle, size: .zero), within: visible)
+            place(CGRect(origin: frame.origin, size: w.frame.size))
         }
+    }
+
+    /// How far its middle is from the browser window's (cra://debug?updaterPlace).
+    var placeReadout: String {
+        guard let w = window, w.isVisible, let browser else { return "not shown" }
+        return "\(Int((w.frame.midX - browser.frame.midX).rounded())),\(Int((w.frame.midY - browser.frame.midY).rounded())) from the browser window's middle, \(Int(w.frame.width)) wide"
     }
 }
 

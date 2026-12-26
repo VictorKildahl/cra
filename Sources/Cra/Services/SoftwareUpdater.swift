@@ -455,7 +455,6 @@ extension SoftwareUpdater {
 
     private func showWindow() {
         if window == nil { window = UpdaterWindowController(updater: self) }
-        if let w = window?.window, let browser = app?.main?.window { w.centre(over: browser) }
         window?.showWindow(nil)
         window?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -486,6 +485,34 @@ extension SoftwareUpdater {
             offeredRelease = nil
             window?.close()
         }
+    }
+
+    /// `cra://debug?updaterPlace=<label>`: the updater window opened, grown by the offer's notes column, dragged by 60
+    /// and 40 pt, back to one column, and opened again. After each step it logs "updater place <label>: <step>, <x>,<y>
+    /// from the browser window's middle" (#2749).
+    func debugUpdaterPlace(label: String) {
+        var release = Release(version: "9.9.9", build: "999999999999")
+        release.notesHTML = "<ul><li>One change</li></ul>"
+        let steps: [(String, () -> Void)] = [
+            ("opened", { [weak self] in self?.phase = .checking; self?.showWindow() }),
+            ("grown", { [weak self] in self?.phase = .found(release, downloaded: false) }),
+            ("dragged", { [weak self] in
+                guard let w = self?.window?.window else { return }
+                w.setFrameOrigin(NSPoint(x: w.frame.minX + 60, y: w.frame.minY + 40))
+            }),
+            ("shown while open", { [weak self] in self?.showWindow() }),
+            ("shrunk", { [weak self] in self?.phase = .checking }),
+            ("opened again", { [weak self] in self?.window?.close(); self?.phase = .checking; self?.showWindow() }),
+        ]
+        func run(_ i: Int) {
+            guard i < steps.count else { phase = .idle; window?.close(); return }
+            steps[i].1()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                CraLog.note("updater place \(label): \(steps[i].0), \(self?.window?.placeReadout ?? "no window")")
+                run(i + 1)
+            }
+        }
+        run(0)
     }
 
     func debugRelaunchClick(answer: String) {

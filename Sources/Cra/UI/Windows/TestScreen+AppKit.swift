@@ -33,14 +33,3 @@ extension NSWindow {
         setFrame(TestScreen.centre(frame.size, on: screen.testDisplay), display: false)
     }
 }
-
-extension NSWindow {
-    /// Centred over `parent` (the browser window in use) and kept on its display. Lays the content out first: a
-    /// SwiftUI window sized by its content is still its first guess until then, and centring that guess left the
-    /// grown window low and to the left.
-    @MainActor func centre(over parent: NSWindow) {
-        contentView?.layoutSubtreeIfNeeded()
-        guard let visible = (parent.screen ?? screen)?.visibleFrame else { return center() }
-        setFrame(DialogPlacement.centre(frame.size, over: parent.frame, within: visible), display: false)
-    }
-}
