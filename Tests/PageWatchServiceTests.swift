@@ -27,6 +27,7 @@ enum PageWatchServiceTests {
         await aCheckCancelledBetweenStagesRecordsNothing()
         await oneCheckAtATime()
         await aWatchRemovedMidCheckStaysRemoved()
+        await removingActiveWatchKeepsQueuedCheckNowRequests()
         await anEditedSentenceDropsTheStaleAnswer()
         await theModelGoingAwayMidCheckRecordsNothing()
         await aRedirectAwayFromThePageIsAFailure()
@@ -606,6 +607,31 @@ enum PageWatchServiceTests {
         await f.settle()
         expect(f.current(w.id) == nil && f.service.watches.watches.map(\.id) == [other.id], "the removed watch doesn't come back")
         expect(f.current(other.id)?.snapshot == before, "and the next watch is checked")
+    }
+
+    @MainActor
+    private static func removingActiveWatchKeepsQueuedCheckNowRequests() async {
+        let f = Fixture()
+        let urls = ["https://a.example.com/", "https://b.example.com/", "https://c.example.com/"]
+        for url in urls { f.site.serve(before, at: url) }
+        let a = f.watch(urls[0]), b = f.watch(urls[1]), c = f.watch(urls[2])
+        await f.settle()
+        f.site.loads.removeAll()
+        f.site.serve(after, at: urls[0])
+        f.site.hold = true
+        f.service.checkNow(id: a.id)
+        await f.settle()
+        expect(f.service.checkingID == a.id, "A's manual check is running")
+        f.service.checkNow(id: c.id)
+        f.service.checkNow(id: b.id)
+        f.service.remove(id: a.id)
+        expect(f.service.checkingID == c.id, "removing A starts queued C at once")
+        f.site.hold = false
+        f.site.release()
+        await f.settle()
+        expect(f.current(a.id) == nil && f.service.watches.watches.map(\.id) == [b.id, c.id], "removed watch stays removed")
+        expect(f.site.loads.map(\.url) == [urls[0], urls[2], urls[1]], "queued Check Now requests run in order: \(f.site.loads.map(\.url))")
+        expect(f.center.posted.isEmpty && f.service.checkingID == nil, "cancelled watch notifies nothing and queue drains")
     }
 
     @MainActor

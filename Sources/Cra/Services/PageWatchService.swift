@@ -135,6 +135,10 @@ extension PageWatchService {
     /// watch stays due and is checked once the feature is back.
     func cancelAll() {
         requested.removeAll()
+        cancelCurrentCheck()
+    }
+
+    private func cancelCurrentCheck() {
         guard let c = check else { return }
         check = nil
         checkingID = nil
@@ -179,7 +183,7 @@ extension PageWatchService {
     func remove(id: UUID) {
         guard watches.watch(id: id) != nil else { return }
         requested.removeAll { $0 == id }
-        if check?.id == id { cancelAll() }
+        if check?.id == id { cancelCurrentCheck() }
         watches = watches.removing(id: id)
         save()
         updateTimer()
