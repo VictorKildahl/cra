@@ -340,7 +340,7 @@ public enum MCPCommandLineCompact {
             body += " [\(ref)]"
         }
         var tags: [String] = []
-        for flag in ["checked", "selected", "expanded", "disabled", "focused", "required"] {
+        for flag in MCPSnapshotProperties.stateKeys {
             if let value = row[flag] {
                 if let num = value as? NSNumber, CFGetTypeID(num) == CFBooleanGetTypeID() {
                     tags.append(num.boolValue ? flag : "\(flag)=false")
