@@ -134,7 +134,7 @@ struct ShortcutsPane: View {
 
     private var tabTargets: [PinnedTabShortcut] {
         let assigned = Dictionary(uniqueKeysWithValues: bindings.tabActions.map { ($0.id, $0.shortcuts) })
-        return PinnedTabShortcut.targets(in: store.orderedSpaces, assigned: assigned, tabs: store.tabs(under:))
+        return PinnedTabShortcut.targets(in: store.orderedSpaces.filter { !store.isLocked(space: $0.id) }, assigned: assigned, tabs: store.tabs(under:))
     }
 
     private func list(_ tabs: [PinnedTabShortcut]) -> some View {

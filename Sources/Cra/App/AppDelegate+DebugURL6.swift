@@ -8,6 +8,32 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
+        // spaceLock=<label>[&window=<n>] (#929): "space lock <label>: Private locked in front, sidebar lock, page lock, pages 0,
+        // agents 1, players 0, little 0 of 1, title Private": the space in front, what stands in the sidebar and on the page, how
+        // many of the space's pages show, how many tabs agents reach, player cards, Little Windows on screen, window title.
+        if let label = dict["spaceLock"] {
+            CraLog.note("space lock \(label): \(debugSpaceLock(debugWindow(dict)))")
+            return true
+        }
+        // spaceLockAnswer=yes|no|noPassword: what the Touch ID prompt answers, in a copy started with CRA_DATA_DIR only.
+        if let answer = dict["spaceLockAnswer"] {
+            SpaceLockPrompt.testAnswer = SpaceLockPrompt.TestAnswer(rawValue: answer)
+            return true
+        }
+        // spaceLockDo=lock|lockNow|remove|press|pagePress[&window=<n>]: Lock Space (its dialog), Lock Now and Remove Lock on the
+        // space in front; the Unlock button in the sidebar or on the page pressed.
+        if let what = dict["spaceLockDo"] {
+            let w = debugWindow(dict), id = w.focusedSpaceID
+            switch what {
+            case "lock": if let s = store.space(id) { lockSpace(s, over: w.window) }
+            case "lockNow": store.lock(space: id)
+            case "remove": removeSpaceLock(id)
+            case "press": w.debugLockViews.first { $0 !== w.lockedPage }?.debugPress()
+            case "pagePress": w.lockedPage?.debugPress()
+            default: return false
+            }
+            return true
+        }
         // sidebarWidth=<points>[&window=<n>]: that window's sidebar as wide as a drag of its edge leaves it, inside Arc's
         // range (SidebarWidth): "sidebar width: 164 pt". The card for old tabs stacks its buttons on a narrow one (#2362).
         if let points = dict["sidebarWidth"].flatMap(Double.init) {

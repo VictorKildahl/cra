@@ -218,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         bindings.canSwitchToTab = { [weak self] id in
             guard let self, let main = self.main, !main.isStandalone, self.keyLittleWindow == nil,
-                  let item = self.store.item(id), PinnedTabShortcut.accepts(item), self.store.isPinned(id),
+                  let item = self.store.item(id), PinnedTabShortcut.accepts(item), self.store.isPinned(id), !self.store.isLocked(item: id),
                   let space = self.store.spaceID(ofItem: id, window: main.windowID),
                   self.store.space(space) != nil, !self.store.isStandalone(space: space) else { return false }
             return true
@@ -404,6 +404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             SharingService.shared.start(store: store, clock: composition.clock)
         }
         observeSystemWake()
+        startSpaceLocks()
         observeMemoryPressure()
         logSidebarProblems()
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
@@ -822,6 +823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var lastSleepPass: Date?
     /// The sidebar in each profile's Chrome bookmarks (SidebarBookmarksMirror).
     private var bookmarksMirror: SidebarBookmarksMirror?
+    func pushBookmarks() { bookmarksMirror?.push() }
     private var bookmarksEngineReady = false
     /// The level the last pass read, so cra.log says when it changes (#275: a report couldn't
     /// tell a late timer from a level that read normal).
@@ -935,6 +937,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var audioServiceBeforeSleep: pid_t?
 
     func systemWillSleep() {
+        store.lockAllSpaces()
         audioServiceBeforeSleep = PerfProcessSampler.audioServicePID()
         CraLog.note(AudioServiceWake.sleepLine(pid: audioServiceBeforeSleep))
     }
@@ -1203,6 +1206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         pipActivationBehind?.keepBehind()
         keepWindowsBehindForLink()
         comingForward = false
+        store.appInUse = true
         installURLEventHandler()
         // keyOnComingForward's window=<n>: made key on the next turn, once AppKit has settled the keys on the window it
         // picked, so that window becomes the one in use just before the link is handled, as in the report.
@@ -1273,6 +1277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.appBecame(active: false)
         store.flushSavesAsync()
         PageHistoryStore.shared.flushAllAsync()
+        store.appInUse = false
     }
 
     /// ⌘⇥ back to Cra in full screen on another Space (a second display's, #1280) with a video in Picture in Picture:
@@ -2421,9 +2426,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Creates a little window without showing it (`url` nil = popup host).
-    func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil, fromTab: UUID? = nil) -> LittleWindowController {
+    func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil, fromTab: UUID? = nil,
+                          fromOtherApp: Bool = false) -> LittleWindowController {
         leaveMenuBarForWindow()
         let w = LittleWindowController(app: self, url: url, opener: opener, fromTab: fromTab, space: space)
+        w.originSpaceID = originSpace(space: space, opener: opener, fromTab: fromTab, fromOtherApp: fromOtherApp)
         littleWindows.append(w)
         return w
     }
@@ -2446,7 +2453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             behind = BrowserWindowsBehind(mainWindows.compactMap(\.window), stack: before ?? StackedWindow.onScreen())
             behind.putBack(clickedIfKey: false)
         }
-        let w = makeLittleWindow(url: url, opener: opener, space: space, fromTab: fromTab)
+        let w = makeLittleWindow(url: url, opener: opener, space: space, fromTab: fromTab, fromOtherApp: fromOtherApp)
         // Opened over another app (a link from it, the shortcut pressed in it): it goes back there (#430).
         if activate {
             w.focusReturn = LittleWindowReturn(app: frontmostApps.returnApp(at: store.clock.now))
@@ -2486,6 +2493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let w = LittleWindowController(app: self, url: opener == nil ? url : nil, peekOver: parent, opener: opener, fromTab: tabID, session: session,
                                        history: history)
         if opener != nil { w.state.url = url }
+        w.originSpaceID = parent.focusedSpaceID
         w.fromLibrary = fromLibrary
         littleWindows.append(w)
         // Arc badges the tab the Peek came from with the peeked page's favicon (modalIcon), also
@@ -3606,12 +3614,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // as Escape does, and the tab stays (#497); a window with no tab closes, bar and all (#644).
             // On the home page the bar is the page's own search, so the tab goes at once.
             let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil,
-                                           barInPage: main.commandBarOnHome)
+                                           barInPage: main.commandBarOnHome,
+                                           spaceLocked: store.isLocked(space: main.focusedSpaceID))
             CraLog.note("close tab: \(target.rawValue)")
             switch target {
             case .commandBar: main.commandBar.close()
             case .tab: main.closeCurrentTab()
             case .window: main.window?.performClose(nil)
+            case .nothing: break
             }
         case "closeWindow": main.window?.performClose(nil)
         case "reopenClosedTab": reopenClosedTab()
@@ -3902,6 +3912,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func confirmDeleteSpace(_ space: Space, in window: NSWindow? = nil) {
+        // Its tabs would go to the Archive, in sight (#929).
+        if store.isLocked(space: space.id) {
+            return unlockSpace(space.id) { [weak self] in
+                guard let self, let space = self.store.space(space.id), !self.store.isLocked(space: space.id) else { return }
+                self.confirmDeleteSpace(space, in: window)
+            }
+        }
         let window = window ?? main?.window ?? AppDialog.parentWindow
         guard store.spaceOrder.count > 1 else {
             let a = AppDialog(title: L10n.tr("You need at least one space."))

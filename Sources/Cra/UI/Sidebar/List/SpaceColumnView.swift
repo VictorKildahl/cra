@@ -14,6 +14,9 @@ final class SpaceColumnView: NSView {
     private let favorites: FavoritesGridView
     private let header: SpaceHeaderView
     private let list: SpaceListView
+    /// In the favorites' and the list's place while the space is locked (#929).
+    private var lockView: LockedSpaceView?
+    private let lockObservation = ObservationGate()
     func prepareControlGlass(_ prepare: Bool) {
         favorites.preparesControlGlass = prepare
         list.preparesControlGlass = prepare
@@ -57,9 +60,41 @@ final class SpaceColumnView: NSView {
         // empty-state card was closed took no first favorite (#1095). Clicks still reach the header: the grid lets
         // them through where it has no tile.
         addSubview(favorites)
+        syncLock()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func syncLock() {
+        var name: String?, light = true
+        lockObservation.track({
+            guard let space = store.space(spaceID) else { return }
+            if store.isLocked(space: spaceID) { name = space.title }
+            light = !ui.shownPalette(of: space).isDark
+        }) { [weak self] in self?.syncLock() }
+        guard let name else {
+            guard let lockView else { return }
+            lockView.removeFromSuperview()
+            self.lockView = nil
+            favorites.isHidden = false
+            list.isHidden = false
+            return place(animated: false)
+        }
+        if lockView == nil {
+            let v = LockedSpaceView(.sidebar) { [weak self] in
+                guard let self else { return }
+                self.actions.unlockSpace(self.spaceID)
+            }
+            addSubview(v)
+            lockView = v
+            favorites.isHidden = true
+            list.isHidden = true
+        }
+        lockView?.show(space: name, light: light)
+        place(animated: false)
+    }
+
+    var debugLockView: LockedSpaceView? { lockView }
 
     /// Scenarios (#1095): the row `id` dragged over the space's name, handed on as the header's draggingUpdated does.
     func debugDragOverName(_ id: UUID) { header.onDragOver?(id) }
@@ -149,7 +184,7 @@ final class SpaceColumnView: NSView {
         let fh = favorites.height(forWidth: w - 16)
         let set = { (v: NSView, f: NSRect) in if v.frame != f { animated ? (v.animator().frame = f) : (v.frame = f) } }
         set(favorites, NSRect(x: 8 + favoritesShift, y: 0, width: w - 16, height: fh))
-        let tiles = favorites.tilesBottom(forWidth: w - 16)
+        let tiles = lockView == nil ? favorites.tilesBottom(forWidth: w - 16) : nil
         // Keep empty columns clipped at their own top; only favorite notes use the pager's overhang.
         layer?.masksToBounds = tiles == nil
         // A Blank Window (Arc 1.172 captures, 6 Nov): its header sits 5 pt higher than a space's
@@ -160,6 +195,7 @@ final class SpaceColumnView: NSView {
         // The list's line sits 11.5 pt into it (3 pt inset, then halfway down the 18 pt divider).
         let top = base + (!header.isHidden ? (blank ? 41.5 : 43) : tiles == nil ? 4 : 7)
         set(list, NSRect(x: 0, y: top, width: w, height: max(0, bounds.height - top)))
+        lockView?.frame = NSRect(x: 0, y: top, width: w, height: max(0, bounds.height - top))
     }
 }
 
@@ -293,7 +329,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             blank = space.standaloneWindowID != nil
             colors = SidebarColors(ui.shownPalette(of: space))
             collapsed = store.isPinnedCollapsed(spaceID)
-            hasPinned = store.item(space.pinnedContainerID)?.children.isEmpty == false
+            hasPinned = !store.isLocked(space: spaceID) && store.item(space.pinnedContainerID)?.children.isEmpty == false
             hide = store.hidesSpaceHeader(spaceID)
         }) { [weak self] in self?.sync() }
         if collapsed != wasCollapsed { turnChevron() }
@@ -668,7 +704,8 @@ enum SpaceMenu {
                                                    enabled: store.settings.tabContainersEnabled)
             && !store.containers(forSpace: id).isEmpty
         let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
-                                                headerHidden: store.hidesSpaceHeader(id), from: origin, containers: containers)
+                                                headerHidden: store.hidesSpaceHeader(id), from: origin, containers: containers,
+                                                lock: store.lockState(space: id))
         for (i, section) in sections.enumerated() {
             if i > 0 { m.addItem(.separator()) }
             for item in section {
@@ -721,6 +758,14 @@ enum SpaceMenu {
             }
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, L10n.tr("Live Folders")), space: id, store: store, window: anchor.sheetWindow)
+        case .lock:
+            MenuItems.add(m, L10n.tr("Lock Space…")) { actions.lockSpace(space) }
+        case .lockNow:
+            MenuItems.add(m, L10n.tr("Lock Now")) { store.lock(space: id) }
+        case .unlock:
+            MenuItems.add(m, L10n.tr("Unlock Space…")) { actions.unlockSpace(id) }
+        case .removeLock:
+            MenuItems.add(m, store.isLocked(space: id) ? L10n.tr("Remove Lock…") : L10n.tr("Remove Lock")) { actions.removeSpaceLock(id) }
         case .export:
             let cards = store.settings.folderCards
             let title = SpaceMenuTitle.named(space.title, in: TabGroupEdits.exportRow(cards: cards, space: L10nSlots.at(0)))

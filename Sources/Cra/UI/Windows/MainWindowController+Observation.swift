@@ -19,6 +19,7 @@ extension MainWindowController {
             _ = store.settings
             _ = TidyTabsService.shared.modelAvailable
             _ = store.spaces
+            _ = store.openLocks
             _ = SystemAppearance.shared.isDark
             _ = TidyTabsService.shared.modelAvailable
             _ = PowerSource.shared.onBattery
@@ -138,6 +139,9 @@ extension MainWindowController {
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
         browsers.pruneMissingTabs()
         let selected = selectedTabID
+        // Before anything lists its media: a locked space's tabs have no player card (#929).
+        let locked = Set(browsers.runtimes.keys.filter { store.isLocked(item: $0) })
+        if sidebarUI.nowPlaying.locked != locked { sidebarUI.nowPlaying.locked = locked }
         // A tab or another space ends ⌘S's hide in an empty window: becoming empty again holds the sidebar open (#2297).
         if sidebarHiddenInEmptySpace != nil, selected != nil || sidebarHiddenInEmptySpace != focusedSpaceID { sidebarHiddenInEmptySpace = nil }
         // The switcher's ring goes once another tab is selected (#1526).
@@ -204,6 +208,7 @@ extension MainWindowController {
             // Arc: a tab switch puts a playing video in Picture in Picture, a space switch doesn't (#703).
             let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID,
                                                                     alsoOnSpaceSwitch: store.settings.autoPictureInPictureOnSpaceSwitch)
+                && !store.isLocked(space: focusedSpaceID)
             // A window not in use that gets its page back leaves the keys where they are (#1499).
             browsers.show(live, focused: liveFocus,
                           focus: PageElsewhere.focusesPage(requested: focusPageOnSelectionChange && !commandBar.isOpen, windowInUse: isActiveWindow),

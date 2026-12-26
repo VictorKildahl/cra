@@ -70,6 +70,14 @@ extension MainWindowController {
         for id in Array(videoSpaceWindows.keys) { videoSpaceLeft(id) }
     }
 
+    /// A tab's space locked (#929): its video's own Space closes without the browser window going to the tab.
+    func closeVideoSpace(ofLocked tabID: UUID) {
+        guard let space = videoSpaceWindows.removeValue(forKey: tabID) else { return }
+        browsers.videoSpaceLeft(tabID)
+        space.close()
+        syncVideoSpaceStandIns()
+    }
+
     /// The tab whose page is in the Space `window` shows, for keys that reach the page there (Esc).
     func videoSpaceTab(of window: NSWindow?) -> UUID? {
         guard let window else { return nil }

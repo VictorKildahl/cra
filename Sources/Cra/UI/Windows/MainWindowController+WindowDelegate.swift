@@ -778,14 +778,20 @@ extension MainWindowController {
     /// Scenarios lock and unlock the screen as Cra hears of it (#2587, cra://debug?screenLocked=<0|1>).
     static func setScreenLockedForTests(_ locked: Bool) { screenLock.set(locked) }
 
+    /// Run whenever the Mac's screen locks (Discussion #929). Asking also starts the state's listening.
+    static func whenScreenLocks(_ run: @escaping @MainActor () -> Void) { screenLock.atLock.append(run) }
+
     @MainActor private final class ScreenLockState {
         private(set) var isLocked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         private var observers: [NSObjectProtocol] = []
         /// Run at the next unlock, once.
         var atUnlock: [@MainActor () -> Void] = []
+        /// Run at every lock.
+        var atLock: [@MainActor () -> Void] = []
 
         func set(_ locked: Bool) {
             isLocked = locked
+            if locked { for run in atLock { run() } }
             guard !locked else { return }
             let waiting = atUnlock
             atUnlock = []

@@ -629,6 +629,7 @@ enum BrowserManagerLifecycleTests {
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
+        lockedSpacePagesCase()
         pictureInPictureBackToTabSpaceCase()
         await agentCallFocusCase()
         agentFocusAcrossWindowsCase()
@@ -5895,6 +5896,56 @@ enum BrowserManagerLifecycleTests {
         manager.browser(ra.browser, didChangePictureInPicture: false)
         expect(np.shown.map(\.id) == [a], "a minimized video without a card gets one in the sidebar player")
         expect(np.shown.first?.hasVideo == true, "its card has the Picture in Picture button to bring it back")
+        manager.closeAll()
+    }
+
+    // promise: #929
+    /// A locked space's tab (Discussion #929): nobody puts its page on screen, its video leaves Picture in Picture and can't
+    /// go back in, its player card is hidden, and its page's Save password? is answered Not Now instead of shown.
+    @MainActor
+    private static func lockedSpacePagesCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let np = NowPlaying()
+        manager.nowPlaying = np
+        let secret = store.createTab(url: "https://example.test/secret").id
+        let other = store.createTab(url: "https://example.test/other").id
+        let rs = manager.ensureRuntime(for: secret)!
+        rs.browser.isInPictureInPicture = true
+        manager.browser(rs.browser, didChangePictureInPicture: true)
+        np.entries = [.init(id: secret, playing: true, hasVideo: true)]
+        store.lockedItems = [secret]
+        np.locked = [secret]
+        manager.quietForLock(secret)
+        expect(!rs.browser.isInPictureInPicture, "its video leaves Picture in Picture as the space locks")
+        expect(np.shown.isEmpty, "its player card is hidden")
+        expect(rs.browser.audioMuted, "and the page is muted, which takes its title out of macOS's media controls")
+        manager.show(secret, focus: true)
+        expect(manager.visibleTabIDs.isEmpty, "a page of a locked space isn't put on screen")
+        manager.show([secret, other], focused: secret, focus: false)
+        expect(manager.visibleTabIDs == [other], "nor beside one that may show")
+        rs.browser.isInPictureInPicture = true
+        manager.browser(rs.browser, didChangePictureInPicture: true)
+        expect(!rs.browser.isInPictureInPicture, "a Picture in Picture asked for before the lock closes as it opens")
+        rs.browser.setAudioMuted(false)
+        rs.browser.isCapturingMedia = true
+        manager.quietForLock(secret)
+        expect(!rs.browser.audioMuted, "a call goes on while its space is locked")
+        rs.browser.isCapturingMedia = false
+        manager.browser(rs.browser, didChangeMediaCapture: false)
+        expect(rs.browser.audioMuted, "and its page goes quiet once the call ends")
+        manager.endLockQuiet()
+        expect(rs.browser.audioMuted, "another space opening leaves it quiet")
+        store.lockedItems = []
+        np.locked = []
+        manager.endLockQuiet()
+        expect(!rs.browser.audioMuted, "unlocked, it has its sound back")
+        store.setMuted(secret, true)
+        manager.quietForLock(secret)
+        manager.endLockQuiet()
+        expect(rs.browser.audioMuted, "unless the tab was muted by hand")
+        manager.show(secret, focus: false)
+        expect(manager.visibleTabIDs == [secret], "unlocked, its page shows again")
         manager.closeAll()
     }
 

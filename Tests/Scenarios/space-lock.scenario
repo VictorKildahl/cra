@@ -1,0 +1,45 @@
+# promise: #929
+# Lock Space (Discussion #929): a dialog says what the lock hides and what it doesn't, then the space's list and page make
+# way for Unlock. Its name stays; its tabs, its Little Window and what agents reach go, and come back with Touch ID or the
+# Mac's password, which answers for itself here (spaceLockAnswer). A refused prompt leaves it locked, the Mac's screen
+# locking locks it, a relaunch starts locked and Remove Lock still works then.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=secret
+expect-log GET /page\.html\?n=secret
+until-log cra://debug?spaceLock=start space lock start: .* without a lock in front, sidebar list, page page, pages 1, agents 1, players 0, little 0 of 0
+# A Mac with no password has nothing to unlock with: no lock.
+cra://debug?spaceLockAnswer=noPassword
+cra://debug?spaceLockDo=lock
+expect-log space lock: not offered, this Mac has no password
+cra://dismiss
+cra://debug?spaceLockAnswer=no
+cra://open?url=${PAGE}?n=little&little=1
+until-log cra://debug?spaceLock=little space lock little: .* little 1 of 1
+cra://debug?spaceLockDo=lock
+expect-log space lock: asks before it locks
+wait 1
+cra://debug?answerDialog=Lock%20Space
+expect-log dialog Lock .* answered Lock Space
+until-log cra://debug?spaceLock=locked space lock locked: .* locked in front, sidebar lock, page lock, pages 0, agents 0, players 0, little 0 of 1
+# ⌘W has no tab to close there, and doesn't take the window.
+cra://action/closeTab
+until-log cra://debug?spaceLock=closed space lock closed: .* locked in front, sidebar lock, page lock, pages 0
+# Not me: it stays locked. Me: everything is back.
+cra://debug?spaceLockDo=press
+expect-log space lock: test answer no
+until-log cra://debug?spaceLock=refused space lock refused: .* locked in front, sidebar lock
+cra://debug?spaceLockAnswer=yes
+cra://debug?spaceLockDo=pagePress
+until-log cra://debug?spaceLock=opened space lock opened: .* open in front, sidebar list, page page, pages 1, agents 1, players 0, little 1 of 1
+# The Mac's screen locks.
+cra://debug?screenLocked=1
+until-log cra://debug?spaceLock=screen space lock screen: .* locked in front, sidebar lock, page lock, pages 0, agents 0
+cra://debug?screenLocked=0
+cra://debug?spaceLockDo=press
+until-log cra://debug?spaceLock=again space lock again: .* open in front, sidebar list, page page, pages 1
+relaunch
+until-log cra://debug?spaceLock=relaunched space lock relaunched: .* locked in front, sidebar lock, page lock, pages 0, agents 0
+cra://debug?spaceLockAnswer=yes
+cra://debug?spaceLockDo=remove
+until-log cra://debug?spaceLock=removed space lock removed: .* without a lock in front, sidebar list, page page, pages 1, agents 1

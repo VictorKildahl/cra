@@ -73,9 +73,36 @@ extension MainWindowController {
         return page
     }
 
+    /// A locked space in front (Discussion #929): the card says so with its Unlock button, whatever New tab opens is set to.
+    /// Its New Tab, if one is empty, stays for when the space opens again. False when the space isn't locked.
+    private func syncLockedPage(panes: [UUID]) -> Bool {
+        guard store.isLocked(space: focusedSpaceID), panes.isEmpty, let card = shell.paneCards.first else {
+            lockedPage = nil
+            return false
+        }
+        if homeShown {
+            homeShown = false
+            CraLog.note("home page gone: the space is locked")
+        }
+        if lockedPage == nil {
+            lockedPage = LockedSpaceView(.page) { [weak self] in
+                guard let self else { return }
+                self.app.unlockSpace(self.focusedSpaceID)
+            }
+        }
+        guard let page = lockedPage else { return false }
+        page.show(space: focusedSpace.title, light: card.emptyCardIsLight)
+        guard card.homeView !== page else { return true }
+        card.homeDim = nil
+        card.homeView = page
+        if let window, window.isKeyWindow, !commandBar.isOpen { window.makeFirstResponder(page) }
+        return true
+    }
+
     /// After the panes are set: the home page goes in the card that has nothing to show, or comes out of it. A New Tab
     /// ⌘T made and the person left while it was still empty closes.
     func syncHomePage(panes: [UUID], inSplit: Bool) {
+        if syncLockedPage(panes: panes) { return }
         // An empty tab on its own that this window didn't make this launch (one restored from before quitting) is a New
         // Tab all the same: it closes when left, and Escape closes it (review, 11 Dec 2026). Only with Home Page: with
         // Command Bar an empty tab stays as in Arc.

@@ -143,7 +143,8 @@ open class CraBrowser {
     public var devToolsWindow: NSWindow?
     public func applyDevToolsAction() { devToolsRequests.append("apply \(devToolsAction ?? "")"); devToolsAction = nil }
     public func closeDevTools() { hasDevTools = false; devToolsRequests.append("close") }
-    public func setAudioMuted(_ muted: Bool) {}
+    public private(set) var audioMuted = false
+    public func setAudioMuted(_ muted: Bool) { audioMuted = muted }
     /// What BrowserManager gave the engine for a Boost's colours (#602).
     public private(set) var boostTint: String?
     public func setBoostTint(_ tint: String?) { boostTint = tint }

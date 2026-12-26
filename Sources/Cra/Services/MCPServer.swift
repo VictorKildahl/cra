@@ -1780,7 +1780,9 @@ extension MCPServer {
             cleanSessionOwners.insert(owner)
             profile = AppPaths.chromiumCache.appendingPathComponent(MCPCleanProfile.folderName(connection: owner), isDirectory: true).path
         } else {
-            let found = space(named: arguments["space"] as? String, window: window.windowID)
+            // Only the space's profile is taken, no tab of it: a locked space in front stops no windowless page.
+            let name = arguments["space"] as? String
+            let found = name == nil ? anySpace(named: nil, window: window.windowID) : space(named: name, window: window.windowID)
             if let error = found.error { completion(MCPError.content(error, code: found.code ?? .invalidArgument)); return }
             profile = app.store.profilePath(space: found.id)
         }
@@ -1920,8 +1922,8 @@ extension MCPServer {
                 completion(MCPError.content("space must match the space of splitWith.", code: .invalidArgument)); return
             }
             space = found.id
-        } else if space == nil, profileAccess.isLimited {
-            // The space in front may be one agents can't use: the first one they can.
+        } else if space == nil, profileAccess.isLimited || app.store.isLocked(space: app.store.focusedSpaceID(window: window.windowID)) {
+            // The space in front may be one agents can't use: the first one they can. A locked one is refused.
             let found = self.space(named: nil, window: window.windowID)
             if let error = found.error { completion(MCPError.content(error, code: found.code ?? .invalidArgument)); return }
             space = found.id
@@ -2517,7 +2519,7 @@ extension MCPServer {
                 if site == nil { site = tabURL.flatMap(MCPSiteNotes.site) }
             }
         } else {
-            let found = space(named: nil, window: app.store.lastNormalWindowID)
+            let found = anySpace(named: nil, window: app.store.lastNormalWindowID)
             if let error = found.error { completion(MCPError.content(error, code: found.code ?? .invalidArgument)); return }
             profile = app.store.profileID(space: found.id)
         }
@@ -2587,7 +2589,15 @@ extension MCPServer {
     /// The space called `name`, or with none the one in front. Under All profiles any space; with only some profiles
     /// open to agents, a space of another profile is as unknown as a missing one (its name isn't listed either), and
     /// with none named the space in front stands in only if agents may use it (MCPProfileAccess.defaultSpace).
+    /// A locked one is refused by name (its name stays in sight), and never stands in for one not named (#929).
     private func space(named name: String?, window: UUID?) -> (id: UUID, error: String?, code: MCPError.Code?) {
+        let found = anySpace(named: name, window: window)
+        guard found.error == nil, let store = app?.store, store.isLocked(space: found.id) else { return found }
+        let title = store.space(found.id)?.title ?? ""
+        return (UUID(), "The space \(title) is locked. The user can unlock it in Cra" + (name == nil ? ", or name another space." : "."), .authorization)
+    }
+
+    private func anySpace(named name: String?, window: UUID?) -> (id: UUID, error: String?, code: MCPError.Code?) {
         guard let app else { return (UUID(), "Browser is unavailable", .pageUnavailable) }
         let store = app.store
         guard profileAccess.isLimited else {

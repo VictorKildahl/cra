@@ -38,7 +38,8 @@ enum SidebarExport {
                 }
             }
         }
-        for space in store.orderedSpaces {
+        // A locked space stays out: the file would show its tabs (#929).
+        for space in store.orderedSpaces where !store.isLocked(space: space.id) {
             let name = space.labeled
             folder(name, created: space.createdAt, depth: 1) {
                 if !store.tabs(under: space.favoritesContainerID).isEmpty {
