@@ -6,12 +6,6 @@ import os
 /// grid's tiles, two to a row, each holding a light card (white 3 pt rim, 8 pt corners) with the
 /// easel drawn small on it and, at its bottom left, Arc's pink squiggle over the title in bold.
 /// No day headers. Click opens the easel; right-click: Share Easel… (Cra's link, EaselShare), Delete.
-struct EaselEntry: Equatable {
-    var id: UUID
-    var title: String
-    var edited: Date
-}
-
 final class EaselRowCell: NSView {
     private var tiles: [EaselTile] = []
     var open: (EaselEntry) -> Void = { _ in }
@@ -218,26 +212,36 @@ enum EaselThumbnail {
     static func image(for id: UUID, edited: Date, ready: @escaping (CGImage?) -> Void) -> CGImage? {
         if let (d, img) = cache[id], d == edited { return img }
         if let w = waiting[id], w.edited == edited { waiting[id]?.done.append(ready); return nil }
-        let easel = EaselFiles.load(id)
-        // A picture set as the easel's thumbnail stands for it on its own.
-        let items = easel.thumbnailItem.map { [$0] } ?? easel.items
-        guard !items.isEmpty else { cache[id] = (edited, nil); return nil }
-        let image = drawing(easel, items: items, pictures: EaselFiles.pictures(id))
+        let url = AppPaths.file(SettingsSync.easelsName).appendingPathComponent(id.uuidString + ".json")
         waiting[id] = (edited, [ready])
         pending += 1
+        // A thumbnail read must never move a file aside, even if sync replaces it during the scan.
         queue.async {
-            let picture = render(image)
+            let easel = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Easel.self, from: $0) }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    pending -= 1
-                    guard let w = waiting[id], w.edited == edited else { return }
-                    waiting[id] = nil
-                    cache[id] = (edited, picture)
-                    for done in w.done { done(picture) }
+                guard waiting[id]?.edited == edited, let easel, easel.id == id else {
+                    finish(id, edited: edited, picture: nil)
+                    return
+                }
+                // A picture set as the easel's thumbnail stands for it on its own.
+                let items = easel.thumbnailItem.map { [$0] } ?? easel.items
+                guard !items.isEmpty else { return finish(id, edited: edited, picture: nil) }
+                let image = drawing(easel, items: items, pictures: EaselFiles.picturesFolder(id))
+                queue.async {
+                    let picture = render(image)
+                    DispatchQueue.main.async { finish(id, edited: edited, picture: picture) }
                 }
             }
         }
         return nil
+    }
+
+    private static func finish(_ id: UUID, edited: Date, picture: CGImage?) {
+        pending -= 1
+        guard let w = waiting[id], w.edited == edited else { return }
+        waiting[id] = nil
+        cache[id] = (edited, picture)
+        for done in w.done { done(picture) }
     }
 
     /// The easel drawn small, as a drawing that runs when rendered (`render`): the fonts are looked up here, on the

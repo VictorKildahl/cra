@@ -539,6 +539,9 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private var scrollHover: NSObjectProtocol?
     /// This page's files at MediaScanner: each window's Media page reads its own search's.
     private let mediaPage = UUID()
+    private var easelScan: Task<Void, Never>?
+    private var easelRevision: Int?
+    private var easelEntries: [EaselEntry]?
     /// The width the grid rows were last sized for.
     private var gridWidth: CGFloat = 0
     private let searchBox = NSView()
@@ -691,6 +694,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         if let scrollHover { NotificationCenter.default.removeObserver(scrollHover) }
         if let mediaHiddenObserver { NotificationCenter.default.removeObserver(mediaHiddenObserver) }
         // Its files and its walk, if one waits, are no one's now.
+        easelScan?.cancel()
         let page = mediaPage
         Task { @MainActor in MediaScanner.shared.forget(page) }
     }
@@ -730,7 +734,33 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     private var needle: String { query.lowercased().trimmingCharacters(in: .whitespaces) }
 
+    /// A page owns one index. Typing filters the last scan, never starts another one.
+    private func scanEaselsIfNeeded() {
+        let revision = EaselFiles.Changes.shared.count
+        guard easelRevision != revision else { return }
+        easelRevision = revision
+        easelScan?.cancel()
+        let folder = AppPaths.file(SettingsSync.easelsName)
+        easelScan = Task.detached(priority: .userInitiated) { [weak self] in
+            let entries = EaselFolder.entries(in: folder)
+            await self?.showEasels(entries, revision: revision)
+        }
+    }
+
+    private func showEasels(_ entries: [EaselEntry], revision: Int) {
+        guard !Task.isCancelled, page == .easels, revision == EaselFiles.Changes.shared.count else { return }
+        easelScan = nil
+        easelEntries = entries
+        reload()
+    }
+
     private func reload(pageChanged: Bool = false) {
+        if pageChanged {
+            easelScan?.cancel()
+            easelScan = nil
+            easelEntries = nil
+            easelRevision = nil
+        }
         var out: [Row] = []
         mediaCard?.isHidden = true
         searchBox.alphaValue = 1
@@ -773,10 +803,12 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             empty.show(symbol: "arrow.down.circle", title: all.isEmpty ? L10n.tr("Nothing here yet!") : L10n.tr("No matches"),
                        detail: all.isEmpty ? L10n.tr("Come back after you’ve found some cool stuff to save.") : nil)
         case .easels:
-            let all = EaselFiles.all()
-            let shown = needle.isEmpty ? all : all.filter { $0.title.lowercased().contains(needle) }
+            scanEaselsIfNeeded()
+            guard let easelEntries else { break }
+            let all = EaselFiles.all(onDisk: easelEntries)
+            let text = needle
+            let entries = text.isEmpty ? all : all.filter { $0.title.lowercased().contains(text) }
             // Arc: one grid, newest edit first, two to a row, no day headers.
-            let entries = shown.map { EaselEntry(id: $0.id, title: $0.title, edited: $0.edited) }
             out = stride(from: 0, to: entries.count, by: 2).map { .easels(Array(entries[$0..<min($0 + 2, entries.count)])) }
             // Arc's empty Easels page: "Out of ideas!"
             empty.show(symbol: "pencil.and.scribble", title: all.isEmpty ? L10n.tr("Out of ideas!") : L10n.tr("No matches"),
@@ -806,7 +838,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         rows = out
         needsLayout = true
         let wasHidden = empty.isHidden
-        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction)
+        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction) || (page == .easels && easelScan != nil)
         if empty.isHidden {
             empty.cancelAppearance()
         } else if wasHidden || pageChanged {

@@ -4,7 +4,7 @@ import CraEngine
 @main
 enum EaselBrowserTests {
     @MainActor
-    static func main() async {
+    static func main() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         // Dark first: the veiled, dark Easel Cra always drew (#1042 keeps it for Dark).
@@ -63,6 +63,7 @@ enum EaselBrowserTests {
                      "it lands under what the easel holds, at most 640 pt across")
         print("Easel browser: saved drawing, Peek and expanded page colours passed")
 
+        try listingReadsOnlyHeaders()
         await syncedEasels()
         print("Easel browser: synced easels on open canvases, their tabs and Library passed")
 
@@ -72,6 +73,31 @@ enum EaselBrowserTests {
         deleteRemovesASaveThatLandsAfterIt()
         deleteLeavesAnEaselImportBroughtBack()
         print("Easel browser: the removal a second after Delete passed")
+    }
+
+    private static func listingReadsOnlyHeaders() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let id = UUID()
+        let title = "A page I saved"
+        let header = try JSONSerialization.data(withJSONObject: ["id": id.uuidString, "title": title, "items": "unavailable"])
+        let url = folder.appendingPathComponent(id.uuidString + ".json")
+        try header.write(to: url)
+        try header.write(to: url.appendingPathExtension("bak"))
+        try header.write(to: folder.appendingPathComponent(UUID().uuidString + ".json"))
+        let damaged = folder.appendingPathComponent(UUID().uuidString + ".json")
+        try Data("{".utf8).write(to: damaged)
+        let entries = EaselFolder.entries(in: folder)
+        precondition(entries.count == 1 && entries[0].id == id && entries[0].title == title,
+                     "only a matching file and header are needed to list a drawing")
+        let bytes = try Data(contentsOf: damaged)
+        precondition(bytes == Data("{".utf8), "a directory scan leaves an incomplete file alone")
+        let edit = try JSONSerialization.data(withJSONObject: ["id": id.uuidString, "title": "Résumé"])
+        try edit.write(to: url, options: .atomic)
+        precondition(EaselFolder.entries(in: folder).first?.title == "Résumé", "a subsequent scan sees the new title")
+        EaselFolder.remove(id, in: folder)
+        precondition(EaselFolder.entries(in: folder).isEmpty, "no deleted easels in the list")
     }
 
     /// Deletes a new easel, runs `between`, then the removal that follows a second later; returns the easel's file.
@@ -130,6 +156,9 @@ enum EaselBrowserTests {
         both.title = "Renamed on the Other Mac"
         both.items = [shape]
         precondition(EaselFiles.changeOpen(easel.id, renamed), "an easel open twice changes on its canvases")
+        let stale = EaselEntry(id: easel.id, title: easel.title, edited: .distantPast)
+        precondition(EaselFiles.all(onDisk: [stale]).first { $0.id == easel.id }?.title == both.title,
+                     "the live title wins over a scan started before sync")
         precondition(tab.canvasView.document.items == [shape], "the canvas drawn on before the sync keeps its shape")
         precondition(tab.canvasView.document.title == "Renamed on the Other Mac", "the canvas drawn on before the sync takes the other Mac's change")
         precondition(peek.canvasView.document.title == "Renamed on the Other Mac", "the other canvas takes the other Mac's change")
@@ -270,6 +299,8 @@ enum EaselBrowserTests {
         EaselFiles.store(kept.id).saveNow(kept)
         let favorite = EaselBrowser(frame: NSRect(x: 0, y: 0, width: 800, height: 600), url: kept.url, delegate: nil)
         EaselFiles.delete(kept.id)
+        let removed = EaselEntry(id: kept.id, title: kept.title, edited: .distantPast)
+        precondition(!EaselFiles.all(onDisk: [removed]).contains { $0.id == kept.id }, "a late scan cannot revive a deleted easel")
         let imported = Easel(id: kept.id, title: "From Import")
         EaselFiles.store(kept.id).saveNow(imported)
         EaselFiles.synced()
