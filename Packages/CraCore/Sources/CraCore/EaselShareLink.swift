@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 /// Share Easel… (byearc's "Easels: a shareable canvas"). Arc kept a shared easel on arc.net and
@@ -32,6 +33,8 @@ public enum EaselShareLink {
     public static let iconSide = 64
     /// What a hand-made link can make Cra or the site unpack.
     public static let maxJSONBytes = 8_000_000
+    /// Caps the base64url payload before decoding; safely above any valid `maxJSONBytes` deflate stream (~10.7M chars).
+    public static let maxPayloadLength = maxJSONBytes * 2
     public static let maxItems = 2_000
     public static let maxPoints = 5_000
     public static let maxTextLength = 20_000
@@ -149,7 +152,14 @@ public enum EaselShareLink {
 
     /// Whether `url` is an easel to add (`cra-easel:…`). Then it is dealt with by Cra and must not load or open.
     public static func isInstallLink(_ url: String) -> Bool {
-        url.lowercased().hasPrefix(installScheme + ":")
+        // Compare only the scheme prefix bytes so a huge non-easel URL is never lowercased in full.
+        var bytes = url.utf8.makeIterator()
+        for expected in (installScheme + ":").utf8 {
+            guard let actual = bytes.next() else { return false }
+            let lower = (actual >= 65 && actual <= 90) ? actual + 32 : actual
+            if lower != expected { return false }
+        }
+        return true
     }
 
     /// Reads a share link or a `cra-easel:` address back as a new easel: new ids, every field
@@ -163,8 +173,9 @@ public enum EaselShareLink {
             payload = link.dropFirst(installScheme.count + 1)
             while payload.hasPrefix("/") { payload = payload.dropFirst() }
         } else { return nil }
-        guard let data = FolderShareLink.data(base64URL: String(payload)),
-              let json = try? (data as NSData).decompressed(using: .zlib) as Data, json.count <= maxJSONBytes,
+        guard !payload.isEmpty, payload.utf8.count <= maxPayloadLength,
+              let data = FolderShareLink.data(base64URL: String(payload)),
+              let json = decompress(data, maxBytes: maxJSONBytes),
               let wire = try? JSONDecoder().decode(Wire.self, from: json), wire.v == version
         else { return nil }
         let blobs = (wire.m ?? []).map { Data(base64Encoded: $0) }
@@ -229,6 +240,62 @@ public enum EaselShareLink {
         // Only the pictures an item kept.
         let used = Set(easel.items.flatMap(Easel.files))
         return Received(easel: easel, pictures: pictures.filter { used.contains($0.key) })
+    }
+
+    /// Inflates raw deflate (`NSData.compressed(using: .zlib)`) incrementally, aborting as soon as
+    /// output would exceed `maxBytes` so a crafted zlib bomb cannot expand into unbounded memory.
+    static func decompress(_ data: Data, maxBytes: Int = maxJSONBytes) -> Data? {
+        guard !data.isEmpty, maxBytes >= 0 else { return nil }
+        let chunkSize = 64 * 1024
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { buffer.deallocate() }
+
+        return data.withUnsafeBytes { rawSource in
+            guard let sourceBase = rawSource.bindMemory(to: UInt8.self).baseAddress else { return nil }
+            var stream = compression_stream(dst_ptr: buffer, dst_size: 0, src_ptr: sourceBase, src_size: 0, state: nil)
+            guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+                return nil
+            }
+            defer { compression_stream_destroy(&stream) }
+
+            stream.src_ptr = sourceBase
+            stream.src_size = rawSource.count
+            let flags = Int32(COMPRESSION_STREAM_FINALIZE.rawValue)
+
+            var output = Data()
+            while true {
+                let remaining = maxBytes - output.count
+                // Leave room for one extra byte so an exact `maxBytes` payload succeeds while
+                // `maxBytes + 1` aborts immediately without inflating further.
+                let capacity = remaining >= chunkSize ? chunkSize : remaining + 1
+                let srcBefore = stream.src_size
+                stream.dst_ptr = buffer
+                stream.dst_size = capacity
+
+                let status = compression_stream_process(&stream, flags)
+                let produced = capacity - stream.dst_size
+
+                switch status {
+                case COMPRESSION_STATUS_OK:
+                    if produced > 0 {
+                        if produced > remaining { return nil }
+                        output.append(buffer, count: produced)
+                    } else if stream.src_size == 0 || stream.src_size == srcBefore {
+                        // Truncated stream or decoder made no progress.
+                        return nil
+                    }
+                case COMPRESSION_STATUS_END:
+                    if produced > 0 {
+                        if produced > remaining { return nil }
+                        output.append(buffer, count: produced)
+                    }
+                    // Reject trailing bytes after the end of the deflate stream.
+                    return stream.src_size == 0 ? output : nil
+                default:
+                    return nil
+                }
+            }
+        }
     }
 
     /// A picture's extension from its first bytes: JPEG and PNG, what Share Easel… writes.
