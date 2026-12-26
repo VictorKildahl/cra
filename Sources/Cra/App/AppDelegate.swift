@@ -1035,6 +1035,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A tab container's folder (#1535) is a profile of its own, so it gets them as well.
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.chromiumFolders ?? []) }
         observeChanges(of: { [store] in store.chromiumFolders }) { _ in ExtensionStore.shared.pushManagedExtensions() }
+        ExtensionStore.shared.installedChanged = { [weak self] before, now in self?.extensionsChanged(before: before, now: now) }
     }
 
     /// Chromium's secure DNS setting (Settings > Privacy, chrome://settings/security), left on

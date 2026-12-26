@@ -599,6 +599,15 @@ extension MainWindowController {
         CraLog.note("sticky toast shown: \(text)")
     }
 
+    /// A toast that stays until its button or its ✕ is pressed. False without a window to show it in.
+    func showAnsweredToast(_ text: String, action: String, run: @escaping () -> Void) -> Bool {
+        guard let window, window.isVisible else { return false }
+        protectedVideoPromptUp = false
+        toast.show(text, action: ShinyToast.Action(title: action, run: run, answers: true),
+                   page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window, theme: focusedSpace.theme, onClose: {})
+        return true
+    }
+
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
     /// The toast's words, a key cap's as "[⌘S] again to Hide Sidebar" (#2135).

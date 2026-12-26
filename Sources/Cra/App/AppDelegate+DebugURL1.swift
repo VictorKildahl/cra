@@ -701,6 +701,9 @@ extension AppDelegate {
             CraLog.note("toast swipe \(way): \(main.toast.isShown ? "up" : "gone")")
             return true
         }
+        // onePasswordHint=<app> (#2817): 1Password's extension comes in, with its app on the Mac (1) or not (0), told=1 when
+        // Cra has said it before: "1Password hint shown" or "1Password hint: not shown".
+        if let app = dict["onePasswordHint"] { debugOnePasswordHint(app: app == "1", told: dict["told"] == "1"); return true }
         if let title = dict["toastPress"] { CraLog.note("toast press \(title): \(main.toast.debugPress(title) ? 1 : 0)"); return true }
         // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up): "yes" or "no",
         // then, when up, a second line with its words ("yes '110%'", #856). Two lines, so both `yes$` and the words match.
