@@ -831,7 +831,7 @@
 "Your passwords and cookies are now available in Cra. Start browsing and you'll be signed in to your sites." = "Vos mots de passe et cookies sont dans Cra. Vous retrouverez vos sessions sur vos sites.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:321
 "Cra was unable to import your passwords and cookies. You can try again now or skip this step." = "Impossible d’importer vos mots de passe et cookies. Vous pouvez réessayer ou passer cette étape.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:322
 "Keep your favorites handy" = "Gardez vos favoris à portée de main";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:350
-"Pin the apps you use most so they're always a click away in Cra." = "Épinglez vos apps les plus utilisées pour y accéder en un clic dans Cra.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:351
+"Pin the apps you use most so they're always a click away in Cra." = "Épinglez vos applications les plus utilisées pour y accéder en un clic dans Cra.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:351
 "Pin %@" = "Épingler %@";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:361
 "Make it yours" = "Personnalisez Cra";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:413
 "Pick the theme color and layout that feel right for you." = "Choisissez la couleur du thème et la disposition qui vous conviennent.";  // Sources/Cra/UI/Onboarding/OnboardingSteps.swift:414
@@ -2905,7 +2905,7 @@
 "Rounded corners" = "Coins arrondis";  // Sources/Cra/UI/Settings/DesignPages.swift:296
 "Hide the toolbar until you need it" = "Masquer la barre d’outils jusqu’au survol";  // Sources/Cra/UI/Settings/DesignPages.swift:303
 "Show the toolbar without waiting" = "Afficher la barre d’outils sans délai";  // Sources/Cra/UI/Settings/DesignPages.swift:309
-"Dark websites" = "Sites sombres";  // Sources/Cra/UI/Settings/DesignPages.swift:316
+"Dark websites" = "Mode sombre pour les sites";  // Sources/Cra/UI/Settings/DesignPages.swift:316
 "Allow websites to get your theme data" = "Autoriser les sites à accéder aux données de votre thème";  // Sources/Cra/UI/Settings/DesignPages.swift:333
 "Enable Boosts on websites you visit" = "Activer les Boosts sur les sites visités";  // Sources/Cra/UI/Settings/DesignPages.swift:335
 "Fill the command bar with the site’s color" = "Colorer la barre de commandes aux couleurs du site";  // Sources/Cra/UI/Settings/DesignPages.swift:360
@@ -2988,7 +2988,7 @@
 "⌥⌘-click opens a link in a Little Window, not Split View." = "Un clic avec ⌥⌘ ouvre un lien dans une petite fenêtre plutôt qu’en vue scindée.";  // Sources/Cra/UI/Settings/LinksPane.swift:28
 "Links from other apps open in a Little Window." = "Les liens d’autres applications s’ouvrent dans une petite fenêtre.";  // Sources/Cra/UI/Settings/LinksPane.swift:32
 "Unused Little Windows close after this long." = "Les petites fenêtres inutilisées se ferment après ce délai.";  // Sources/Cra/UI/Settings/LinksPane.swift:43
-"⇧-click opens a link in a Peek over the page." = "⇧-clic ouvre un lien dans un Peek par-dessus de la page.";  // Sources/Cra/UI/Settings/LinksPane.swift:60
+"⇧-click opens a link in a Peek over the page." = "⇧-clic ouvre un lien dans un Peek par-dessus la page.";  // Sources/Cra/UI/Settings/LinksPane.swift:60
 "Links to other sites from pinned tabs open in a Peek." = "Dans les onglets épinglés, les liens vers d’autres sites s’ouvrent dans un Peek.";  // Sources/Cra/UI/Settings/LinksPane.swift:64
 "Today’s tabs open other sites’ links in a Peek too." = "Les onglets non épinglés ouvrent aussi les liens vers d’autres sites dans un Peek.";  // Sources/Cra/UI/Settings/LinksPane.swift:70
 "⌘-click Expand to open the page in the tab you peeked from." = "Faites ⌘-clic sur « Agrandir » pour ouvrir la page dans l’onglet d’origine.";  // Sources/Cra/UI/Settings/LinksPane.swift:76
@@ -3326,3 +3326,8 @@
 "Tuck Picture in Picture away at the screen’s edge" = "Masquer le Picture-in-Picture au bord de l’écran";  // Sources/Cra/UI/Settings/TabsLinksPages.swift:183
 "Drag a tab out and its window has your Favorites too." = "Lorsque vous glissez un onglet hors de la fenêtre, la nouvelle fenêtre affiche aussi vos favoris.";  // Sources/Cra/UI/Settings/TabsLinksPages.swift:64
 "Drag it past the left or right edge. Click the strip to bring it back." = "Glissez la vidéo au-delà du bord gauche ou droit. Cliquez sur la languette pour la faire réapparaître.";  // Sources/Cra/UI/Settings/TabsLinksPages.swift:184
+
+"Share sheet’s Apps list" = "Apps";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSyncIntro.swift:65
+"Favorites and Pinned" = "Favoris et onglets épinglés";  // Packages/CraCore/Sources/CraCore/SettingsGate.swift:196
+"Pinned and Today" = "Onglets épinglés et non épinglés";  // Packages/CraCore/Sources/CraCore/SettingsGate.swift:197
+"Favorites and Today" = "Favoris et onglets non épinglés";  // Packages/CraCore/Sources/CraCore/SettingsGate.swift:197

@@ -5,6 +5,43 @@ import Testing
 /// The second part of shiroemons' list (Discussion #240): names Cra gives, labels and VoiceOver's words that stayed in
 /// English whatever Cra's language.
 struct LocalizedNamesTests {
+    private func catalog(_ language: String) throws -> L10nCatalog {
+        let folder = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../resources/l10n").standardized
+        let catalog = L10nCatalog.load(language: language, from: folder)
+        try #require(catalog.language == language)
+        return catalog
+    }
+
+    /// The fade menu's button joined "Pinned" and "Today", texts that also stand for one tab and for a date, so French
+    /// read "Épinglé et Aujourd’hui". A language without the whole text keeps the joined one.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func twoKindsOfFadedTabsAreOneText() throws {
+        func titles() -> [String] {
+            [[.favorites, .pinned], [.favorites, .today], [.pinned, .today]].map { UnloadedTabFadeChoice($0).title }
+        }
+        #expect(titles() == ["Favorites and Pinned", "Favorites and Today", "Pinned and Today"])
+        L10n.using(try catalog("fr")) {
+            #expect(titles() == ["Favoris et onglets épinglés", "Favoris et onglets non épinglés", "Onglets épinglés et non épinglés"])
+        }
+        L10n.using(L10nCatalog(language: "ru", strings: ["Pinned": "Закреплённые", "Today": "Сегодня", "%@ and %@": "%@ и %@"])) {
+            #expect(UnloadedTabFadeChoice([.pinned, .today]).title == "Закреплённые и Сегодня")
+        }
+    }
+
+    /// The iPhone's share guide draws the share sheet's Apps list, which holds the iPhone's own apps. It shared its key
+    /// with the Mac's list of installed sites, « Applications web » in French.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
+    func theShareGuidesAppsAreTheIPhonesApps() throws {
+        #expect(MobileSyncIntro.appsListTitle == "Apps")
+        L10n.using(try catalog("fr")) {
+            #expect(L10n.tr("Apps") == "Applications web")
+            #expect(MobileSyncIntro.appsListTitle == "Apps")
+        }
+        L10n.using(L10nCatalog(language: "ru", strings: ["Apps": "Приложения"])) {
+            #expect(MobileSyncIntro.appsListTitle == "Приложения")
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/discussions/240"))
     func namesCraGivesAreInItsLanguage() {
         L10n.using(L10nCatalog(language: "tr", strings: ["My Boost": "Boost’um", "Default": "Varsayılan"])) {
