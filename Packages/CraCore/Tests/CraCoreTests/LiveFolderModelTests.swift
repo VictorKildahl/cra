@@ -188,4 +188,99 @@ struct LiveFolderModelTests {
         let decoded = try JSONDecoder().decode(LiveFolderData.self, from: JSONEncoder().encode(folder))
         #expect(decoded.refreshInterval == 900)
     }
+
+    @Test func gitLabRepositoriesMatchPathOnlyAndNormalizeOrigin() {
+        var folder = LiveFolderData()
+        folder.source = .gitlab
+        folder.serverURL = "https://git.example.test:8443/gitlab/"
+        let base = "https://git.example.test:8443/gitlab"
+
+        // Query and fragment must not corrupt valid MR URLs or trigger false matches on non-MR URLs.
+        #expect(folder.repository(for: base + "/company/team/app/-/merge_requests/12?return_to=/other/repo/-/merge_requests/99") == "company/team/app")
+        #expect(folder.repository(for: base + "/company/team/app/-/merge_requests/12#/-/merge_requests/99") == "company/team/app")
+        #expect(folder.repository(for: base + "/company/team/app/-/merge_requests/12/diffs?next=/other/repo/-/merge_requests/99") == "company/team/app")
+        #expect(folder.repository(for: base + "/company/team/app/-/merge_requests/12/") == "company/team/app")
+        for nonMR in [
+            base + "/company/team/app/-/issues/5?return_to=/-/merge_requests/12",
+            base + "/company/team/app/-/issues/5#/-/merge_requests/12",
+            base + "/company/team/app?next=/other/repo/-/merge_requests/99",
+            base + "/company/team/app#/-/merge_requests/99",
+            base + "/company/team/app%2F-%2Fmerge_requests%2F12",
+            base + "/company/team/app/-/merge_requests/",
+            base + "/company/team/app/-/merge_requests/0",
+            base + "/company/team/app/-/merge_requests/-1",
+            base + "/company/team/app/-/merge_requests/new",
+            base + "/company/team/app/-/merge_requests/+12",
+            base + "/company/team/app/-/merge_requests/12/diffs/-/merge_requests/99",
+            base + "//company/team/app/-/merge_requests/12",
+            base + "/company//app/-/merge_requests/12",
+            base + "/company/../app/-/merge_requests/12",
+            base + "/company/./app/-/merge_requests/12",
+            base + "/company/team/app//-/merge_requests/12",
+            "https://user:token@git.example.test:8443/gitlab/company/team/app/-/merge_requests/12",
+            "https://user@git.example.test:8443/gitlab/company/team/app/-/merge_requests/12",
+            "https://git.example.test:8443/gitlab-other/company/team/app/-/merge_requests/12",
+            "https://git.example.test:80/gitlab/company/team/app/-/merge_requests/12",
+            "http://git.example.test:8443/gitlab/company/team/app/-/merge_requests/12",
+            "file://git.example.test:8443/gitlab/company/team/app/-/merge_requests/12",
+            "not a URL",
+        ] {
+            #expect(folder.repository(for: nonMR) == nil, "\(nonMR)")
+        }
+
+        // Case-insensitive scheme/host and default port normalization for https (:443) and http (:80).
+        folder.serverURL = "https://gitlab.com"
+        #expect(folder.repository(for: "HTTPS://GITLAB.COM:443/company/team/app/-/merge_requests/12") == "company/team/app")
+        #expect(folder.repository(for: "https://gitlab.com:80/company/team/app/-/merge_requests/12") == nil)
+        #expect(folder.repository(for: "https://gitlab.com:8443/company/team/app/-/merge_requests/12") == nil)
+
+        folder.serverURL = "https://gitlab.com:443/"
+        #expect(folder.repository(for: "https://gitlab.com/company/app/-/merge_requests/7") == "company/app")
+
+        folder.serverURL = "http://git.example.test/gitlab/"
+        #expect(folder.repository(for: "HTTP://GIT.EXAMPLE.TEST:80/gitlab/company/app/-/merge_requests/7") == "company/app")
+        #expect(folder.repository(for: "http://git.example.test:443/gitlab/company/app/-/merge_requests/7") == nil)
+
+        folder.serverURL = "http://git.example.test:80/gitlab/"
+        #expect(folder.repository(for: "http://git.example.test/gitlab/company/app/-/merge_requests/7") == "company/app")
+
+        folder.serverURL = "https://git.example.test/my%20gitlab/"
+        #expect(folder.repository(for: "https://git.example.test/my%20gitlab/company/app/-/merge_requests/7") == "company/app")
+        #expect(folder.repository(for: "https://git.example.test/my%20gitlab-other/company/app/-/merge_requests/7") == nil)
+
+        folder.serverURL = "https://[::1]:8443/gitlab"
+        #expect(folder.repository(for: "https://[::1]:8443/gitlab/company/app/-/merge_requests/7") == "company/app")
+        #expect(folder.repository(for: "https://[::1]/gitlab/company/app/-/merge_requests/7") == nil)
+    }
+
+    @Test func liveItemPageTreatsDefaultPortsAsEquivalent() {
+        let pr = "https://github.com/team/app/pull/9"
+        let pr443 = "https://github.com:443/team/app/pull/9"
+        #expect(LiveItemPage.shows(pr443 + "/files", item: pr))
+        #expect(LiveItemPage.shows(pr + "/files", item: pr443))
+        #expect(!LiveItemPage.shows("https://github.com:80/team/app/pull/9", item: pr))
+        #expect(!LiveItemPage.shows("https://github.com:8443/team/app/pull/9", item: pr))
+        #expect(!LiveItemPage.shows("https://github.com:443/team/app/pull/90", item: pr))
+
+        let httpMR = "http://git.example.test/gitlab/team/app/-/merge_requests/72"
+        let httpMR80 = "http://git.example.test:80/gitlab/team/app/-/merge_requests/72"
+        #expect(LiveItemPage.shows(httpMR80 + "/diffs", item: httpMR))
+        #expect(LiveItemPage.shows(httpMR + "/diffs", item: httpMR80))
+        #expect(!LiveItemPage.shows("http://git.example.test:443/gitlab/team/app/-/merge_requests/72", item: httpMR))
+        #expect(!LiveItemPage.shows("http://git.example.test:8080/gitlab/team/app/-/merge_requests/72", item: httpMR))
+
+        let httpsMR = "https://git.example.test:8443/gitlab/team/app/-/merge_requests/72"
+        #expect(!LiveItemPage.shows("https://git.example.test:443/gitlab/team/app/-/merge_requests/72", item: httpsMR))
+        #expect(!LiveItemPage.shows("https://git.example.test/gitlab/team/app/-/merge_requests/72", item: httpsMR))
+
+        let notionID = "0a1b2c3d000040008000000000000001"
+        let notionItem = "https://app.notion.com/p/" + notionID
+        let notionItem443 = "https://app.notion.com:443/p/" + notionID
+        #expect(LiveItemPage.shows("https://app.notion.com:443/p/Trip-plan-" + notionID, item: notionItem))
+        #expect(LiveItemPage.shows("https://app.notion.com/p/Trip-plan-" + notionID, item: notionItem443))
+        #expect(!LiveItemPage.shows("https://app.notion.com:8443/p/Trip-plan-" + notionID, item: notionItem))
+
+        #expect(LiveItemPage.shows("ftp://example.test/file", item: "ftp://example.test/file"))
+        #expect(!LiveItemPage.shows("ftp://example.test:21/file", item: "ftp://example.test/file"))
+    }
 }
