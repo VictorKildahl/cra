@@ -478,4 +478,198 @@ struct ResponsiveTitleTests {
         #expect(ResponsiveTitle.prompt(title: titles[0], characters: 9).hasSuffix("Write it in 2 words and at most 9 characters."))
         #expect(ResponsiveTitle.prompt(title: titles[0], characters: 25).hasSuffix("Write it in 2 to 3 words and at most 25 characters."))
     }
+
+    /// A reply that was already in flight when Settings ▸ Tabs ▸ Text size made the font larger was written for the old
+    /// width budget: accepting it against the new measure failed and cached nil, sticking the row on its raw title.
+    @Test func aReplyThatStartedBeforeALargerFontIsNotCached() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 7 })
+        #expect(board.show(0, title: titles[0], page: "https://example.invalid/0", width: wide, now: 0) == titles[0])
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected initial question")
+            return
+        }
+        #expect(oldQ.characters == 25)
+        // Font grows to 9 pt/char while oldQ is in flight; 25 chars fits 7 pt (175 <= 192) but fails 9 pt (225 > 192).
+        board.fontChanged(measure: { Double($0.count) * 9 })
+        #expect(board.step(now: 0) == .wait, "one question stays out until the stale reply returns")
+        board.answered(oldQ, with: "Foundation Models | Apple")
+        #expect(board.answers.isEmpty, "stale reply must not be cached as nil for the new font")
+        // Even with no second show(), step() re-asks with the larger font's character budget (19).
+        guard case .ask(let newQ) = board.step(now: 0) else {
+            Issue.record("expected re-ask for the larger font")
+            return
+        }
+        #expect(newQ.key == oldQ.key)
+        #expect(newQ.characters == 19)
+        board.answered(newQ, with: "Foundation Models")
+        guard case .change(let changed) = board.step(now: 0) else {
+            Issue.record("expected row change after fresh answer")
+            return
+        }
+        #expect(changed == [0: "Foundation Models"])
+    }
+
+    /// A reply that started before the font shrank still fits the smaller font, so accepting it would cache an overly
+    /// short title for the new budget instead of asking again for the wider room.
+    @Test func aReplyThatStartedBeforeASmallerFontIsNotCached() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 9 })
+        #expect(board.show(0, title: titles[0], page: "https://example.invalid/0", width: wide, now: 0) == titles[0])
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected initial question")
+            return
+        }
+        #expect(oldQ.characters == 19)
+        // Font shrinks to 7 pt/char while oldQ is in flight; a subsequent show() hits the existing .key wait branch.
+        board.fontChanged(measure: { Double($0.count) * 7 })
+        #expect(board.show(0, title: titles[0], page: "https://example.invalid/0", width: wide, now: 0) == titles[0])
+        #expect(board.step(now: 0) == .wait)
+        // 17 chars fits 7 pt (119 <= 192), so without invalidation this overly short reply would be cached.
+        board.answered(oldQ, with: "Foundation Models")
+        #expect(board.answers.isEmpty, "stale reply must not be cached for the smaller font")
+        guard case .ask(let newQ) = board.step(now: 0) else {
+            Issue.record("expected re-ask for the smaller font")
+            return
+        }
+        #expect(newQ.key == oldQ.key)
+        #expect(newQ.characters == 25)
+        board.answered(newQ, with: "Foundation Models | Apple")
+        guard case .change(let changed) = board.step(now: 0) else {
+            Issue.record("expected row change after fresh answer")
+            return
+        }
+        #expect(changed == [0: "Foundation Models | Apple"])
+    }
+
+    /// Small -> Large -> Small while one request is in flight brings back the original key, character budget and measure,
+    /// yet the in-flight reply still belongs to an earlier font generation and must be dropped and asked again.
+    @Test func aReplyThatSpansMultipleFontChangesIncludingBackToTheOriginalSizeIsNotCached() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 7 })
+        #expect(board.show(0, title: titles[0], page: "https://example.invalid/0", width: wide, now: 0) == titles[0])
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected initial question")
+            return
+        }
+        board.fontChanged(measure: { Double($0.count) * 9 })
+        board.fontChanged(measure: { Double($0.count) * 7 })
+        #expect(board.step(now: 0) == .wait)
+        board.answered(oldQ, with: "Short Old")
+        #expect(board.answers.isEmpty, "reply from an earlier generation must not be cached even if key and characters match")
+        guard case .ask(let newQ) = board.step(now: 0) else {
+            Issue.record("expected re-ask after font changed A -> B -> A")
+            return
+        }
+        #expect(newQ == oldQ)
+        board.answered(newQ, with: "Foundation Models | Apple")
+        guard case .change(let changed) = board.step(now: 0) else {
+            Issue.record("expected row change after fresh answer")
+            return
+        }
+        #expect(changed == [0: "Foundation Models | Apple"])
+    }
+
+    /// After a font change mid-batch and a stale reply clearing `out`, all waiting rows in the batch are re-asked with
+    /// the new font's budget and still change together in one batch.
+    @Test func aBatchReasksAndChangesTogetherAfterAStaleReply() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 7 })
+        let page0 = "https://example.invalid/0", page1 = "https://example.invalid/1"
+        _ = board.show(0, title: titles[0], page: page0, width: wide, now: 0)
+        _ = board.show(1, title: titles[3], page: page1, width: wide, now: 0)
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected first question of batch")
+            return
+        }
+        board.fontChanged(measure: { Double($0.count) * 9 })
+        // Re-layout both rows while oldQ is still out, exercising the existing .key wait path.
+        _ = board.show(0, title: titles[0], page: page0, width: wide, now: 0)
+        _ = board.show(1, title: titles[3], page: page1, width: wide, now: 0)
+        #expect(board.step(now: 0) == .wait)
+        board.answered(oldQ, with: "Old Short Title")
+        #expect(board.answers.isEmpty)
+
+        let fresh: [String: String] = [
+            titles[0]: "Foundation Models",
+            titles[3]: "Coroutines Python",
+        ]
+        var reasked: [ResponsiveTitleBoard<Int>.Question] = []
+        var released: [Int: String]?
+        while true {
+            switch board.step(now: 0) {
+            case .ask(let q):
+                reasked.append(q)
+                board.answered(q, with: fresh[q.key.title])
+            case .change(let rows):
+                released = rows
+            case .wait, .sleep:
+                Issue.record("batch stopped before releasing")
+                return
+            }
+            if released != nil { break }
+            if reasked.count > 2 {
+                Issue.record("must not loop re-asking")
+                return
+            }
+        }
+        #expect(reasked.count == 2)
+        #expect(reasked.allSatisfy { $0.characters == 19 })
+        #expect(released == [0: "Foundation Models", 1: "Coroutines Python"])
+    }
+
+    /// When a font change happens during a resize with an in-flight request, the stale reply is dropped without caching
+    /// and the held row is asked again for the new font once the resize ends.
+    @Test func aFontChangeDuringResizeDropsTheStaleReplyAndReasksAfterResizeEnds() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 7 })
+        _ = board.show(0, title: titles[0], page: "https://example.invalid/0", width: wide, now: 0)
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected initial question")
+            return
+        }
+        board.resizeBegan()
+        board.fontChanged(measure: { Double($0.count) * 9 })
+        board.answered(oldQ, with: "Foundation Models | Apple")
+        #expect(board.answers.isEmpty, "stale reply during resize must not be cached")
+        #expect(board.step(now: 0) == .wait, "row stays held until resize ends")
+        board.resizeEnded(now: 0)
+        guard case .ask(let newQ) = board.step(now: 0) else {
+            Issue.record("expected re-ask after resize ends")
+            return
+        }
+        #expect(newQ.characters == 19)
+    }
+
+    /// When a smaller font lets the page title fit completely, a stale reply still must not pollute the cache and no
+    /// follow-up question is asked.
+    @Test func aStaleReplyIsDroppedWhenTheNewFontFitsTheTitle() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 7 })
+        #expect(board.show(0, title: titles[2], page: "https://example.invalid/2", width: wide, now: 0) == titles[2])
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected initial question")
+            return
+        }
+        // "British Broadcasting Corporation" (32 chars) * 5 = 160 <= 186.
+        board.fontChanged(measure: { Double($0.count) * 5 })
+        board.answered(oldQ, with: "British Broadcasting")
+        #expect(board.answers.isEmpty, "stale reply must not pollute cache even when title now fits")
+        #expect(board.step(now: 0) == .wait)
+    }
+
+    /// A reply for some other question arriving while a stale request is still in flight must not clear `out`.
+    @Test func anUnrelatedAnswerDoesNotClearAStaleInFlightRequest() {
+        var board = ResponsiveTitleBoard<Int>(measure: { Double($0.count) * 7 })
+        #expect(board.show(0, title: titles[0], page: "https://example.invalid/0", width: wide, now: 0) == titles[0])
+        guard case .ask(let oldQ) = board.step(now: 0) else {
+            Issue.record("expected initial question")
+            return
+        }
+        board.fontChanged(measure: { Double($0.count) * 9 })
+        let other = ResponsiveTitleBoard<Int>.Question(key: .init(title: titles[3], widthClass: 11), characters: 19)
+        board.answered(other, with: "Coroutines Python")
+        #expect(board.step(now: 0) == .wait, "unrelated answer must not release the in-flight slot")
+        board.answered(oldQ, with: "Foundation Models | Apple")
+        #expect(board.answers[oldQ.key] == nil, "stale reply must still be dropped after the unrelated answer")
+        guard case .ask(let newQ) = board.step(now: 0) else {
+            Issue.record("expected re-ask once oldQ finally returns")
+            return
+        }
+        #expect(newQ.characters == 19)
+    }
 }
