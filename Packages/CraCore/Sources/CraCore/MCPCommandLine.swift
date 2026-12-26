@@ -187,9 +187,60 @@ public enum MCPCommandLine {
         return false
     }
 
+    /// What reading `-` from stdin produced, keeping size-limit overflow, invalid UTF-8 and read errors distinct from empty input.
+    public enum StdinInput: Equatable, Sendable {
+        case empty
+        case text(String)
+        case tooLarge
+        case invalidUTF8
+        case readError(Int32)
+
+        /// Classifies raw stdin bytes against `limit`, checking size before UTF-8 decoding.
+        public static func decode(_ data: Data, limit: Int = MCPProtocol.messageLimit) -> StdinInput {
+            if data.count > limit { return .tooLarge }
+            if data.isEmpty { return .empty }
+            guard let text = String(data: data, encoding: .utf8) else { return .invalidUTF8 }
+            return .text(text)
+        }
+    }
+
+    private static let tooLargeMessage = "The arguments are over 1 MB, more than Cra takes in one call. Send long text in parts."
+
+    private static func isJSONWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x20, 0x09, 0x0A, 0x0D: return true
+        default: return false
+        }
+    }
+
+    private static func trimmingJSONWhitespace(_ string: String) -> Substring {
+        let scalars = string.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, isJSONWhitespace(scalars[start]) {
+            scalars.formIndex(after: &start)
+        }
+        while end > start {
+            let previous = scalars.index(before: end)
+            guard isJSONWhitespace(scalars[previous]) else { break }
+            end = previous
+        }
+        return string[start..<end]
+    }
+
     /// The options before the tool, then the command. CRA_SESSION names the session when `--session` doesn't.
     public static func invocation(_ words: [String], environment: [String: String],
                                   stdin: () -> String? = { nil },
+                                  currentDirectory: String = FileManager.default.currentDirectoryPath,
+                                  homeDirectory: String = NSHomeDirectory(),
+                                  fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Invocation, Failure> {
+        invocation(words, environment: environment, stdinInput: { stdin().map(StdinInput.text) ?? .empty },
+                   currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)
+    }
+
+    /// Variant of `invocation` that preserves bounded-read, UTF-8 and I/O errors from stdin.
+    public static func invocation(_ words: [String], environment: [String: String],
+                                  stdinInput: () -> StdinInput,
                                   currentDirectory: String = FileManager.default.currentDirectoryPath,
                                   homeDirectory: String = NSHomeDirectory(),
                                   fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Invocation, Failure> {
@@ -262,7 +313,7 @@ public enum MCPCommandLine {
                 return .failure(Failure(message: "Options --compact, --session, --keep, --timeout and --no-wait apply to MCP commands, not opening files or URLs.",
                                         json: json))
             }
-            return parse(restWords, stdin: stdin, currentDirectory: currentDirectory,
+            return parse(restWords, stdinInput: stdinInput, currentDirectory: currentDirectory,
                          homeDirectory: homeDirectory, fileExists: fileExists)
                 .map { Invocation(command: $0, json: json) }
                 .mapError { Failure(message: $0.message, json: json) }
@@ -274,7 +325,7 @@ public enum MCPCommandLine {
             return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(session)",
                                     json: json))
         }
-        return parse(restWords, stdin: stdin, currentDirectory: currentDirectory,
+        return parse(restWords, stdinInput: stdinInput, currentDirectory: currentDirectory,
                      homeDirectory: homeDirectory, fileExists: fileExists)
             .map { Invocation(command: $0, json: json, compact: compact && !json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits) }
             .mapError { Failure(message: $0.message, json: json) }
@@ -282,6 +333,15 @@ public enum MCPCommandLine {
 
     /// What the words after `--cli` ask for.
     public static func parse(_ words: [String], stdin: () -> String? = { nil },
+                             currentDirectory: String = FileManager.default.currentDirectoryPath,
+                             homeDirectory: String = NSHomeDirectory(),
+                             fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Command, Failure> {
+        parse(words, stdinInput: { stdin().map(StdinInput.text) ?? .empty },
+              currentDirectory: currentDirectory, homeDirectory: homeDirectory, fileExists: fileExists)
+    }
+
+    /// Variant of `parse` that preserves bounded-read, UTF-8 and I/O errors from stdin.
+    public static func parse(_ words: [String], stdinInput: () -> StdinInput,
                              currentDirectory: String = FileManager.default.currentDirectoryPath,
                              homeDirectory: String = NSHomeDirectory(),
                              fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Result<Command, Failure> {
@@ -369,10 +429,28 @@ public enum MCPCommandLine {
         // `-`: one JSON object on stdin, for long text and JSON a shell would mangle.
         let fromStdin = rest == ["-"]
         if fromStdin {
-            guard let input = stdin(), !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            switch stdinInput() {
+            case .empty:
                 return .failure(Failure(message: "No arguments on stdin. `-` reads one JSON object: echo '{\"tabId\": \"…\"}' | cra \(first) -"))
+            case .tooLarge:
+                return .failure(Failure(message: Self.tooLargeMessage))
+            case .invalidUTF8:
+                return .failure(Failure(message: "The arguments on stdin aren't valid UTF-8."))
+            case .readError(let code):
+                let detail = POSIXErrorCode(rawValue: code).map { POSIXError($0).localizedDescription } ?? "POSIX error \(code)"
+                return .failure(Failure(message: "Couldn't read arguments from stdin (\(detail))."))
+            case .text(let input):
+                let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    return .failure(Failure(message: "No arguments on stdin. `-` reads one JSON object: echo '{\"tabId\": \"…\"}' | cra \(first) -"))
+                }
+                rest = [trimmed]
             }
-            rest = [input.trimmingCharacters(in: .whitespacesAndNewlines)]
+        } else if rest.count == 1 {
+            let trimmed = Self.trimmingJSONWhitespace(rest[0])
+            if trimmed.hasPrefix("{") {
+                rest = [String(trimmed)]
+            }
         }
         if fromStdin || (rest.count == 1 && rest[0].hasPrefix("{")) {
             guard let object = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8)) as? [String: Any] else {
@@ -416,7 +494,7 @@ public enum MCPCommandLine {
         }
         // Cra rejects lines over messageLimit with an error rather than running them: say so here, where nothing has run.
         guard data.count <= MCPProtocol.messageLimit - 1024 else {
-            return .failure(Failure(message: "The arguments are over 1 MB, more than Cra takes in one call. Send long text in parts."))
+            return .failure(Failure(message: Self.tooLargeMessage))
         }
         return .success(.call(first, arguments: json))
     }
