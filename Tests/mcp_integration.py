@@ -1199,6 +1199,42 @@ try:
     check("disconnect cancels remaining typing", 0 < len(value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"]) < 90)
     value(input_tool("page_fill", "#name", text="after disconnect"))
     check("input works after cancelled owner", True)
+    # Cancelling page_console(clear=true) during its 200 ms first-capture sleep must fail
+    # with page_unavailable and leave the buffered entry intact.
+    console_cancel_tab = value(client.tool("tab_open", {"url": url + "/next?console-cancel=1"}))["tabId"]
+    value(client.tool("page_wait", {"tabId": console_cancel_tab, "url": url + "/next?console-cancel=1"}))
+    value(evaluate(client, console_cancel_tab, "console.log('keep-after-cancel'); true"))
+    console_cancel_id = send_tool_async(client, "page_console", {"tabId": console_cancel_tab, "clear": True})
+    time.sleep(0.08)
+    client.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": console_cancel_id}}).encode() + b"\n")
+    client.proc.stdin.flush()
+    cancelled_console = read_one_reply(client)
+    check("cancelled first page_console(clear=true) returns page_unavailable",
+          cancelled_console["id"] == console_cancel_id
+          and cancelled_console["result"].get("isError") is True
+          and cancelled_console["result"].get("structuredContent", {}).get("error", {}).get("code") == "page_unavailable",
+          cancelled_console)
+    kept_after_cancel = value(client.tool("page_console", {"tabId": console_cancel_tab}))
+    check("cancelled first page_console(clear=true) preserves buffered entry",
+          any("keep-after-cancel" in e.get("text", "") for e in kept_after_cancel.get("entries", [])),
+          kept_after_cancel)
+    value(client.tool("tab_close", {"tabId": console_cancel_tab}))
+    # A JS dialog opening during page_console(clear=true)'s 200 ms first-capture sleep must fail
+    # with tab_busy and leave the buffered entry intact after the dialog is dismissed.
+    console_dialog_tab = value(client.tool("tab_open", {"url": url + "/next?console-dialog=1"}))["tabId"]
+    value(client.tool("page_wait", {"tabId": console_dialog_tab, "url": url + "/next?console-dialog=1"}))
+    value(evaluate(client, console_dialog_tab, "console.log('keep-after-dialog'); setTimeout(() => alert('mid-sleep'), 60); true"))
+    dialog_console = client.tool("page_console", {"tabId": console_dialog_tab, "clear": True})["result"]
+    check("dialog during first page_console(clear=true) returns tab_busy",
+          dialog_console.get("isError") is True
+          and dialog_console.get("structuredContent", {}).get("error", {}).get("code") == "tab_busy",
+          dialog_console)
+    value(client.tool("page_dialog", {"tabId": console_dialog_tab, "action": "dismiss"}))
+    kept_after_dialog = value(client.tool("page_console", {"tabId": console_dialog_tab}))
+    check("dialog during first page_console(clear=true) preserves buffered entry",
+          any("keep-after-dialog" in e.get("text", "") for e in kept_after_dialog.get("entries", [])),
+          kept_after_dialog)
+    value(client.tool("tab_close", {"tabId": console_dialog_tab}))
     value(input_tool("page_click", "#next"))
     eventually(lambda: "/next" in seen_paths)
     check("native link click navigates", True)
