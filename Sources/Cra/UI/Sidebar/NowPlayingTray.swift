@@ -5,12 +5,12 @@ import AppKit
 /// captures at 2x and 120 fps recordings of a running Arc (31 Oct 2026) and read from its
 /// binary (Swift metadata, the PlaybackControlForeground colour asset, tooltip strings).
 ///
-/// Cards sit 8 pt in from the sidebar's edges with 6.5 pt corners, bottom where the tab list ends
+/// Cards sit 8 pt in from the sidebar's edges with 6 pt corners, bottom where the tab list ends
 /// (50 pt above the window's), filled with the window palette's `backgroundExtra`: 15 % of the
 /// theme's deep shade on dark spaces, near-white on light ones. At rest only the newest card
-/// shows, 32.5 pt tall: favicon ("Back to Tab"), previous, play/pause, next and volume, laid out
-/// like an HStack (glyphs 16 / 13 / 8.5 / 13 / 19 pt wide, equal gaps, 14 pt in on the left and
-/// 12.5 on the right). Up to two more peek out behind it, each 7 pt higher, 5 pt narrower a side
+/// shows, 33 pt tall: favicon ("Back to Tab"), previous, play/pause, next and volume, laid out
+/// with equal gaps between their slots. Measured on Arc 1.176.1 at 2× with a 298 pt sidebar.
+/// Up to two more peek out behind it, each 7 pt higher, 5 pt narrower a side
 /// and 20 % fainter; the second shows the tops of its controls at 15 %, 7.25 pt higher than the
 /// front card's. Hovering opens every card to 65.5 pt with the tab's title (13 pt, 14.5 pt in,
 /// centred 16.25 pt from the top), Picture in Picture for a video and ✕, stacked upward 5 pt apart,
@@ -20,7 +20,7 @@ import AppKit
 /// 24 × 23 pt square (white 7 % / black 8 %) on hover. The tab on screen has no card.
 enum NowPlayingMetrics {
     static let inset: CGFloat = 8
-    static let collapsedHeight: CGFloat = 32.5
+    static let collapsedHeight: CGFloat = 33
     static let expandedHeight: CGFloat = 65.5
     static let drawerHeight: CGFloat = 33
     static let gap: CGFloat = 5
@@ -30,15 +30,14 @@ enum NowPlayingMetrics {
     static let restingCards = 3
     static let ghostLift: CGFloat = 7.25
     static let ghostAlpha: CGFloat = 0.15
-    static let corner: CGFloat = 6.5
+    static let corner: CGFloat = 6
     static let closeCentreFromRight: CGFloat = 21.75
     static let pipCentreFromRight: CGFloat = 45.5
     static let titleCentreFromTop: CGFloat = 16.25
-    static let rowCentreFromBottom = collapsedHeight / 2
-    static let playbackIconSize: CGFloat = 14.5
-    static let controlWidths: [CGFloat] = [16, 13, 8.5, 13, 19]
+    static let rowCentreFromBottom: CGFloat = 16.5
+    static let controlWidths: [CGFloat] = [16, 13, 8.5, 13, 16]
     static let controlsLeading: CGFloat = 14
-    static let controlsTrailing: CGFloat = 12.5
+    static let controlsTrailing: CGFloat = 13.5
     /// A call card's buttons (#1054), Arc 1.176.1: glyph centres from the card's right edge, and their symbols' size.
     static let microphoneCentreFromRight: CGFloat = 50
     static let cameraCentreFromRight: CGFloat = 21.75
@@ -81,7 +80,7 @@ struct NowPlayingTrayLayout {
     let peekFade: CGFloat = 0.2
     /// An open card's height for its width, where it depends on it (the island stacks when narrow).
     var openHeight: ((CGFloat) -> CGFloat)? = nil
-    /// The cards' corners, which an agent card in the stack takes too: Arc's 6.5 pt, the island's a tab row's (it follows
+    /// The cards' corners, which an agent card in the stack takes too: Arc's 6 pt, the island's a tab row's (it follows
     /// Settings ▸ Tabs ▸ Tab height, so it's read each time).
     var corner: () -> CGFloat = { NowPlayingMetrics.corner }
 
@@ -983,14 +982,11 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         // read as Picture in Picture (#434).
         pip = button("pip", 12, L10n.tr("Open Picture in Picture"), .pictureInPicture)
         close = button("xmark", 14, L10n.tr("Close Mini Player"), .dismiss)
-        previous = button("backward.end.fill", NowPlayingMetrics.playbackIconSize, L10n.tr("Previous Track"), .previous)
-        playPause = button("pause.fill", NowPlayingMetrics.playbackIconSize, L10n.tr("Pause"), .togglePlayback)
-        next = button("forward.end.fill", NowPlayingMetrics.playbackIconSize, L10n.tr("Next Track"), .next)
+        previous = button("backward.end.fill", 13.5, L10n.tr("Previous Track"), .previous)
+        playPause = button("pause.fill", 13.5, L10n.tr("Pause"), .togglePlayback)
+        next = button("forward.end.fill", 13.5, L10n.tr("Next Track"), .next)
         volume = button("speaker.wave.3.fill", 14, L10n.tr("Adjust Tab Volume"), .toggleMute)
         // Arc's call card (1.176.1): `mic` and `video.fill`, 10.5 × 15 and 17 × 11.5 pt of ink = 13.5 pt symbols.
-        // The two skip symbols sit a pixel lower than pause.fill at 2×.
-        previous.glyphDrop = -0.5
-        next.glyphDrop = -0.5
         microphone = button("mic", NowPlayingMetrics.callIconSize, L10n.tr("Toggle Microphone"), .call(.microphone))
         camera = button("video.fill", NowPlayingMetrics.callIconSize, L10n.tr("Toggle Camera"), .call(.camera))
         fill = NowPlayingFillView(colors: colors)
@@ -1070,7 +1066,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         title.stringValue = m.title
         icon.image = m.icon
         if old?.playing != m.playing {
-            playPause.setSymbol(m.playing ? "pause.fill" : "play.fill", iconSize: NowPlayingMetrics.playbackIconSize, help: m.playing ? L10n.tr("Pause") : L10n.tr("Play"))
+            playPause.setSymbol(m.playing ? "pause.fill" : "play.fill", iconSize: 13.5, help: m.playing ? L10n.tr("Pause") : L10n.tr("Play"))
         }
         // Arc: three waves, one wave below half volume, none at zero; a muted tab shows the slash.
         if old.map({ $0.muted != m.muted || $0.volume != m.volume }) ?? true {
@@ -1108,13 +1104,13 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         for (v, glyphWidth) in zip([icon, previous, playPause, next, volume] as [NSView], m.controlWidths) {
             let s = v.frame.size == .zero ? NSSize(width: 24, height: 23) : v.frame.size
             let cx = x + glyphWidth / 2
-            v.frame = NSRect(x: cx - s.width / 2, y: row - s.height / 2, width: s.width, height: s.height)
+            v.frame = NSRect(x: cx - s.width / 2, y: (row - s.height / 2).rounded(), width: s.width, height: s.height)
             x += glyphWidth + gap
         }
         // A call's microphone and camera sit at the right end, centred 50 and 21.75 pt from the edge (Arc 1.176.1).
         for (v, fromRight) in [(microphone, m.microphoneCentreFromRight), (camera, m.cameraCentreFromRight)] {
             let s = v.frame.size == .zero ? NSSize(width: 24, height: 23) : v.frame.size
-            v.frame = NSRect(x: w - fromRight - s.width / 2, y: row - s.height / 2, width: s.width, height: s.height)
+            v.frame = NSRect(x: w - fromRight - s.width / 2, y: (row - s.height / 2).rounded(), width: s.width, height: s.height)
         }
         let top = h - m.titleCentreFromTop
         close.frame = NSRect(x: w - m.closeCentreFromRight - 12, y: (top - 11.5).rounded(), width: 24, height: 23)
