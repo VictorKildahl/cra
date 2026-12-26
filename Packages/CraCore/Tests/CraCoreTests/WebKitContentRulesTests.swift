@@ -64,7 +64,7 @@ import Testing
                      "/beacon.js$script,third-party,domain=~shop.example",
                      "@@||assets.example/promo.png$xmlhttprequest,domain=reader.example",
                      "||ads.example^$image,stylesheet,subdocument,first-party,match-case"]
-        let all = rules(lines).flatMap(WebKitContentRules.convert)
+        let all = try rules(lines).flatMap(WebKitContentRules.convert).flatMap { try decode("[\($0)]") }
         // A block naming sites with a hole in them can't be said in WebKit, so it's left out.
         #expect(!all.contains { (trigger($0)["url-filter"] as? String)?.contains("promo") == true && action($0) == "block" })
         let beacon = try #require(all.first { (trigger($0)["url-filter"] as? String)?.contains("beacon") == true })
@@ -121,6 +121,34 @@ import Testing
             blocked.formUnion(list.dropLast(4).compactMap { trigger($0)["url-filter"] as? String })
         }
         #expect(blocked == Set(domains.map(WebKitContentRules.hostPattern)))
+    }
+
+    /// Compiled lists are kept under their text's hash, so the text stays what JSONSerialization writes with sorted keys.
+    @Test func theTextIsWhatJSONSerializationWrites() throws {
+        let odd = ["ads.example", #"a+b(c)[d]{e}$f^g*h?i|j\k/"l".example"#, "q\u{8}\t\n\u{C}\r\u{1}\u{1F}.example", "b\u{FC}cher.example"]
+        let conditions: [DesktopNetworkRules.Condition] = [
+            .init(requestDomains: odd, excludedInitiatorDomains: odd, excludedResourceTypes: ["script", "main_frame"],
+                  domainType: "thirdParty", isUrlFilterCaseSensitive: true),
+            .init(urlFilter: #"||ok.example/a"b\c^"#, initiatorDomains: odd, resourceTypes: ["script", "sub_frame"], domainType: "firstParty"),
+            .init(urlFilter: "|early.example/*/ad^|"), .init(), .init(requestDomains: odd),
+        ]
+        var id = 0
+        let all = ["block", "allow", "allowAllRequests"].flatMap { type in
+            conditions.flatMap { condition in
+                [1, 3].map { priority in
+                    id += 1
+                    return DesktopNetworkRules.Rule(id: id, priority: priority, action: .init(type: type), condition: condition)
+                }
+            }
+        }
+        let lists = WebKitContentRules.lists(from: all, maxRules: 1)
+        #expect(lists.count > 1)
+        for list in lists {
+            let data = try JSONSerialization.data(withJSONObject: decode(list), options: [.sortedKeys, .withoutEscapingSlashes])
+            #expect(list == String(decoding: data, as: UTF8.self))
+        }
+        let hosts = try decode(lists[0]).compactMap { trigger($0)["url-filter"] as? String }
+        #expect(odd.allSatisfy { hosts.contains(WebKitContentRules.hostPattern($0)) })
     }
 
     @Test func nothingToBlockIsNoList() {
