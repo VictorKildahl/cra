@@ -57,6 +57,29 @@ struct DownloadListTests {
         #expect(rows.map(\.name) == ["a", "b", "d"])
     }
 
+    @Test func theTrayChecksAgainAfterAFileDisappears() {
+        let entries = ["a", "b", "gone"].map { entry($0, at: 1) }
+        let running = [live(1, "running", at: 1)]
+        var present = Set(entries.prefix(2).map(\.path))
+        func names() -> [String] {
+            DownloadList.tray(entries: entries, live: running, limit: 2) { present.contains($0) }.map(\.name)
+        }
+        #expect(names() == ["b", "running"])
+        present.remove(entries[1].path)
+        #expect(names() == ["a", "running"])
+    }
+
+    @Test func trayStopsCheckingFilesOnceFull() {
+        let entries = (0..<200).map { entry(String($0), at: Double($0)) }
+        var paths: [String] = []
+        let rows = DownloadList.tray(entries: entries, live: [live(1, "running", at: 199)], limit: 4) { path in
+            paths.append(path)
+            return path != entries[198].path
+        }
+        #expect(rows.map(\.name) == ["196", "197", "199", "running"])
+        #expect(paths == entries.suffix(4).reversed().map(\.path))
+    }
+
     /// A download that stopped receiving doesn't keep the bin over the sidebar's buttons: two sat
     /// at "0 bytes" with no file name, and the bin stayed for good. Chromium reporting it again,
     /// unchanged, doesn't count as moving.
