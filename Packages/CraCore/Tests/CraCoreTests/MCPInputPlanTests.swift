@@ -211,4 +211,65 @@ struct MCPInputPlanTests {
             #expect(params?["clickCount"] as? Int == 1, "input \(input)")
         }
     }
+
+    @Test func contextMenuSuppressionTrackerGuardsGenerationAndCleansUp() {
+        #expect(MCPInputPlan.contextMenuSuppressMs == 600)
+        var tracker = MCPInputPlan.ContextMenuSuppressionTracker<String>()
+        #expect(tracker.activeCount == 0)
+        let clearZero = tracker.shouldClear(token: 0, for: "a")
+        let clearOne = tracker.shouldClear(token: 1, for: "a")
+        #expect(!clearZero)
+        #expect(!clearOne)
+
+        // Single arm and matching clear leaves zero retained entries.
+        let t1 = tracker.arm(for: "a")
+        #expect(t1 != 0)
+        #expect(tracker.activeCount == 1)
+        let clearedT1 = tracker.shouldClear(token: t1, for: "a")
+        #expect(clearedT1)
+        #expect(tracker.activeCount == 0)
+        let clearedT1Again = tracker.shouldClear(token: t1, for: "a")
+        #expect(!clearedT1Again)
+
+        // Overlapping arms on the same ID: stale token cannot clear the newer arm.
+        let t2 = tracker.arm(for: "a")
+        let t3 = tracker.arm(for: "a")
+        #expect(t3 != t2)
+        #expect(tracker.activeCount == 1)
+        let clearedT2 = tracker.shouldClear(token: t2, for: "a")
+        #expect(!clearedT2)
+        #expect(tracker.activeCount == 1)
+        let clearedT3 = tracker.shouldClear(token: t3, for: "a")
+        #expect(clearedT3)
+        #expect(tracker.activeCount == 0)
+
+        // Cross-ID isolation: tokens only match their own ID.
+        let ta = tracker.arm(for: "a")
+        let tb = tracker.arm(for: "b")
+        #expect(tracker.activeCount == 2)
+        let clearedAonB = tracker.shouldClear(token: ta, for: "b")
+        let clearedBonA = tracker.shouldClear(token: tb, for: "a")
+        #expect(!clearedAonB)
+        #expect(!clearedBonA)
+        #expect(tracker.activeCount == 2)
+        let clearedA = tracker.shouldClear(token: ta, for: "a")
+        #expect(clearedA)
+        #expect(tracker.activeCount == 1)
+        let clearedB = tracker.shouldClear(token: tb, for: "b")
+        #expect(clearedB)
+        #expect(tracker.activeCount == 0)
+
+        // ABA safety: after clear and re-arm on the same ID, the old token stays stale.
+        let tOld = tracker.arm(for: "a")
+        let clearedOld = tracker.shouldClear(token: tOld, for: "a")
+        #expect(clearedOld)
+        let tNew = tracker.arm(for: "a")
+        #expect(tNew != tOld)
+        let clearedOldAfterRearm = tracker.shouldClear(token: tOld, for: "a")
+        #expect(!clearedOldAfterRearm)
+        #expect(tracker.activeCount == 1)
+        let clearedNew = tracker.shouldClear(token: tNew, for: "a")
+        #expect(clearedNew)
+        #expect(tracker.activeCount == 0)
+    }
 }

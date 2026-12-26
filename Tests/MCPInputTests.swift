@@ -21,6 +21,14 @@ enum MCPInputTests {
         await checkDragInterruptedReleasesLeftEvenWithButtonArg()
         await checkDragNormalCompletionDoesNotCleanupRelease()
         await checkFinishNavigationAfterReleaseReportsNavigation()
+        await checkRightClickSchedulesSingleResetAndClears()
+        await checkOverlappingRightClicksIgnoreStaleReset()
+        await checkInterruptedRightClickTimerDoesNotClearSubsequentRightClick()
+        await checkRightClickCancelledBeforePressDoesNotSuppress()
+        await checkNonRightClickDoesNotRearmSuppression()
+        await checkClosedBrowserClearsSuppressionSynchronously()
+        await checkCrossBrowserSuppressionIsolation()
+        await checkDeallocatedBrowserDoesNotRetainOrCrash()
         if !failures.isEmpty {
             for message in failures { fputs("FAIL: \(message)\n", stderr) }
             fputs("MCP input: \(failures.count) failed, \(checks) checks\n", stderr)
@@ -62,7 +70,7 @@ enum MCPInputTests {
                                         loaderID: @escaping () -> String = { "loader-1" },
                                         dragDataOnMove: String? = nil,
                                         onEvent: ((String, [String: Any]) -> Void)? = nil) {
-        browser.handler = { method, params in
+        browser.handler = { [weak browser] method, params in
             onEvent?(method, params)
             switch method {
             case "Page.getLayoutMetrics":
@@ -101,7 +109,7 @@ enum MCPInputTests {
                 return (json(["result": ["value": ["x": 100.0, "y": 100.0, "hasHitPoint": true, "covered": false, "inViewport": true]]]), nil)
             case "Input.dispatchMouseEvent":
                 if params["type"] as? String == "mouseMoved", let dragDataOnMove {
-                    browser.interceptedDragData = dragDataOnMove
+                    browser?.interceptedDragData = dragDataOnMove
                 }
                 return ("{}", nil)
             default:
@@ -315,5 +323,153 @@ enum MCPInputTests {
         let result = await input.run(name: "page_click", arguments: ["selector": "#submit"])
         let text = ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
         expect(text.contains("navigation_observed"), "released click followed by navigation should report navigation_observed, got: \(text)")
+    }
+
+    @MainActor
+    private static func runWithManualTimers(browser: CraBrowser,
+                                            name: String,
+                                            arguments: [String: Any],
+                                            canContinue: @escaping () -> Bool = { true },
+                                            appendTimer: @escaping (@escaping @MainActor () -> Void) -> Void) async -> [String: Any] {
+        let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10), canContinue: canContinue)
+        input.scheduleContextMenuReset = { action in appendTimer(action) }
+        return await input.run(name: name, arguments: arguments)
+    }
+
+    @MainActor
+    private static func checkRightClickSchedulesSingleResetAndClears() async {
+        let browser = CraBrowser()
+        makeBaseHandler(browser: browser, counts: ["mousedown": 1, "mouseup": 1, "contextmenu": 1])
+        var timers: [@MainActor () -> Void] = []
+        let result = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"]) { timers.append($0) }
+        expect(result["isError"] as? Bool != true, "single right-click should succeed")
+        expect(browser.suppressesContextMenu, "single right-click must keep context menu suppressed until reset fires")
+        expect(timers.count == 1, "single right-click must schedule exactly 1 reset timer, got \(timers.count)")
+        for timer in timers { timer() }
+        expect(!browser.suppressesContextMenu, "firing the reset timer must clear suppressesContextMenu")
+    }
+
+    @MainActor
+    private static func checkOverlappingRightClicksIgnoreStaleReset() async {
+        let browser = CraBrowser()
+        makeBaseHandler(browser: browser, counts: ["mousedown": 1, "mouseup": 1, "contextmenu": 1])
+        var timers: [@MainActor () -> Void] = []
+        _ = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"]) { timers.append($0) }
+        _ = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"]) { timers.append($0) }
+        expect(timers.count == 2, "two right-clicks must schedule 2 reset timers, got \(timers.count)")
+        timers[0]()
+        expect(browser.suppressesContextMenu, "stale timer from first right-click must NOT clear suppression armed by second right-click")
+        timers[1]()
+        expect(!browser.suppressesContextMenu, "timer from second right-click must clear suppression")
+    }
+
+    @MainActor
+    private static func checkInterruptedRightClickTimerDoesNotClearSubsequentRightClick() async {
+        let browser = CraBrowser()
+        var alive = true
+        makeBaseHandler(browser: browser, counts: ["mousedown": 1, "mouseup": 1, "contextmenu": 1], onEvent: { method, params in
+            if method == "Input.dispatchMouseEvent", params["type"] as? String == "mousePressed", alive {
+                alive = false
+            }
+        })
+        var timers: [@MainActor () -> Void] = []
+        let first = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"], canContinue: { alive }) { timers.append($0) }
+        expect(first["isError"] as? Bool == true, "interrupted right-click must fail")
+        expect(timers.count == 1, "interrupted right-click must schedule 1 reset timer, got \(timers.count)")
+        expect(browser.suppressesContextMenu, "interrupted right-click remains suppressed until its timer fires")
+        let second = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"], canContinue: { true }) { timers.append($0) }
+        expect(second["isError"] as? Bool != true, "subsequent right-click should succeed")
+        expect(timers.count == 2, "subsequent right-click must schedule a second reset timer, got \(timers.count)")
+        timers[0]()
+        expect(browser.suppressesContextMenu, "stale timer from interrupted right-click must NOT clear suppression of subsequent right-click")
+        timers[1]()
+        expect(!browser.suppressesContextMenu, "second timer must clear suppression")
+    }
+
+    @MainActor
+    private static func checkRightClickCancelledBeforePressDoesNotSuppress() async {
+        let browser = CraBrowser()
+        var alive = true
+        makeBaseHandler(browser: browser, onEvent: { method, params in
+            if method == "Input.dispatchMouseEvent", params["type"] as? String == "mouseMoved" {
+                alive = false
+            }
+        })
+        var timers: [@MainActor () -> Void] = []
+        let result = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"], canContinue: { alive }) { timers.append($0) }
+        expect(result["isError"] as? Bool == true, "right-click cancelled on mouseMoved must fail")
+        expect(!browser.suppressesContextMenu, "right-click cancelled before mousePressed must not suppress context menu")
+        expect(timers.isEmpty, "right-click cancelled before mousePressed must schedule 0 reset timers, got \(timers.count)")
+    }
+
+    @MainActor
+    private static func checkNonRightClickDoesNotRearmSuppression() async {
+        let browser = CraBrowser()
+        browser.suppressesContextMenu = true
+        makeBaseHandler(browser: browser, counts: ["mousedown": 1, "mouseup": 1, "click": 1])
+        var timers: [@MainActor () -> Void] = []
+        _ = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "left"]) { timers.append($0) }
+        _ = await runWithManualTimers(browser: browser, name: "page_hover", arguments: ["x": 120, "y": 140]) { timers.append($0) }
+        installDragHandler(browser: browser) {}
+        _ = await runWithManualTimers(browser: browser, name: "page_drag", arguments: ["selector": "#src", "targetSelector": "#dst"]) { timers.append($0) }
+        expect(timers.isEmpty, "non-right-click calls and drag target cleanup must not schedule reset timers, got \(timers.count)")
+        expect(browser.suppressesContextMenu, "non-right-click calls must not clear active suppression")
+        browser.suppressesContextMenu = false
+    }
+
+    @MainActor
+    private static func checkClosedBrowserClearsSuppressionSynchronously() async {
+        let browser = CraBrowser()
+        makeBaseHandler(browser: browser, onEvent: { method, params in
+            if method == "Input.dispatchMouseEvent", params["type"] as? String == "mousePressed" {
+                browser.isClosed = true
+            }
+        })
+        var timers: [@MainActor () -> Void] = []
+        _ = await runWithManualTimers(browser: browser, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"], canContinue: { !browser.isClosed }) { timers.append($0) }
+        expect(!browser.suppressesContextMenu, "cleanup on a closed browser must clear suppressesContextMenu synchronously")
+        expect(timers.isEmpty, "cleanup on a closed browser must not schedule a 600ms reset timer, got \(timers.count)")
+    }
+
+    @MainActor
+    private static func checkCrossBrowserSuppressionIsolation() async {
+        let browserA = CraBrowser()
+        let browserB = CraBrowser()
+        makeBaseHandler(browser: browserA, counts: ["mousedown": 1, "mouseup": 1, "contextmenu": 1])
+        makeBaseHandler(browser: browserB, counts: ["mousedown": 1, "mouseup": 1, "contextmenu": 1])
+        var timersA: [@MainActor () -> Void] = []
+        var timersB: [@MainActor () -> Void] = []
+        _ = await runWithManualTimers(browser: browserA, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"]) { timersA.append($0) }
+        _ = await runWithManualTimers(browser: browserB, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"]) { timersB.append($0) }
+        expect(browserA.suppressesContextMenu && browserB.suppressesContextMenu, "both browsers must be suppressed")
+        timersB[0]()
+        expect(!browserB.suppressesContextMenu, "browserB timer must clear browserB")
+        expect(browserA.suppressesContextMenu, "browserB timer must not clear browserA")
+        timersA[0]()
+        expect(!browserA.suppressesContextMenu, "browserA timer must clear browserA")
+    }
+
+    @MainActor
+    private static func checkDeallocatedBrowserDoesNotRetainOrCrash() async {
+        var weakBrowser: CraBrowser? { _weak }
+        weak var _weak: CraBrowser?
+        var timers: [@MainActor () -> Void] = []
+        @MainActor func runScoped() async {
+            let scoped = CraBrowser()
+            _weak = scoped
+            makeBaseHandler(browser: scoped, counts: ["mousedown": 1, "mouseup": 1, "contextmenu": 1])
+            _ = await runWithManualTimers(browser: scoped, name: "page_click", arguments: ["x": 120, "y": 140, "button": "right"]) { timers.append($0) }
+            expect(scoped.suppressesContextMenu, "scoped browser must be suppressed before scope exits")
+        }
+        await runScoped()
+        // Allow MCPInput.run's cancelled deadline Task (which captures self/browser) to unwind without sleeping.
+        var yields = 0
+        while weakBrowser != nil, yields < 100 {
+            yields += 1
+            await Task.yield()
+        }
+        expect(timers.count == 1, "deallocation test must capture 1 reset timer, got \(timers.count)")
+        expect(weakBrowser == nil, "scheduled reset timer must not strongly retain CraBrowser (yields=\(yields))")
+        timers[0]()
     }
 }
