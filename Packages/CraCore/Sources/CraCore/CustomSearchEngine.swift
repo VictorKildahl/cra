@@ -77,9 +77,9 @@ public struct CustomSearchEngine: Codable, Equatable, Identifiable, Sendable {
     static func host(of address: String) -> String? {
         guard !address.contains(where: \.isWhitespace), let url = URL(string: address.replacingOccurrences(of: "%s", with: "q")),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              var host = url.host?.lowercased(), !host.isEmpty else { return nil }
+              var host = url.host?.lowercased() else { return nil }
         if host.hasPrefix("www.") { host.removeFirst(4) }
-        return host
+        return host.isEmpty ? nil : host
     }
 
     /// Arc's name for one of its Site Search sites ("GitHub" for github.com, "Wikipedia" for en.wikipedia.org), else
