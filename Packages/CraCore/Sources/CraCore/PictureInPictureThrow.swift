@@ -21,6 +21,8 @@ public struct PictureInPictureThrow: Sendable {
     public private(set) var frame: CGRect
     /// False while the fingers only rest on the window: lifting them then throws nothing.
     public private(set) var hasMoved = false
+    /// The window's frame when the fingers touched down.
+    public let startFrame: CGRect
     private let start: Double
     private var samples: [(time: Double, dx: CGFloat, dy: CGFloat, fingerX: CGFloat, fingerY: CGFloat)] = []
     /// The window's origin after each move, for `origin(at:)`.
@@ -38,6 +40,7 @@ public struct PictureInPictureThrow: Sendable {
     /// pointer at `pointer` from the window's origin and `displays` the visible frames.
     public init(frame: CGRect, at time: Double, pointer: CGVector? = nil, displays: [CGRect] = []) {
         self.frame = frame
+        startFrame = frame
         self.pointer = pointer
         self.displays = displays
         start = time

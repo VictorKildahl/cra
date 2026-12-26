@@ -41,6 +41,7 @@ enum PictureInPictureOverlayTests {
         aPointerMoveEndsASwipeWhoseLiftWasLost()
         draggedPastTheEdgeItTucksAwayAndAPressBringsItBack()
         withTheSettingOffItGoesToACorner()
+        twoFingersPastTheEdgeTuckItAway()
         theCursorGoesByWhereThePointerIs()
         chromiumsWindowIsOutOfTheWindowCycle()
         anAttachThatThrowsIsTriedAgain()
@@ -584,6 +585,45 @@ enum PictureInPictureOverlayTests {
             PictureInPictureChrome.shared.actions = PictureInPictureActions(backToTab: { backToTab += 1 }, togglePlayback: {}, close: {})
             click(view, in: overlay, count: 2)
             expect(backToTab == 0 && view.flightTarget == start.origin, "a double click on the strip only brings it back")
+        }
+        forget()
+    }
+
+    /// Two fingers past the edge tuck the window away as the mouse does, held still before the lift or not, and it comes back
+    /// where they took it from. With the setting off it stays on screen.
+    // promise: #2680
+    @MainActor
+    private static func twoFingersPastTheEdgeTuckItAway() {
+        defer { PictureInPictureChrome.shared.tucksAway = { false } }
+        for (on, held) in [(true, true), (true, false), (false, true), (false, false)] {
+            PictureInPictureChrome.shared.tucksAway = { on }
+            let (target, overlay) = pip()
+            defer { close(target, overlay) }
+            guard let view = overlay.contentView as? PictureInPictureOverlayView,
+                  let screen = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX }) else { return expect(false, "two-finger tuck fixture") }
+            let v = screen.visibleFrame
+            target.setFrameOrigin(NSPoint(x: v.maxX - 10 - target.frame.width, y: v.midY - 126))
+            let start = target.frame, point = overlay.convertPoint(toScreen: middle(of: overlay))
+            let base = ProcessInfo.processInfo.systemUptime - 1
+            func hand(_ phase: Phase, at t: Double, dx: Double = 0) {
+                guard let cg = TestGesture.trackpadScroll(phase, dx: dx, dy: 0, at: point)?.cgEvent else { return expect(false, "AppKit reads a scroll") }
+                cg.timestamp = UInt64((base + t) * 1_000_000_000)
+                guard let e = NSEvent(cgEvent: cg) else { return expect(false, "AppKit reads a timed scroll") }
+                view.scrollWheel(with: e)
+            }
+            hand(.began, at: 0)
+            for step in 1...5 { hand(.changed, at: Double(step) * 0.01, dx: -36) }
+            hand(.ended, at: held ? 0.3 : 0.055)
+            let what = "setting \(on ? "on" : "off"), \(held ? "held" : "still moving")"
+            if on {
+                expect(view.tuck?.side == .right && view.flightTarget == NSPoint(x: v.maxX - 24, y: start.minY),
+                       "\(what): to its strip, not \(String(describing: view.flightTarget))")
+                expect(!overlay.strip.isHidden, "\(what): the strip shows")
+                view.bringBack()
+                expect(view.flightTarget == start.origin, "\(what): back where the fingers took it from")
+            } else {
+                expect(view.tuck == nil && view.flightTarget?.x == start.minX, "\(what): it stays on screen")
+            }
         }
         forget()
     }

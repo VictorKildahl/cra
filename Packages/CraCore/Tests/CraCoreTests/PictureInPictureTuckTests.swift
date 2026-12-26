@@ -113,6 +113,54 @@ struct PictureInPictureTuckTests {
         #expect(small.visible.contains(moved.home))
     }
 
+    /// Two fingers move the window by `dx, dy` in five steps, with the pointer at `grip` from its left edge, and lift.
+    private func swiped(from start: CGRect? = nil, dx: CGFloat, dy: CGFloat = 0, grip: CGFloat = 320, flicked: Bool = false,
+                        on displays: [Display]? = nil) -> PictureInPictureTuck? {
+        let displays = displays ?? [mac]
+        var swipe = PictureInPictureThrow(frame: start ?? home, at: 0, pointer: CGVector(dx: grip, dy: 180), displays: displays.map(\.visible))
+        for step in 1...5 { _ = swipe.move(dx: dx / 5, dy: dy / 5, at: Double(step) * 0.01) }
+        let velocity = swipe.releaseVelocity(at: flicked ? 0.055 : 0.3)
+        #expect((velocity != nil) == flicked)
+        return PictureInPictureTuck(lifting: swipe, velocity: velocity, displays: displays)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2680"))
+    func twoFingersPastTheEdgeTuckItAwayAsAMouseDragDoes() throws {
+        let right = try #require(swiped(dx: 240))
+        #expect(right.side == .right)
+        #expect(right.frame == CGRect(x: 1704, y: 714, width: 640, height: 360))
+        #expect(right.home == home, "it comes back where the fingers took it from")
+        #expect(swiped(from: CGRect(x: 10, y: 10, width: 640, height: 360), dx: -240)?.side == .left)
+        #expect(swiped(dx: 200) == nil, "less than a third past the edge")
+        #expect(swiped(dx: -300) == nil, "wholly on screen")
+        #expect(swiped(dx: 200, grip: 600)?.side == .right, "held by its right end, the pointer is against the edge")
+    }
+
+    /// The fingers often still move when they lift. That's a flick, which goes to a corner, unless it went past the edge.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2680"))
+    func aFlickTucksItAwayOnlyPastTheEdgeItGoesTo() {
+        #expect(swiped(dx: 240, flicked: true)?.side == .right)
+        #expect(swiped(dx: 120, flicked: true) == nil, "short of a third it goes to a corner")
+        #expect(swiped(dx: -400, flicked: true) == nil, "away from the edge")
+        #expect(swiped(from: CGRect(x: 1400, y: 500, width: 640, height: 360), dx: 60, dy: -240, flicked: true) == nil, "down along the edge")
+        #expect(swiped(from: CGRect(x: 1500, y: 500, width: 640, height: 360), dx: -120, flicked: true) == nil, "back in from past the edge")
+    }
+
+    /// The pointer rides along with the fingers and stops at the Dock (#516), so the window can't follow them over it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2680"))
+    func twoFingersAgainstADockAtThatSideTuckItAwayToo() throws {
+        let docked = Display(id: "mac", frame: mac.frame, visible: CGRect(x: 0, y: 0, width: 1648, height: 1084))
+        let start = CGRect(x: 998, y: 400, width: 640, height: 360)
+        #expect(try #require(swiped(from: start, dx: 300, grip: 600, on: [docked])).frame.minX == 1624, "beside the Dock")
+        #expect(swiped(from: start, dx: 5, grip: 600, on: [docked]) == nil)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2680"))
+    func twoFingersTowardsAnotherDisplayDontTuckItAway() {
+        let desk = Display(id: "desk", frame: CGRect(x: 1728, y: 0, width: 2560, height: 1440), visible: CGRect(x: 1728, y: 0, width: 2560, height: 1415))
+        #expect(swiped(dx: 240, on: [mac, desk]) == nil)
+    }
+
     /// The strip is only three grips wide: a press on its edge drags the window too.
     @Test(.bug("https://github.com/crabrowser/cra/issues/2680"))
     func aPressOnTheStripNeverResizes() {
