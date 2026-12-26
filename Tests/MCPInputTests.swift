@@ -491,7 +491,7 @@ enum MCPInputTests {
     @MainActor
     private static func installChooserHandler(browser: CraBrowser,
                                               chooser: (node: Int, multiple: Bool)? = (42, true),
-                                              events: UnsafeMutablePointer<[String]>? = nil,
+                                              recordEvent: ((String) -> Void)? = nil,
                                               interceptError: String? = nil,
                                               inspectOverride: [String: Any]? = nil,
                                               resolveError: String? = nil,
@@ -508,18 +508,18 @@ enum MCPInputTests {
                 return (json(["executionContextId": 7]), nil)
             case "Page.setInterceptFileChooserDialog":
                 let enabled = params["enabled"] as? Bool == true
-                events?.pointee.append("intercept:\(enabled)")
+                recordEvent?("intercept:\(enabled)")
                 if enabled, let interceptError { return (nil, interceptError) }
                 return ("{}", nil)
             case "DOM.scrollIntoViewIfNeeded":
-                events?.pointee.append("scroll")
+                recordEvent?("scroll")
                 return ("{}", nil)
             case "DOM.resolveNode":
-                events?.pointee.append("resolve")
+                recordEvent?("resolve")
                 if let resolveError { return (nil, resolveError) }
                 return (json(["object": ["objectId": "obj-file-input"]]), nil)
             case "DOM.setFileInputFiles":
-                events?.pointee.append("setFileInputFiles")
+                recordEvent?("setFileInputFiles")
                 if let setFilesError { return (nil, setFilesError) }
                 return ("{}", nil)
             case "Runtime.evaluate":
@@ -538,7 +538,7 @@ enum MCPInputTests {
                     return (json(["result": ["objectId": "obj-chooser-node"]]), nil)
                 }
                 if fn.contains("this.craUploadListener") {
-                    events?.pointee.append("listener")
+                    recordEvent?("listener")
                     if let listenerError { return (nil, listenerError) }
                     return (json(["result": ["value": true]]), nil)
                 }
@@ -561,7 +561,7 @@ enum MCPInputTests {
                 ]]]), nil)
             case "Input.dispatchMouseEvent":
                 if params["type"] as? String == "mousePressed" {
-                    events?.pointee.append("click:mousePressed")
+                    recordEvent?("click:mousePressed")
                 }
                 if params["type"] as? String == "mouseReleased", let browser, let chooser {
                     MCPPage.fileChoosers[ObjectIdentifier(browser)] = chooser
@@ -587,7 +587,7 @@ enum MCPInputTests {
         var events: [String] = []
         var stagedCalls: [[String]] = []
         var discardedCalls: [[String]] = []
-        installChooserHandler(browser: browser, events: &events)
+        installChooserHandler(browser: browser, recordEvent: { events.append($0) })
         let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
                              stageUploads: { paths, _ in
                                  stagedCalls.append(paths)
@@ -613,6 +613,7 @@ enum MCPInputTests {
                "stage failure must report dispatchAttempted == false")
         expect(resultText(from: reported).contains("No input was sent."),
                "stage failure must report no input was sent, got: \(resultText(from: reported))")
+        expect(events == ["stage"], "stage failure must only record stage event, got \(events)")
         expect(discardedCalls.isEmpty, "stage failure must not call discardUploads")
     }
 
@@ -819,7 +820,7 @@ enum MCPInputTests {
         let browser = CraBrowser()
         var events: [String] = []
         var discardedCalls: [[String]] = []
-        installChooserHandler(browser: browser, events: &events)
+        installChooserHandler(browser: browser, recordEvent: { events.append($0) })
         let staged = ["/staged/sample.txt", "/staged/other.txt"]
         let input = MCPInput(browser: browser, position: CGPoint(x: 10, y: 10),
                              stageUploads: { _, _ in
