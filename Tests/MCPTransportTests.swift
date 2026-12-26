@@ -118,6 +118,7 @@ enum MCPTransportTests {
         bridgeWithoutStderr()
         try doctorPreflightChecks()
         readStdinChecks()
+        try serverVersionChecks()
         try MainActor.assumeIsolated {
             channelIdleConnectionTests()
             try channelTimeoutResilienceTests()
@@ -172,6 +173,49 @@ enum MCPTransportTests {
         }, readLimit: 0) == .tooLarge)
         precondition(MCPConnection.readStdin(fd: -1, limit: 16) == .readError(EBADF))
         print("MCP stdin reader: empty, short reads, exact limit, limit+1 cap, invalid UTF-8 and EBADF passed")
+    }
+
+    static func serverVersionChecks() throws {
+        let root = URL(fileURLWithPath: "/tmp").appendingPathComponent("cra-server-version-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        func makeBundle(_ name: String, shortVersion: Any?) throws -> Bundle {
+            let app = root.appendingPathComponent("\(name).app")
+            let contents = app.appendingPathComponent("Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            var info: [String: Any] = [
+                "CFBundleIdentifier": "dk.kildahl.cra.test.\(name)",
+                "CFBundleName": "Cra",
+                "CFBundlePackageType": "APPL",
+                "CFBundleInfoDictionaryVersion": "6.0",
+            ]
+            if let shortVersion {
+                info["CFBundleShortVersionString"] = shortVersion
+            }
+            let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            try data.write(to: contents.appendingPathComponent("Info.plist"))
+            guard let bundle = Bundle(url: app) else {
+                fatalError("Could not open fixture bundle \(app.path)")
+            }
+            return bundle
+        }
+
+        let cases: [(String, Any?, String)] = [
+            ("valid", "2.3.4", "2.3.4"),
+            ("trimmed", "  2.3.4 \n", "2.3.4"),
+            ("missing", nil, "unknown"),
+            ("empty", "", "unknown"),
+            ("whitespace", "   \t\n", "unknown"),
+            ("template", "__VERSION__", "unknown"),
+            ("number", 123, "unknown"),
+        ]
+        for (name, raw, expected) in cases {
+            let bundle = try makeBundle(name, shortVersion: raw)
+            let got = MCPConnection.serverVersion(in: bundle)
+            precondition(got == expected, "bundle \(name): expected \(expected), got \(got)")
+        }
+        print("MCP serverVersion: valid, trimmed, missing, empty, whitespace, template and non-string plist checks passed")
     }
 
     // promise: crash-mcp-bridge-closed-stderr

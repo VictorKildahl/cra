@@ -23,19 +23,20 @@ public final class MCPOnDemand {
         case needsCra(replay: [Data], replayAnswers: [String])
     }
 
-    private let session = MCPSession()
+    private let session: MCPSession
     private var replay: [Data] = []
     private var replayAnswers: [String] = []
     /// The agent's `initialize` as it came, for `craAnswered`.
     private var initialize: Data?
 
-    public convenience init(disabledTools: Set<String>) {
-        self.init(disabledTools: { disabledTools })
+    public convenience init(disabledTools: Set<String>, serverVersion: String = MCPSession.defaultServerVersion) {
+        self.init(disabledTools: { disabledTools }, serverVersion: serverVersion)
     }
 
     /// `disabledTools` is read for each answer: a session outlives the Cra it started with, and the user may turn tools on
     /// or off meanwhile.
-    public init(disabledTools: @escaping () -> Set<String>) {
+    public init(disabledTools: @escaping () -> Set<String>, serverVersion: String = MCPSession.defaultServerVersion) {
+        session = MCPSession(serverVersion: serverVersion)
         session.disabledTools = disabledTools
     }
 

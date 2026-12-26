@@ -613,7 +613,7 @@ extension MCPServer {
         pendingQuit?.cancel(); pendingQuit = nil
         let session = generation
         let peer = MCPPeer.of(socket: client)
-        let protocolSession = MCPSession()
+        let protocolSession = MCPSession(serverVersion: MCPConnection.serverVersion())
         protocolSession.disabledTools = { [weak self] in
             self?.effectiveDisabledTools ?? ["page_evaluate", "page_mock", "browser_headers", "history_search", "browser_repl"]
         }
