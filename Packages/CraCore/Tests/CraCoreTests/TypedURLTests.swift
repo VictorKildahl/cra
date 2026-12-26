@@ -254,4 +254,46 @@ struct TypedURLTests {
         #expect(MobileSuggestions.destination(forTyped: "localhosting.com:3000", engine: .google) == "https://localhosting.com:3000")
     }
 
+    @Test(arguments: [
+        ("127.0.0.1?q=1", "http://127.0.0.1?q=1"),
+        ("127.0.0.1#top", "http://127.0.0.1#top"),
+        ("127.0.0.1?q=1#top", "http://127.0.0.1?q=1#top"),
+        ("127.0.0.1:8080?q=1", "http://127.0.0.1:8080?q=1"),
+        ("127.0.0.1:8080#top", "http://127.0.0.1:8080#top"),
+        ("192.0.2.1?foo=bar", "http://192.0.2.1?foo=bar"),
+        ("127.0.0.1?", "http://127.0.0.1?"),
+        ("127.0.0.1#", "http://127.0.0.1#"),
+        ("0.0.0.0", "http://0.0.0.0"),
+        ("255.255.255.255", "http://255.255.255.255"),
+    ])
+    func ipv4WithQueryFragmentAndBoundaryOctetsAreAddresses(input: String, url: String) {
+        #expect(TypedURL.looksLikeURL(input), "\(input)")
+        #expect(TypedURL.fromInput(input) == url, "\(input)")
+        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == url, "\(input)")
+        #expect(TypedURL.pinnedDestination(input) == url, "\(input)")
+        #expect(MobileSuggestions.destination(forTyped: input, engine: .google) == url, "\(input)")
+    }
+
+    @Test func invalidIPv4OctetsAndSuffixesAreNotIPv4Addresses() {
+        for input in ["999.999.999.999", "256.0.0.1", "192.168.1.256", "300.1.2.3:8080/path", "10.0.0.999?q=1"] {
+            #expect(!TypedURL.looksLikeURL(input), "\(input)")
+            #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == nil, "\(input)")
+            #expect(TypedURL.pinnedDestination(input) == nil, "\(input)")
+            #expect(MobileSuggestions.destination(forTyped: input, engine: .google) == MobileSearch.google.searchURL(input), "\(input)")
+        }
+        for input in ["127.0.0.1?q 1", "127.0.0.1?q\t1", "127.0.0.1:?q", "127.0.0.1@evil.example"] {
+            #expect(!TypedURL.looksLikeURL(input), "\(input)")
+            #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == nil, "\(input)")
+            #expect(TypedURL.pinnedDestination(input) == nil, "\(input)")
+            #expect(MobileSuggestions.destination(forTyped: input, engine: .google) == MobileSearch.google.searchURL(input), "\(input)")
+        }
+        #expect(TypedURL.looksLikeURL("999.999.999.com"))
+        #expect(TypedURL.fromInput("999.999.999.com") == "https://999.999.999.com")
+        #expect(TypedURL.fromInput("1.2.3.4.example.com") == "https://1.2.3.4.example.com")
+        #expect(TypedURL.fromInput("127.0.0.1@evil.example") == "https://127.0.0.1@evil.example")
+        #expect(TypedURL.fromInput("999.999.999.999") == "https://999.999.999.999")
+        #expect(TypedURL.fromInput("999.999.999.999:8080") == "https://999.999.999.999:8080")
+        #expect(TypedURL.fromInput("127.0.0.1:8080?q=1") == "http://127.0.0.1:8080?q=1")
+    }
+
 }

@@ -15,6 +15,15 @@ public enum TypedURL {
         t.range(of: #"^localhost\.?(:\d*)?([/?#].*)?$"#, options: .regularExpression) != nil
     }
 
+    /// A dotted-quad IPv4 address (each octet 0...255), with optional port and path, query or fragment.
+    private static func isIPv4(_ t: String) -> Bool {
+        guard t.range(of: #"^(\d{1,3}\.){3}\d{1,3}(:\d+)?([/?#]\S*)?$"#, options: .regularExpression) != nil else {
+            return false
+        }
+        let host = t.prefix { !"/:?#".contains($0) }
+        return host.split(separator: ".").allSatisfy { UInt8($0) != nil }
+    }
+
     /// The host of "go/docs" or "go/": one word with no dot, then a slash, as a company's link service or intranet has
     /// (#2344). nil for anything else; "24/7" has no letter in its host, so it names none.
     private static func oneWordHost(_ t: String) -> String? {
@@ -44,7 +53,7 @@ public enum TypedURL {
         if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#, options: .regularExpression) != nil { return true }
         if !isLocalhost(t), let host = oneWordHost(t) { return t.hasSuffix("/") || typedHosts().contains(host) }
         if isLocalhost(t) || t.hasPrefix("about:") || t.hasPrefix("view-source:") || t.hasPrefix("data:") || t.hasPrefix("file:") { return true }
-        if t.range(of: #"^(\d{1,3}\.){3}\d{1,3}(:\d+)?(/.*)?$"#, options: .regularExpression) != nil { return true }
+        if isIPv4(t) { return true }
         // host.tld[.][:port][/path|?query|#frag]: Chromium opens a host with a known TLD whatever follows it
         // (autocomplete_input.cc), so "example.com?q=1", "example.com#top" and "example.com." are addresses.
         guard t.range(of: "^" + dottedHost + #"(:\d+)?([/?#]\S*)?$"#, options: .regularExpression) != nil else { return false }
@@ -65,7 +74,7 @@ public enum TypedURL {
         if t.range(of: #"^[a-zA-Z][a-zA-Z0-9+.\-]*://"#, options: .regularExpression) != nil { return t }
         // Before the bare-scheme check: "localhost:3000" is a host and port, not a "localhost:" URL.
         // A one-word host answers on the local network or to an extension, over HTTP (#2344).
-        if isLocalhost(t) || oneWordHost(t) != nil || t.range(of: #"^(\d{1,3}\.){3}\d{1,3}"#, options: .regularExpression) != nil {
+        if isLocalhost(t) || oneWordHost(t) != nil || isIPv4(t) {
             return "http://" + t
         }
         // Before the bare-scheme check: a dotted host and port opens over HTTPS (#1191).
