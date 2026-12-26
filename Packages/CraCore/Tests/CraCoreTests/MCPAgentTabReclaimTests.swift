@@ -251,4 +251,90 @@ struct MCPAgentTabReclaimTests {
         store.revoke(tabID: revoked)
         #expect(!store.isActive(tabID: revoked))
     }
+
+    @Test func protectionResolveMapsAllFlagsAndCombinations() {
+        typealias P = MCPAgentTabReclaim.Protection
+        let cases: [(
+            isBusy: Bool,
+            hasActiveReplRun: Bool,
+            hasHandoff: Bool,
+            hasTransfer: Bool,
+            isSessionStopping: Bool,
+            isObserving: Bool,
+            hasHeaderRules: Bool,
+            expected: P,
+            expectedHard: Bool,
+            expectedRunaway: Bool
+        )] = [
+            (false, false, false, false, false, false, false, [], false, true),
+            (true,  false, false, false, false, false, false, .busy, true, false),
+            (false, true,  false, false, false, false, false, .busy, true, false),
+            (false, false, true,  false, false, false, false, .handoff, true, false),
+            (false, false, false, true,  false, false, false, .transfer, true, false),
+            (false, false, false, false, true,  false, false, .sessionStopping, true, false),
+            (false, false, false, false, false, true,  false, .observing, false, true),
+            (false, false, false, false, false, false, true,  .observing, false, true),
+            (false, false, false, false, false, true,  true,  .observing, false, true),
+            (false, true,  false, false, false, false, true,  [.busy, .observing], true, false),
+            (true,  false, false, true,  false, true,  false, [.busy, .transfer, .observing], true, false),
+            (true,  true,  true,  true,  true,  true,  true,  [.busy, .handoff, .transfer, .sessionStopping, .observing], true, false),
+        ]
+
+        #expect(P.resolve() == [])
+        for c in cases {
+            let actual = P.resolve(
+                isBusy: c.isBusy,
+                hasActiveReplRun: c.hasActiveReplRun,
+                hasHandoff: c.hasHandoff,
+                hasTransfer: c.hasTransfer,
+                isSessionStopping: c.isSessionStopping,
+                isObserving: c.isObserving,
+                hasHeaderRules: c.hasHeaderRules
+            )
+            #expect(actual == c.expected)
+            #expect(actual.isHardProtected == c.expectedHard)
+            #expect(MCPAgentTabReclaim.canReclaimRunaway(actual) == c.expectedRunaway)
+        }
+    }
+
+    @Test func activeReplRunAndHeaderRulesGovernReclaimPolicies() {
+        typealias P = MCPAgentTabReclaim.Protection
+        let replProtection = P.resolve(hasActiveReplRun: true)
+        let headerProtection = P.resolve(hasHeaderRules: true)
+
+        let connRepl = candidate(idle: MCPAgentTabReclaim.idleAfter + 600, protection: replProtection)
+        let keptRepl = candidate(idle: MCPAgentTabReclaim.idleAfter + 600, kept: true, protection: replProtection)
+        let connHeader = candidate(idle: MCPAgentTabReclaim.idleAfter + 600, protection: headerProtection)
+        let keptHeader = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 600, kept: true, protection: headerProtection)
+        let connPlain = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 10)
+        let keptPlain = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 5, kept: true)
+
+        // Idle (30m): active REPL run excluded, header-rule tab ordered last after plain connected tab.
+        let connPlainIdle = candidate(idle: MCPAgentTabReclaim.idleAfter + 10)
+        let idle = MCPAgentTabReclaim.idleVictims(
+            from: [connRepl, keptRepl, connHeader, keptHeader, connPlainIdle],
+            now: now
+        )
+        #expect(idle == [connPlainIdle.id, connHeader.id])
+
+        // Warning pressure (5m): active REPL run and header-rule tabs (both kept and connected) are all skipped.
+        let warning = MCPAgentTabReclaim.pressureVictims(
+            from: [connRepl, keptRepl, connHeader, keptHeader, connPlain, keptPlain],
+            pressure: .warning,
+            now: now
+        )
+        #expect(warning == [connPlain.id, keptPlain.id])
+
+        // Critical pressure (5m): active REPL run stays protected; header-rule tabs are ordered last after plain tabs.
+        let critical = MCPAgentTabReclaim.pressureVictims(
+            from: [connRepl, keptRepl, connHeader, keptHeader, connPlain, keptPlain],
+            pressure: .critical,
+            now: now
+        )
+        #expect(critical == [connPlain.id, keptPlain.id, connHeader.id, keptHeader.id])
+
+        // Runaway (8 GB): active REPL run cannot be reclaimed; header-rule-only tab remains reclaimable.
+        #expect(!MCPAgentTabReclaim.canReclaimRunaway(replProtection))
+        #expect(MCPAgentTabReclaim.canReclaimRunaway(headerProtection))
+    }
 }
