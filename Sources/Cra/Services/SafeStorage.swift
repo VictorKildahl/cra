@@ -43,7 +43,6 @@ enum SafeStorage {
     private static var keyLoaded = false
     private static let mockKey = ChromiumCrypto.key(fromSecret: "mock_password")
     /// Present once the profile is encrypted with the Keychain secret.
-    private static var marker: URL { AppPaths.chromiumCache.appendingPathComponent(markerName) }
     static let markerName = "Cra Safe Storage"
     private static let metaKey = "cra_safe_storage"
     private static let databases = ["Cookies", "Extension Cookies", "Safe Browsing Cookies", "Login Data",
@@ -52,6 +51,14 @@ enum SafeStorage {
     /// Called from main.swift before Chromium starts. Only migrates when `profileIsFree`
     /// (no other Cra has the databases open).
     static func prepare(profileIsFree: Bool) {
+        prepare(profileIsFree: profileIsFree,
+                root: AppPaths.chromiumCache,
+                canMigrate: { isSignedByTeam && frameworkUsesCraItem },
+                readSecret: { keychainSecret() })
+    }
+
+    static func prepare(profileIsFree: Bool, root: URL, canMigrate: () -> Bool, readSecret: () -> String?) {
+        let marker = root.appendingPathComponent(markerName)
         if FileManager.default.fileExists(atPath: marker.path) {
             // Defer Keychain lookup and PBKDF2 until a credential importer reads `key`.
             keyLock.lock()
@@ -68,16 +75,18 @@ enum SafeStorage {
         loadedKey = mockKey
         keyLoaded = true
         keyLock.unlock()
-        guard profileIsFree, isSignedByTeam, frameworkUsesCraItem, let secret = keychainSecret() else { return }
+        guard profileIsFree, canMigrate(), let secret = readSecret() else { return }
         let newKey = ChromiumCrypto.key(fromSecret: secret)
-        guard migrate(to: newKey) else { return }
-        try? FileManager.default.createDirectory(at: AppPaths.chromiumCache, withIntermediateDirectories: true)
-        guard FileManager.default.createFile(atPath: marker.path, contents: Data()) else { return }
+        guard migrate(to: newKey, in: root) else { return }
         keyLock.lock()
         usesKeychain = true
         loadedKey = newKey
         keyLoaded = true
         keyLock.unlock()
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if !FileManager.default.createFile(atPath: marker.path, contents: Data()) {
+            NSLog("Cra: could not create the \(markerName) marker at \(marker.path)")
+        }
     }
 
     /// The item's secret, made the way Chromium makes one (16 random bytes, base64) when
@@ -134,11 +143,25 @@ enum SafeStorage {
     /// rows. All databases commit together or none does. Each one notes it in its meta
     /// table in the same transaction, so a later run never encrypts a value twice (a
     /// wrong key "decrypts" about once in 256, which tells nothing).
-    private static func migrate(to newKey: Data) -> Bool {
+    private static func rollbackAll(_ open: [OpaquePointer]) {
+        for db in open where sqlite3_get_autocommit(db) == 0 {
+            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+        }
+    }
+
+    static func migrate(to newKey: Data, in root: URL = AppPaths.chromiumCache) -> Bool {
         let fm = FileManager.default
-        let root = AppPaths.chromiumCache
+        let entries: [String]
+        do {
+            entries = try fm.contentsOfDirectory(atPath: root.path)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            entries = []
+        } catch {
+            NSLog("Cra: could not list profiles in \(root.path): \(error.localizedDescription)")
+            return false
+        }
         // A tab container's folder keeps cookies and passwords too (#1535).
-        let profiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).filter(ChromiumProfileFolder.holdsSiteData)
+        let profiles = entries.filter(ChromiumProfileFolder.holdsSiteData)
         var open: [OpaquePointer] = []
         defer { open.forEach { sqlite3_close($0) } }
         var count = 0
@@ -150,31 +173,53 @@ enum SafeStorage {
                 guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
                     sqlite3_close(db)
                     NSLog("Cra: could not open \(profile)/\(name) to re-encrypt it")
+                    rollbackAll(open)
                     return false
                 }
-                sqlite3_busy_timeout(db, 500)
-                let hasMeta = !SQLite.rows(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").isEmpty
-                if hasMeta, !SQLite.rows(db, "SELECT 1 FROM meta WHERE key = '\(metaKey)'").isEmpty {
-                    sqlite3_close(db)
-                    continue
-                }
                 open.append(db)
-                guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK,
-                      let n = reencrypt(db, from: mockKey, to: newKey),
+                sqlite3_busy_timeout(db, 500)
+                guard sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
+                    NSLog("Cra: could not lock \(profile)/\(name) to re-encrypt it: \(String(cString: sqlite3_errmsg(db)))")
+                    rollbackAll(open)
+                    return false
+                }
+                let metaTable = SQLite.read(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'")
+                guard metaTable.complete else {
+                    NSLog("Cra: could not read schema of \(profile)/\(name): \(String(cString: sqlite3_errmsg(db)))")
+                    rollbackAll(open)
+                    return false
+                }
+                let hasMeta = !metaTable.rows.isEmpty
+                if hasMeta {
+                    let markerRow = SQLite.read(db, "SELECT 1 FROM meta WHERE key = '\(metaKey)'")
+                    guard markerRow.complete else {
+                        NSLog("Cra: could not read migration marker in \(profile)/\(name): \(String(cString: sqlite3_errmsg(db)))")
+                        rollbackAll(open)
+                        return false
+                    }
+                    if !markerRow.rows.isEmpty {
+                        sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+                        open.removeLast()
+                        sqlite3_close(db)
+                        continue
+                    }
+                }
+                guard let n = reencrypt(db, from: mockKey, to: newKey),
                       !hasMeta || sqlite3_exec(db, "INSERT INTO meta (key, value) VALUES ('\(metaKey)', 'keychain')", nil, nil, nil) == SQLITE_OK else {
-                    NSLog("Cra: could not re-encrypt \(profile)/\(name)")
-                    open.forEach { sqlite3_exec($0, "ROLLBACK", nil, nil, nil) }
+                    NSLog("Cra: could not re-encrypt \(profile)/\(name): \(String(cString: sqlite3_errmsg(db)))")
+                    rollbackAll(open)
                     return false
                 }
                 count += n
             }
         }
         guard CredentialImport.reencryptPending(from: mockKey, to: newKey) else {
-            open.forEach { sqlite3_exec($0, "ROLLBACK", nil, nil, nil) }
+            rollbackAll(open)
             return false
         }
         for db in open where sqlite3_exec(db, "COMMIT", nil, nil, nil) != SQLITE_OK {
             NSLog("Cra: committing re-encrypted values failed: \(String(cString: sqlite3_errmsg(db)))")
+            rollbackAll(open)
             return false
         }
         NSLog("Cra: moved \(count) encrypted values to the \(service) Keychain item")
@@ -182,20 +227,27 @@ enum SafeStorage {
     }
 
     /// Every BLOB that decrypts with `old`, in every table. Returns the number changed.
-    private static func reencrypt(_ db: OpaquePointer, from old: Data, to new: Data) -> Int? {
+    static func reencrypt(_ db: OpaquePointer, from old: Data, to new: Data) -> Int? {
         var changed = 0
-        let tables = SQLite.rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-            .compactMap { $0["name"] as? String }
+        // Skip WITHOUT ROWID, view, virtual, and shadow tables; Chromium keeps no encrypted values in those.
+        let tableResult = SQLite.read(db, "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND wr = 0 AND name NOT LIKE 'sqlite_%'")
+        guard tableResult.complete else { return nil }
+        let tables = tableResult.rows.compactMap { $0["name"] as? String }
         for table in tables {
-            let columns = SQLite.rows(db, "SELECT name FROM pragma_table_info('\(table)')").compactMap { $0["name"] as? String }
+            let escapedPragma = table.replacingOccurrences(of: "'", with: "''")
+            let columnResult = SQLite.read(db, "SELECT name FROM pragma_table_info('\(escapedPragma)')")
+            guard columnResult.complete else { return nil }
+            let columns = columnResult.rows.compactMap { $0["name"] as? String }
+            let quotedTable = table.replacingOccurrences(of: "\"", with: "\"\"")
             for column in columns {
-                // WITHOUT ROWID tables have no rowid; Chromium keeps no encrypted values in those.
-                let rows = SQLite.rows(db, "SELECT rowid AS r, \"\(column)\" AS v FROM \"\(table)\" WHERE typeof(\"\(column)\") = 'blob' AND substr(\"\(column)\", 1, 3) = X'763130'")
-                for row in rows {
+                let quotedColumn = column.replacingOccurrences(of: "\"", with: "\"\"")
+                let rowResult = SQLite.read(db, "SELECT rowid AS r, \"\(quotedColumn)\" AS v FROM \"\(quotedTable)\" WHERE typeof(\"\(quotedColumn)\") = 'blob' AND substr(\"\(quotedColumn)\", 1, 3) = X'763130'")
+                guard rowResult.complete else { return nil }
+                for row in rowResult.rows {
                     guard let rowid = row["r"] as? Int64, let blob = row["v"] as? Data,
                           let plain = ChromiumCrypto.decrypt(blob, key: old) else { continue }
                     var stmt: OpaquePointer?
-                    guard sqlite3_prepare_v2(db, "UPDATE \"\(table)\" SET \"\(column)\" = ? WHERE rowid = ?", -1, &stmt, nil) == SQLITE_OK else { return nil }
+                    guard sqlite3_prepare_v2(db, "UPDATE \"\(quotedTable)\" SET \"\(quotedColumn)\" = ? WHERE rowid = ?", -1, &stmt, nil) == SQLITE_OK else { return nil }
                     SQLite.bind(stmt, [ChromiumCrypto.encrypt(plain, key: new), rowid])
                     let done = sqlite3_step(stmt) == SQLITE_DONE
                     sqlite3_finalize(stmt)
