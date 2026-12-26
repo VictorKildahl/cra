@@ -800,4 +800,302 @@ struct SidebarMergeTests {
         renamedThere.defaultProfileName = "Home"
         #expect(SidebarMerge.merge(base: f.doc, local: retitled(f.first.id, "Mine", f.doc), remote: renamedThere).defaultProfileName == "Home")
     }
+
+    private func treeIntegrityProblems(_ doc: SidebarDocument, allowDetached: Bool = false) -> [String] {
+        let all = Dictionary(doc.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let containers = Set(doc.spaces.flatMap { [$0.favoritesContainerID, $0.pinnedContainerID, $0.todayContainerID] })
+        func name(_ id: UUID) -> String { String(id.uuidString.prefix(8)) }
+        var problems: [String] = []
+        var listedBy: [UUID: UUID] = [:]
+        for (id, it) in all {
+            for c in it.children {
+                if let other = listedBy[c], other != id { problems.append("\(name(c)) is listed by both \(name(other)) and \(name(id))") }
+                listedBy[c] = id
+                guard let child = all[c] else { problems.append("\(name(id)) lists missing item \(name(c))"); continue }
+                if child.parentID != id { problems.append("\(name(c)) is listed by \(name(id)) but points at \(child.parentID.map(name) ?? "nothing")") }
+            }
+            if Set(it.children).count != it.children.count { problems.append("\(name(id)) lists a child twice") }
+            if it.isSplit, it.children.filter({ all[$0]?.isTab == true }).count < 2 {
+                problems.append("split \(name(id)) has fewer than 2 panes")
+            }
+        }
+        for (id, it) in all {
+            if let p = it.parentID {
+                if all[p] == nil { problems.append("\(name(id)) points at missing parent \(name(p))") }
+                else if listedBy[id] == nil { problems.append("\(name(id)) is not listed by its parent \(name(p))") }
+            } else if it.container == nil && !allowDetached {
+                problems.append("\(name(id)) hangs under nothing")
+            }
+            var seen: Set<UUID> = [id]
+            var up = it.parentID
+            var root = id
+            var hitCycle = false
+            while let p = up {
+                guard seen.insert(p).inserted else {
+                    problems.append("\(name(id)) is inside its own subtree")
+                    hitCycle = true
+                    break
+                }
+                root = p
+                up = all[p]?.parentID
+            }
+            if !hitCycle && !allowDetached && it.container == nil && !containers.contains(root) {
+                problems.append("\(name(id)) does not reach a space container")
+            }
+        }
+        return problems.sorted()
+    }
+
+    private func moved(_ id: UUID, under newParent: UUID, in doc: SidebarDocument) -> SidebarDocument {
+        var d = doc
+        let oldParent = d.items.first { $0.id == id }?.parentID
+        d.items = d.items.map { it in
+            var it = it
+            if it.id == oldParent { it.children.removeAll { $0 == id } }
+            if it.id == newParent, !it.children.contains(id) { it.children.append(id) }
+            if it.id == id { it.parentID = newParent }
+            return it
+        }
+        return d
+    }
+
+    private func twoFolderBase() -> (doc: SidebarDocument, pinned: UUID, f1: SidebarItem, f2: SidebarItem, t1: SidebarItem, t2: SidebarItem) {
+        var doc = SidebarDocument.fresh()
+        let pinned = doc.spaces[0].pinnedContainerID
+        var f1 = SidebarItem.folder("F1", parent: pinned)
+        var f2 = SidebarItem.folder("F2", parent: pinned)
+        let t1 = SidebarItem.tab("https://example.com/1", title: "T1", parent: f1.id)
+        let t2 = SidebarItem.tab("https://example.com/2", title: "T2", parent: f2.id)
+        f1.children = [t1.id]
+        f2.children = [t2.id]
+        doc.items += [f1, f2, t1, t2]
+        doc.items = doc.items.map { it in
+            var it = it
+            if it.id == pinned { it.children = [f1.id, f2.id] }
+            return it
+        }
+        return (doc, pinned, f1, f2, t1, t2)
+    }
+
+    /// Both Macs concurrently move two sibling folders inside each other: without cycle breaking,
+    /// both vanish from their container into a detached F1 <-> F2 cycle.
+    @Test func concurrentCrossMoveBreaksCycleAndKeepsRemoteMove() {
+        let s = twoFolderBase()
+        let local = moved(s.f1.id, under: s.f2.id, in: s.doc)
+        let remote = moved(s.f2.id, under: s.f1.id, in: s.doc)
+        let merged = SidebarMerge.merge(base: s.doc, local: local, remote: remote)
+        #expect(treeIntegrityProblems(merged).isEmpty)
+        #expect(item(s.f1.id, in: merged)?.parentID == s.pinned)
+        #expect(item(s.f2.id, in: merged)?.parentID == s.f1.id)
+        #expect(item(s.pinned, in: merged)?.children == [s.f1.id])
+        #expect(item(s.f1.id, in: merged)?.children == [s.t1.id, s.f2.id])
+        #expect(item(s.f2.id, in: merged)?.children == [s.t2.id])
+        #expect(item(s.t1.id, in: merged)?.parentID == s.f1.id)
+        #expect(item(s.t2.id, in: merged)?.parentID == s.f2.id)
+    }
+
+    @Test func concurrentCrossMoveMirrorBreaksCycleAndKeepsRemoteMove() {
+        let s = twoFolderBase()
+        let local = moved(s.f2.id, under: s.f1.id, in: s.doc)
+        let remote = moved(s.f1.id, under: s.f2.id, in: s.doc)
+        let merged = SidebarMerge.merge(base: s.doc, local: local, remote: remote)
+        #expect(treeIntegrityProblems(merged).isEmpty)
+        #expect(item(s.f2.id, in: merged)?.parentID == s.pinned)
+        #expect(item(s.f1.id, in: merged)?.parentID == s.f2.id)
+        #expect(item(s.pinned, in: merged)?.children == [s.f2.id])
+        #expect(item(s.f2.id, in: merged)?.children == [s.t2.id, s.f1.id])
+        #expect(item(s.f1.id, in: merged)?.children == [s.t1.id])
+        #expect(item(s.t1.id, in: merged)?.parentID == s.f1.id)
+        #expect(item(s.t2.id, in: merged)?.parentID == s.f2.id)
+    }
+
+    @Test func concurrentThreeNodeCycleBreaksDeterministically() {
+        let s = twoFolderBase()
+        var f3 = SidebarItem.folder("F3", parent: s.pinned)
+        let t3 = SidebarItem.tab("https://example.com/3", title: "T3", parent: f3.id)
+        f3.children = [t3.id]
+        let base = added(t3, under: f3.id, added(f3, under: s.pinned, s.doc))
+
+        let local = moved(s.f1.id, under: s.f2.id, in: base)
+        let remote = moved(f3.id, under: s.f1.id, in: moved(s.f2.id, under: f3.id, in: base))
+        let merged = SidebarMerge.merge(base: base, local: local, remote: remote)
+        #expect(treeIntegrityProblems(merged).isEmpty)
+        #expect(item(s.f1.id, in: merged)?.parentID == s.pinned)
+        #expect(item(s.f2.id, in: merged)?.parentID == f3.id)
+        #expect(item(f3.id, in: merged)?.parentID == s.f1.id)
+        #expect(ids(merged).isSuperset(of: [s.f1.id, s.f2.id, f3.id, s.t1.id, s.t2.id, t3.id]))
+
+        // Two local moves vs one remote move: remote's move survives, and result is deterministic.
+        let localTwo = moved(s.f2.id, under: f3.id, in: moved(s.f1.id, under: s.f2.id, in: base))
+        let remoteOne = moved(f3.id, under: s.f1.id, in: base)
+        let mergedTwo = SidebarMerge.merge(base: base, local: localTwo, remote: remoteOne)
+        let mergedTwoAgain = SidebarMerge.merge(base: base, local: localTwo, remote: remoteOne)
+        #expect(treeIntegrityProblems(mergedTwo).isEmpty)
+        #expect(item(f3.id, in: mergedTwo)?.parentID == s.f1.id)
+        #expect(mergedTwo == mergedTwoAgain)
+    }
+
+    @Test func concurrentCycleWithDeletedBaseParentFallsBackToSurvivingAncestor() {
+        var doc = SidebarDocument.fresh()
+        let space2Doc = SidebarDocument.fresh()
+        let space2 = space2Doc.spaces[0]
+        doc.spaces.append(space2)
+        doc.spaceOrder.append(space2.id)
+        doc.items += space2Doc.items
+        let space1Pinned = doc.spaces[0].pinnedContainerID
+        let space2Pinned = space2.pinnedContainerID
+
+        var outer = SidebarItem.folder("Outer", parent: space2Pinned)
+        var inner = SidebarItem.folder("Inner", parent: outer.id)
+        var f1 = SidebarItem.folder("F1", parent: inner.id)
+        var f2 = SidebarItem.folder("F2", parent: space1Pinned)
+        let t1 = SidebarItem.tab("https://example.com/1", title: "T1", parent: f1.id)
+        let t2 = SidebarItem.tab("https://example.com/2", title: "T2", parent: f2.id)
+        f1.children = [t1.id]
+        f2.children = [t2.id]
+        inner.children = [f1.id]
+        outer.children = [inner.id]
+        doc.items += [outer, inner, f1, f2, t1, t2]
+        doc.items = doc.items.map { it in
+            var it = it
+            if it.id == space2Pinned { it.children = [outer.id] }
+            if it.id == space1Pinned { it.children = [f2.id] }
+            return it
+        }
+
+        // Local moves F1 under F2; remote moves F2 under F1 and deletes Inner (leaving Outer).
+        let local = moved(f1.id, under: f2.id, in: doc)
+        let remote = without(inner.id, moved(f2.id, under: f1.id, in: doc))
+        let merged = SidebarMerge.merge(base: doc, local: local, remote: remote)
+        #expect(treeIntegrityProblems(merged).isEmpty)
+        #expect(item(inner.id, in: merged) == nil)
+        #expect(item(f1.id, in: merged)?.parentID == outer.id)
+        #expect(item(f2.id, in: merged)?.parentID == f1.id)
+        #expect(item(outer.id, in: merged)?.children == [f1.id])
+        #expect(item(t1.id, in: merged)?.parentID == f1.id)
+        #expect(item(t2.id, in: merged)?.parentID == f2.id)
+    }
+
+    @Test func selfCycleOrphanCycleAndCorruptedRemoteTerminateWithoutCycles() {
+        // Self-cycle in remote with no base: falls back to local's safe parent.
+        let s = twoFolderBase()
+        var selfCycleRemote = s.doc
+        selfCycleRemote.items = selfCycleRemote.items.map { it in
+            var it = it
+            if it.id == s.f1.id { it.parentID = s.f1.id; it.children.append(s.f1.id) }
+            return it
+        }
+        let selfMerged = SidebarMerge.mergeWithoutBase(local: s.doc, remote: selfCycleRemote)
+        #expect(treeIntegrityProblems(selfMerged).isEmpty)
+        #expect(item(s.f1.id, in: selfMerged)?.parentID == s.pinned)
+        #expect(item(s.t1.id, in: selfMerged)?.parentID == s.f1.id)
+
+        // Two-node cycle in remote with no base.
+        var twoCycleRemote = s.doc
+        twoCycleRemote.items = twoCycleRemote.items.map { it in
+            var it = it
+            if it.id == s.f1.id { it.parentID = s.f2.id }
+            if it.id == s.f2.id { it.parentID = s.f1.id }
+            return it
+        }
+        let twoMerged = SidebarMerge.mergeWithoutBase(local: s.doc, remote: twoCycleRemote)
+        #expect(treeIntegrityProblems(twoMerged).isEmpty)
+        #expect(ids(twoMerged).isSuperset(of: [s.f1.id, s.f2.id, s.t1.id, s.t2.id]))
+
+        // Self-cycle present in base/local/remote with no surviving ancestor: clears parentID for repair().
+        var detachedBase = s.doc
+        detachedBase.items = detachedBase.items.map { it in
+            var it = it
+            if it.id == s.pinned { it.children = [] }
+            if it.id == s.f1.id { it.parentID = s.f1.id }
+            return it
+        }
+        let detachedMerged = SidebarMerge.merge(base: detachedBase, local: detachedBase, remote: detachedBase)
+        let detachedProblems = treeIntegrityProblems(detachedMerged, allowDetached: true)
+        #expect(detachedProblems.isEmpty)
+        #expect(item(s.f1.id, in: detachedMerged)?.parentID == nil)
+        #expect(item(s.t1.id, in: detachedMerged)?.parentID == s.f1.id)
+
+        // Orphan reparenting creates a cycle: F2 points at deleted A whose base parent is F1,
+        // while remote moved F1 under F2.
+        let deletedA = SidebarItem.folder("DeletedA", parent: s.f1.id)
+        var orphanBase = s.doc
+        orphanBase.items.append(deletedA)
+        orphanBase.items = orphanBase.items.map { it in
+            var it = it
+            if it.id == s.f1.id { it.children.append(deletedA.id) }
+            return it
+        }
+        var orphanLocal = without(deletedA.id, orphanBase)
+        orphanLocal.items = orphanLocal.items.map { it in
+            var it = it
+            if it.id == s.f2.id { it.parentID = deletedA.id }
+            return it
+        }
+        let orphanRemote = without(deletedA.id, moved(s.f1.id, under: s.f2.id, in: orphanBase))
+        let orphanMerged = SidebarMerge.merge(base: orphanBase, local: orphanLocal, remote: orphanRemote)
+        #expect(treeIntegrityProblems(orphanMerged).isEmpty)
+        #expect(ids(orphanMerged).isSuperset(of: [s.f1.id, s.f2.id, s.t1.id, s.t2.id]))
+
+        // Corrupted remote makes F2 -> F1 when base was pinned -> F2 -> F1.
+        let nestedBase = moved(s.f1.id, under: s.f2.id, in: s.doc)
+        var corruptRemote = nestedBase
+        corruptRemote.items = corruptRemote.items.map { it in
+            var it = it
+            if it.id == s.f2.id { it.parentID = s.f1.id }
+            return it
+        }
+        let corruptMerged = SidebarMerge.merge(base: nestedBase, local: nestedBase, remote: corruptRemote)
+        #expect(treeIntegrityProblems(corruptMerged).isEmpty)
+        #expect(item(s.f2.id, in: corruptMerged)?.parentID == s.pinned)
+        #expect(item(s.f1.id, in: corruptMerged)?.parentID == s.f2.id)
+
+        // Two disjoint concurrent cycles in the same merge both break cleanly.
+        var g1 = SidebarItem.folder("G1", parent: s.pinned)
+        var g2 = SidebarItem.folder("G2", parent: s.pinned)
+        let tg1 = SidebarItem.tab("https://example.com/g1", title: "TG1", parent: g1.id)
+        let tg2 = SidebarItem.tab("https://example.com/g2", title: "TG2", parent: g2.id)
+        g1.children = [tg1.id]
+        g2.children = [tg2.id]
+        let disjointBase = added(tg2, under: g2.id, added(tg1, under: g1.id, added(g2, under: s.pinned, added(g1, under: s.pinned, s.doc))))
+        let disjointLocal = moved(g1.id, under: g2.id, in: moved(s.f1.id, under: s.f2.id, in: disjointBase))
+        let disjointRemote = moved(g2.id, under: g1.id, in: moved(s.f2.id, under: s.f1.id, in: disjointBase))
+        let disjointMerged = SidebarMerge.merge(base: disjointBase, local: disjointLocal, remote: disjointRemote)
+        #expect(treeIntegrityProblems(disjointMerged).isEmpty)
+        #expect(item(s.f1.id, in: disjointMerged)?.parentID == s.pinned)
+        #expect(item(s.f2.id, in: disjointMerged)?.parentID == s.f1.id)
+        #expect(item(g1.id, in: disjointMerged)?.parentID == s.pinned)
+        #expect(item(g2.id, in: disjointMerged)?.parentID == g1.id)
+
+        // Deep chain (> 64 folders) ending in a concurrent cross-move cycle still breaks cleanly.
+        var deepBase = SidebarDocument.fresh()
+        let deepPinned = deepBase.spaces[0].pinnedContainerID
+        var prev = deepPinned
+        for i in 0..<70 {
+            let folder = SidebarItem.folder("D\(i)", parent: prev)
+            deepBase = added(folder, under: prev, deepBase)
+            prev = folder.id
+        }
+        let d1 = SidebarItem.folder("Leaf1", parent: prev)
+        let d2 = SidebarItem.folder("Leaf2", parent: prev)
+        deepBase = added(d2, under: prev, added(d1, under: prev, deepBase))
+        let deepLocal = moved(d1.id, under: d2.id, in: deepBase)
+        let deepRemote = moved(d2.id, under: d1.id, in: deepBase)
+        let deepMerged = SidebarMerge.merge(base: deepBase, local: deepLocal, remote: deepRemote)
+        #expect(treeIntegrityProblems(deepMerged).isEmpty)
+        #expect(item(d1.id, in: deepMerged)?.parentID == prev)
+        #expect(item(d2.id, in: deepMerged)?.parentID == d1.id)
+
+        // Corrupted container parent forming a cycle with a folder clears the container's parentID.
+        var corruptContainerRemote = s.doc
+        corruptContainerRemote.items = corruptContainerRemote.items.map { it in
+            var it = it
+            if it.id == s.pinned { it.parentID = s.f1.id }
+            return it
+        }
+        let corruptContainerMerged = SidebarMerge.merge(base: s.doc, local: s.doc, remote: corruptContainerRemote)
+        #expect(treeIntegrityProblems(corruptContainerMerged).isEmpty)
+        #expect(item(s.pinned, in: corruptContainerMerged)?.parentID == nil)
+        #expect(item(s.f1.id, in: corruptContainerMerged)?.parentID == s.pinned)
+    }
 }
