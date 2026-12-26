@@ -193,8 +193,8 @@ def clean_profiles(label, count):
 def cra_pids():
     found = subprocess.run(["pgrep", "-f", str(executable)], capture_output=True, text=True).stdout.split()
     mine = {str(c.proc.pid) for c in clients}
-    return [pid for pid in found if pid not in mine and "--mcp" not in
-            subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout]
+    # Nor the filter lists' helper (ChromiumFilterLists), which a Cra runs from its own program for a moment as it starts.
+    return [pid for pid in found if pid not in mine and still_ours(pid)]
 
 # The Cra processes this test started (launched, or opened by a bridge while no other Cra ran): the only ones it stops.
 ours = set()
@@ -202,7 +202,7 @@ ours = set()
 def still_ours(pid):
     """A pid this test started that is still that Cra, not a process that got its number since."""
     args = subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout
-    return str(executable) in args and "--mcp" not in args
+    return str(executable) in args and "--mcp" not in args and "chrome-extension://" not in args
 
 def defaults(*arguments):
     return subprocess.run(["defaults", *arguments], capture_output=True, text=True)
