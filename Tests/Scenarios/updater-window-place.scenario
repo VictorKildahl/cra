@@ -1,11 +1,32 @@
 # Check for Updates… opens centred over the browser window, also after it was dragged and closed, and keeps its middle
 # when the offer's notes column comes and goes (PR #2749). It used to open wherever it was last left, and grew from a
 # corner.
-cra://debug?updaterPlace=place
-wait 7
-expect-log updater place place: opened, -?[01],-?[01] from the browser window's middle, 270 wide
-expect-log updater place place: grown, -?[01],-?[01] from the browser window's middle, (6[5-9][0-9]|7[0-4][0-9]) wide
-expect-log updater place place: dragged, (59|60|61),(39|40|41) from
-expect-log updater place place: shown while open, (59|60|61),(39|40|41) from
-expect-log updater place place: shrunk, (59|60|61),(39|40|41) from the browser window's middle, 270 wide
-expect-log updater place place: opened again, -?[01],-?[01] from the browser window's middle, 270 wide
+cra://debug?updaterPlace=x&step=checking
+cra://debug?updaterPlace=x&step=show
+until-log cra://debug?updaterPlace=opened updater place opened: -?[01],-?[01] from the browser window's middle, 270 wide
+cra://debug?updaterPlace=x&step=offer
+until-log cra://debug?updaterPlace=grown updater place grown: -?[01],-?[01] from the browser window's middle, (6[5-9][0-9]|7[0-4][0-9]) wide
+cra://debug?updaterPlace=x&step=drag
+until-log cra://debug?updaterPlace=dragged updater place dragged: (59|60|61),(39|40|41) from the browser window's middle, (6[5-9][0-9]|7[0-4][0-9]) wide
+cra://debug?updaterPlace=x&step=show
+until-log cra://debug?updaterPlace=shown updater place shown: (59|60|61),(39|40|41) from the browser window's middle, (6[5-9][0-9]|7[0-4][0-9]) wide
+cra://debug?updaterPlace=x&step=checking
+until-log cra://debug?updaterPlace=shrunk updater place shrunk: (59|60|61),(39|40|41) from the browser window's middle, 270 wide
+cra://debug?updaterPlace=x&step=close
+cra://debug?updaterPlace=x&step=checking
+cra://debug?updaterPlace=x&step=show
+until-log cra://debug?updaterPlace=again updater place again: -?[01],-?[01] from the browser window's middle, 270 wide
+cra://debug?updaterPlace=x&step=close
+
+# With no browser window it opens in the middle of the screen. A drag before the offer arrives counts there too.
+cra://action/closeWindow
+wait 2
+cra://debug?updaterPlace=x&step=checking
+cra://debug?updaterPlace=x&step=show
+until-log cra://debug?updaterPlace=alone updater place alone: 0,0 from where it opened, 270 wide
+cra://debug?updaterPlace=x&step=drag
+cra://debug?updaterPlace=x&step=offer
+until-log cra://debug?updaterPlace=alone-grown updater place alone-grown: (59|60|61),(39|40|41) from where it opened, (6[5-9][0-9]|7[0-4][0-9]) wide
+cra://debug?updaterPlace=x&step=checking
+until-log cra://debug?updaterPlace=alone-shrunk updater place alone-shrunk: (59|60|61),(39|40|41) from where it opened, 270 wide
+cra://debug?updaterPlace=x&step=close

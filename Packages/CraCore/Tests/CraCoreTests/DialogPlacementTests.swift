@@ -39,4 +39,55 @@ struct DialogPlacementTests {
         #expect(right.contains(f))
         #expect(f.midX == browser.midX)
     }
+
+    // MARK: The middle it keeps
+
+    private let wide = CGSize(width: 692, height: 342)
+    private func middle(_ origin: CGPoint?, _ size: CGSize) throws -> CGPoint {
+        let at = try #require(origin)
+        return CGPoint(x: at.x + size.width / 2, y: at.y + size.height / 2)
+    }
+
+    @Test func growingAndShrinkingKeepTheMiddle() throws {
+        var kept = KeptMiddle()
+        kept.opened(at: CGRect(origin: CGPoint(x: 1000, y: 700), size: updater))
+        #expect(try middle(kept.resized(to: wide, within: visible), wide) == CGPoint(x: 1135, y: 871))
+        #expect(try middle(kept.resized(to: updater, within: visible), updater) == CGPoint(x: 1135, y: 871))
+    }
+
+    @Test func aDragMovesTheMiddleAlsoBeforeTheFirstNewSize() throws {
+        var kept = KeptMiddle()
+        kept.opened(at: CGRect(origin: CGPoint(x: 1000, y: 700), size: updater))
+        kept.moved(to: CGRect(origin: CGPoint(x: 1060, y: 740), size: updater))
+        #expect(try middle(kept.resized(to: wide, within: visible), wide) == CGPoint(x: 1195, y: 911))
+    }
+
+    @Test func aMoveThatComesWithANewSizeIsNoDrag() throws {
+        var kept = KeptMiddle()
+        kept.opened(at: CGRect(origin: CGPoint(x: 1000, y: 700), size: updater))
+        kept.moved(to: CGRect(origin: CGPoint(x: 1000, y: 500), size: wide))
+        #expect(kept.middle == CGPoint(x: 1135, y: 871))
+    }
+
+    @Test func atTheEdgeItStaysOnScreenAndGoesBackToItsMiddle() throws {
+        var kept = KeptMiddle()
+        kept.opened(at: CGRect(origin: CGPoint(x: 10, y: 700), size: updater))
+        #expect(kept.resized(to: wide, within: visible)?.x == visible.minX)
+        #expect(try middle(kept.resized(to: updater, within: visible), updater) == CGPoint(x: 145, y: 871))
+    }
+
+    @Test func beforeItOpenedThereIsNothingToKeep() {
+        var kept = KeptMiddle()
+        kept.moved(to: CGRect(origin: .zero, size: .zero))
+        #expect(kept.middle == nil)
+        #expect(kept.resized(to: wide, within: visible) == nil)
+    }
+
+    @Test func openingItAgainForgetsTheDrag() {
+        var kept = KeptMiddle()
+        kept.opened(at: CGRect(origin: CGPoint(x: 1000, y: 700), size: updater))
+        kept.moved(to: CGRect(origin: CGPoint(x: 1060, y: 740), size: updater))
+        kept.opened(at: CGRect(origin: CGPoint(x: 1000, y: 700), size: updater))
+        #expect(kept.middle == CGPoint(x: 1135, y: 871))
+    }
 }
