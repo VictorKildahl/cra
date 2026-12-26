@@ -178,11 +178,71 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         loadWithData(or: fallback).value
     }
 
+    // Set before a protected load returns, checked by every save.
+    private var writesBlocked = false
+
+    /// Only the sidebar opts in. A read failure isn't a decode failure: never replace an
+    /// inaccessible file with fresh state. A missing file, including an intentional reset, starts fresh.
+    func loadProtectingBackup(or fallback: () -> T, read: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> (value: T, backup: T?) {
+        let data: Data
+        do { data = try read(url) }
+        catch {
+            if !Self.missing(error) { blockWrites(error) }
+            return (fallback(), nil)
+        }
+        do { return (try decode(data), nil) }
+        catch {
+            let fm = FileManager.default
+            var destination = url.appendingPathExtension("corrupt")
+            if fm.fileExists(atPath: destination.path) { destination = destination.appendingPathExtension(UUID().uuidString) }
+            do {
+                let saved = try preserveBackup(read: read)
+                try fm.moveItem(at: url, to: destination)
+                CraLog.fault("\(url.lastPathComponent) unreadable, set aside as \(destination.lastPathComponent): \(error)")
+                return (fallback(), saved)
+            } catch {
+                blockWrites(error)
+                return (fallback(), nil)
+            }
+        }
+    }
+
+    /// Protect the backup *before* moving the primary. An interruption can then be retried.
+    private func preserveBackup(read: (URL) throws -> Data) throws -> T? {
+        let backup = url.appendingPathExtension("bak")
+        let bytes: Data
+        do { bytes = try read(backup) }
+        catch where Self.missing(error) { return nil }
+        guard let value = try? decoder.decode(T.self, from: bytes) else { return nil }
+        // A second normal save replaces .bak, even after a fresh start. Keep the validated
+        // bytes outside that rotation. A second incident must not clobber the first one.
+        var recovery = url.appendingPathExtension("recovery")
+        if FileManager.default.fileExists(atPath: recovery.path) {
+            if (try? Data(contentsOf: recovery)) == bytes { return value }
+            recovery = recovery.appendingPathExtension(UUID().uuidString)
+        }
+        try bytes.write(to: recovery, options: .withoutOverwriting)
+        return value
+    }
+
+    private static func missing(_ error: Error) -> Bool {
+        (error as? CocoaError)?.code == .fileReadNoSuchFile || (error as? POSIXError)?.code == .ENOENT
+    }
+
+    private func blockWrites(_ error: Error) {
+        lock.withLock { writesBlocked = true }
+        CraLog.fault("\(url.lastPathComponent) saves suspended to protect unreadable data: \(error.localizedDescription)")
+    }
+
+    private func decode(_ data: Data) throws -> T {
+        try Perf.time(.jsonLoad) { try decoder.decode(T.self, from: data) }
+    }
+
     /// Reads the file once, returning the decoded value alongside its raw bytes (nil when missing or unreadable)
     /// and whether decoding failed (in which case the file is set aside as `.corrupt`).
     func loadWithData(or fallback: () -> T, read: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> (value: T, data: Data?, corrupt: Bool) {
         guard let data = try? read(url) else { return (fallback(), nil, false) }
-        do { return (try Perf.time(.jsonLoad) { try decoder.decode(T.self, from: data) }, data, false) } catch {
+        do { return (try decode(data), data, false) } catch {
             // Corrupt file: keep it aside for forensics and start fresh.
             CraLog.fault("\(url.lastPathComponent) unreadable, set aside as .corrupt: \(error)")
             try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("corrupt"))
@@ -399,6 +459,7 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
     /// Encodes and writes at once; only on `persistenceQueue`.
     @discardableResult
     func write(_ value: T) -> Bool {
+        guard !lock.withLock({ writesBlocked }) else { return false }
         let started = Perf.now()
         defer { Perf.time(.jsonSave, ms: Perf.ms(since: started)) }
         let data: Data

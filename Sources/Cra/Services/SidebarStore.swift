@@ -178,6 +178,7 @@ final class SidebarStore {
     // MARK: Persistence
 
     private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json", prettyPrinted: false)
+    @ObservationIgnored private var sidebarBackup: (document: SidebarDocument, windows: WindowPrefs)?
     private let archiveFile = ArchiveFile()
     private let prefsStore = JSONStore<WindowPrefs>("windows.json", prettyPrinted: false)
     private let settingsStore = JSONStore<AppSettings>("settings.json")
@@ -391,7 +392,32 @@ extension SidebarStore {
             pending.group.leave()
         }
 
-        let doc = sidebarFile.load(or: SidebarDocument.fresh)
+        let (doc, backup) = sidebarFile.loadProtectingBackup(or: SidebarDocument.fresh)
+        let loadedPrefs = prefsStore.load(or: { WindowPrefs() })
+        sidebarBackup = backup.map { ($0, loadedPrefs) }
+        let rawSettings = settingsStore.load(or: { AppSettings() })
+        var loaded = rawSettings
+        loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
+        settings = loaded
+        installInitialSidebar(doc, windows: loadedPrefs)
+
+        if settings != rawSettings { scheduleSettingsSave() }
+        if !loadedPrefs.windows.isEmpty && prefs.withoutIncognito != loadedPrefs.withoutIncognito {
+            schedulePrefsSave()
+        }
+
+        if deferSecondaryLoad {
+            pending.group.notify(queue: .main) { [weak self] in
+                MainActor.assumeIsolated { self?.finishSecondaryLoadIfNeeded() }
+            }
+        } else {
+            waitForSecondaryLoad()
+        }
+    }
+
+    /// Local recovery uses the same repair, window selection and pinned-tab resets as a normal
+    /// launch. A document from sync would discard this Mac's Blank Windows.
+    private func installInitialSidebar(_ doc: SidebarDocument, windows: WindowPrefs) {
         for var s in doc.spaces {
             // An Auto theme saved before #677 gets today's dark half: its colours as Arc keeps them, not darkened.
             if let theme = SpaceThemeVariants.upgradedDarkHalf(s.theme) { s.theme = theme }
@@ -407,12 +433,7 @@ extension SidebarStore {
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
         for it in doc.items { items[it.id] = it }
-        let loadedPrefs = prefsStore.load(or: { WindowPrefs() })
-        prefs = loadedPrefs
-        let rawSettings = settingsStore.load(or: { AppSettings() })
-        var loaded = rawSettings
-        loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
-        settings = loaded
+        prefs = windows
         // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
         // any page loads, so the selected one opens there too.
         if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
@@ -433,19 +454,6 @@ extension SidebarStore {
         // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
         settings.sharedFavorites ? shareFavorites() : unshareFavorites()
         tabsAtLaunch = Set(allTabs().map(\.id))
-
-        if settings != rawSettings { scheduleSettingsSave() }
-        if !loadedPrefs.windows.isEmpty && prefs.withoutIncognito != loadedPrefs.withoutIncognito {
-            schedulePrefsSave()
-        }
-
-        if deferSecondaryLoad {
-            pending.group.notify(queue: .main) { [weak self] in
-                MainActor.assumeIsolated { self?.finishSecondaryLoadIfNeeded() }
-            }
-        } else {
-            waitForSecondaryLoad()
-        }
     }
 
     private func finishSecondaryLoadIfNeeded() {
@@ -1942,6 +1950,22 @@ extension SidebarStore {
     /// Posted with the store once `replace(document:)` has put a synced sidebar in: the browser
     /// managers put each live page's own address back (BrowserManager.reassertLivePages).
     static let documentReplaced = Notification.Name("CraSidebarDocumentReplaced")
+
+    /// Once at launch, after profile cleanup but before the first window or sync. A backup can
+    /// still name a deleted profile. Keep the file in that case, never recreate the profile.
+    func offerSidebarRecovery(_ confirm: () -> Bool) {
+        guard let backup = sidebarBackup else { return }
+        sidebarBackup = nil
+        guard backup.document.canRecover(existingFolders: Set(ProfileCleanup.chromiumFolders)), confirm() else { return }
+        isLoadingInitialState = true
+        defer { isLoadingInitialState = false }
+        spaces.removeAll()
+        blankSpaceIDs.removeAll()
+        for id in items.all.keys { items[id] = nil }
+        installInitialSidebar(backup.document, windows: backup.windows)
+        sidebarFile.saveNow(document)
+        prefsStore.saveNow(prefs.withoutIncognito)
+    }
 
     /// The sidebar another Mac wrote to the sync folder (SettingsSyncService), in place of this
     /// one's: spaces, items, profiles and profile favorites. Incognito and Blank Windows keep their
