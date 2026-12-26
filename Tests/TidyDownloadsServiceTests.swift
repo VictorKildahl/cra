@@ -157,6 +157,7 @@ enum TidyDownloadsServiceTests {
         try await undoHiddenHistoryPathReuse(root)
         try await failedUndoKeepsCard(root)
         try await filesystemOutcomes(root)
+        try await casingOnlyRename(root)
         try await cancellationAtMove(root)
         try await undoConsistency(root)
         try await undoInFlight(root)
@@ -176,7 +177,7 @@ enum TidyDownloadsServiceTests {
         try await storeLifetime(root)
         stalledDownloadTimeLeft()
         quietRowKeepsAddress()
-        print("Tidy Downloads lifecycle/filesystem/undo: 37 cases passed")
+        print("Tidy Downloads lifecycle/filesystem/undo: 38 cases passed")
     }
 
     private static func downloadWatchdog(_ root: URL) throws {
@@ -727,6 +728,85 @@ enum TidyDownloadsServiceTests {
         try FileManager.default.removeItem(atPath: f.folder.appendingPathComponent("Full (100).pdf").path)
         let last = await TidyDownloadFiles.shared.move(from: source, name: "Full.pdf", eligible: { true })
         precondition(last?.to == f.folder.appendingPathComponent("Full (100).pdf").path)
+    }
+
+    private static func casingOnlyRename(_ root: URL) async throws {
+        // (a) Forward casing-only rename through TidyDownloadsService + real TidyDownloadFiles.shared.move.
+        let f = try DownloadFixture(root), path = try f.file("REPORT.pdf")
+        let task = f.finish(path: path)
+        await f.model.waitForRequests()
+        let entry = DownloadHistory.shared.entries.last!
+        f.model.complete(with: "Report.pdf")
+        await task?.value
+        let renamed = f.folder.appendingPathComponent("Report.pdf").path
+        let afterForward = try FileManager.default.contentsOfDirectory(atPath: f.folder.path)
+        precondition(afterForward == ["Report.pdf"], "casing-only rename updates on-disk filename casing without adding a suffix: \(afterForward)")
+        precondition(f.moved[1] == renamed && f.service.card?.newPath == renamed, "service publishes the casing-renamed path")
+        precondition(DownloadHistory.shared.entries.contains(where: { $0.id == entry.id && $0.path == renamed }), "history records the casing-renamed path")
+        let forwardBytes = try String(contentsOfFile: renamed, encoding: .utf8)
+        precondition(forwardBytes == "original bytes: REPORT.pdf", "casing-only rename preserves bytes")
+
+        // (b) Undo back to the original casing.
+        let card = f.service.card!
+        var published: (String, String)?
+        let undone = await f.service.revert(card) { published = ($0, $1) }
+        let afterUndo = try FileManager.default.contentsOfDirectory(atPath: f.folder.path)
+        precondition(undone && published?.0 == renamed && published?.1 == path && f.service.card == nil, "undo restores the original path and dismisses the card")
+        precondition(afterUndo == ["REPORT.pdf"], "undo restores on-disk filename casing without adding a suffix: \(afterUndo)")
+        precondition(DownloadHistory.shared.entries.contains(where: { $0.id == entry.id && $0.path == path }), "history records the reverted path")
+        let undoBytes = try String(contentsOfFile: path, encoding: .utf8)
+        precondition(undoBytes == "original bytes: REPORT.pdf", "undo preserves bytes")
+
+        // (c) Sibling collisions stay protected: a hardlink sharing the source inode under a
+        // different name, and a distinct file with the requested name.
+        let hardlink = f.folder.appendingPathComponent("Other.pdf").path
+        try FileManager.default.linkItem(atPath: path, toPath: hardlink)
+        let hardlinkMove = await TidyDownloadFiles.shared.move(from: path, name: "Other.pdf", eligible: { true })
+        let hardlinkDest = f.folder.appendingPathComponent("Other (1).pdf").path
+        precondition(hardlinkMove?.to == hardlinkDest, "a differently named hardlink to the same inode is still treated as occupied: \(hardlinkMove?.to ?? "nil")")
+        let hardlinkBytes = try String(contentsOfFile: hardlink, encoding: .utf8)
+        let movedHardlinkBytes = try String(contentsOfFile: hardlinkDest, encoding: .utf8)
+        precondition(hardlinkBytes == "original bytes: REPORT.pdf", "hardlink target stays intact")
+        precondition(movedHardlinkBytes == "original bytes: REPORT.pdf", "moved file preserves bytes")
+
+        let distinctFolder = try DownloadFixture(root)
+        let distinctSource = try distinctFolder.file("DRAFT.pdf")
+        let existingTarget = try distinctFolder.file("Final.pdf")
+        let distinctMove = await TidyDownloadFiles.shared.move(from: distinctSource, name: "Final.pdf", eligible: { true })
+        let distinctDest = distinctFolder.folder.appendingPathComponent("Final (1).pdf").path
+        precondition(distinctMove?.to == distinctDest, "a distinct existing file with the target name still forces a numbered suffix: \(distinctMove?.to ?? "nil")")
+        let existingBytes = try String(contentsOfFile: existingTarget, encoding: .utf8)
+        let distinctBytes = try String(contentsOfFile: distinctDest, encoding: .utf8)
+        precondition(existingBytes == "original bytes: Final.pdf", "existing distinct file stays untouched")
+        precondition(distinctBytes == "original bytes: DRAFT.pdf", "moved file preserves bytes")
+
+        // Case-folding parity with APFS (e.g. ß vs SS, where lowercased() disagrees).
+        let deFolder = try DownloadFixture(root)
+        let deSource = try deFolder.file("Stra\u{00DF}e.pdf")
+        let deMove = await TidyDownloadFiles.shared.move(from: deSource, name: "STRASSE.pdf", eligible: { true })
+        let deAfter = try FileManager.default.contentsOfDirectory(atPath: deFolder.folder.path)
+        precondition(deMove?.to == deFolder.folder.appendingPathComponent("STRASSE.pdf").path && deAfter == ["STRASSE.pdf"],
+                     "case-folding rename matches APFS without adding a suffix: \(deAfter)")
+
+        // When Report.pdf is occupied and Report (1).pdf gets proposal "Report.pdf", unique picks
+        // the source's own name; move must return nil so no bogus rename card is published.
+        let noopFolder = try DownloadFixture(root)
+        let occupiedReport = try noopFolder.file("Report.pdf")
+        let numberedSource = try noopFolder.file("Report (1).pdf")
+        let noopTask = noopFolder.finish(path: numberedSource)
+        await noopFolder.model.waitForRequests()
+        let noopEntry = DownloadHistory.shared.entries.last!
+        noopFolder.model.complete(with: "Report.pdf")
+        await noopTask?.value
+        let noopContents = Set(try FileManager.default.contentsOfDirectory(atPath: noopFolder.folder.path))
+        let occupiedBytes = try String(contentsOfFile: occupiedReport, encoding: .utf8)
+        let numberedBytes = try String(contentsOfFile: numberedSource, encoding: .utf8)
+        precondition(noopContents == ["Report.pdf", "Report (1).pdf"] && noopFolder.moved.isEmpty && noopFolder.service.card == nil,
+                     "proposal resolving back to the source's exact name must not move or show a card: \(noopContents)")
+        precondition(DownloadHistory.shared.entries.contains(where: { $0.id == noopEntry.id && $0.path == numberedSource }),
+                     "history keeps the unchanged source path")
+        precondition(occupiedBytes == "original bytes: Report.pdf" && numberedBytes == "original bytes: Report (1).pdf",
+                     "both files stay untouched")
     }
 
     private static func cancellationAtMove(_ root: URL) async throws {
