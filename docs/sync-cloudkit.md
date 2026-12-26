@@ -283,7 +283,11 @@ Steps:
 3. Older Cra: done as option A above. An older Cra's changes reach the CloudKit Macs only through a Mac on CloudKit
    with iCloud Drive on; with every Mac's iCloud Drive off there is no container to meet in. Drop the take once older
    Cras are gone (and the copy once the iPhone reads the zone).
-4. The iPhone reads the zone (Rollout 3), then the Documents copy can go.
+4. The iPhone reads the zone (Rollout 3), then the Documents copy can go. Started in #2814: `iOS/Cra/Spaces/
+   CloudKitSidebar.swift` fetches the zone by change token (CloudSyncState, CloudSync.downloadPlan, the Mac mirror's rules)
+   into `<data folder>/CloudSync/Cra`, which SyncedSidebar reads when the Documents container has no sidebar. Read only:
+   pins and tabs sent from the phone still need a Mac with iCloud Drive on. Needs CloudKit on the iOS profile (portal step
+   5, without push).
 5. Rollout 2: CloudKit the default, the switch and the Documents path gone. `CRA_SYNC_CLOUDKIT` can go with the switch.
 
 **The release check.** Every signed release (`CRA_RELEASE=1` with a signing identity), since any Mac can turn Sync

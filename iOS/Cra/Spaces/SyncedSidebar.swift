@@ -4,7 +4,9 @@ import UIKit
 
 /// The Mac's sidebar, as it arrives through sync. The Mac app writes `sidebar.json` into a `Cra`
 /// folder in its iCloud Documents container (Settings ▸ General ▸ Sync there); the phone reads
-/// it from the same container. `-CraSyncDir <folder>` points a test at a folder instead.
+/// it from the same container. A Mac whose iCloud Drive is off syncs only through CloudKit: then
+/// the phone reads the copy CloudKitSidebar keeps from the zone (#2814). `-CraSyncDir <folder>`
+/// points a test at a folder instead.
 enum SyncedSidebar {
     typealias State = MobileSpacesSheet.Read
 
@@ -47,6 +49,8 @@ enum SyncedSidebar {
     /// When the Mac's file isn't on the phone yet, iCloud is asked for it (a metadata query finds
     /// it, then it is downloaded) and it is read once it arrives, giving up after 30 seconds:
     /// iOS doesn't fetch another device's files until an app asks.
+    /// The zone is asked as well (CloudKitSidebar), at the same time: whichever brings a sidebar first shows it, and a
+    /// newer one from the zone replaces it once it arrives.
     static func load(_ done: @escaping (State) -> Void) {
         let finish = { (found: Found) in
             let state = remember(found)
@@ -56,13 +60,53 @@ enum SyncedSidebar {
         DispatchQueue.global(qos: .userInitiated).async {
             let found = read()
             DispatchQueue.main.async {
-                guard case .nothingSynced = found.state, LaunchOptions.value("CraSyncDir") == nil else { return finish(found) }
-                ICloudFetch.shared.fetch(SettingsSync.sidebarName, timeout: 30) {
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        let again = read()
-                        DispatchQueue.main.async { finish(again) }
+                guard LaunchOptions.value("CraSyncDir") == nil else { return finish(found) }
+                if case .spaces = found.state {
+                    finish(found)
+                    return refreshFromCloudKit()
+                }
+                // Nothing on the phone yet: ask the zone and, when there is a container, iCloud Drive. The first sidebar
+                // either brings is shown; with neither, the last read's state once both have answered.
+                var finished = false
+                var waiting = 1
+                let answer = { (again: Found) in
+                    guard !finished else { return }
+                    waiting -= 1
+                    if case .spaces = again.state {
+                        finished = true
+                        finish(again)
+                    } else if waiting == 0 {
+                        finished = true
+                        finish(again)
                     }
                 }
+                if case .nothingSynced = found.state {
+                    waiting += 1
+                    ICloudFetch.shared.fetch(SettingsSync.sidebarName, timeout: 30) {
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let again = read()
+                            DispatchQueue.main.async { answer(again) }
+                        }
+                    }
+                }
+                Task.detached(priority: .userInitiated) {
+                    _ = await CloudKitSidebar.refresh()
+                    let again = read()
+                    await MainActor.run { answer(again) }
+                }
+            }
+        }
+    }
+
+    /// Fetches the zone's newer bundle, if any, behind a sidebar already shown, and shows it once written.
+    private static func refreshFromCloudKit() {
+        guard CloudKitSidebar.isOn else { return }
+        Task.detached(priority: .utility) {
+            guard await CloudKitSidebar.refresh() else { return }
+            let again = read()
+            await MainActor.run {
+                guard case .spaces = again.state else { return }
+                sheet.remember(remember(again), askedICloud: false)
             }
         }
     }
@@ -106,7 +150,8 @@ enum SyncedSidebar {
     /// Pins the page in a Space, or a folder there, or unpins it where `existing` holds it (Arc Search's pin menu).
     /// The sheet and the menu show it at once; a Mac carries it out at its next look.
     static func togglePin(url: String, title: String, spaceID: UUID, folderID: UUID?, existing: UUID?) {
-        guard let folder = mac?.folder else { return }
+        // From CloudKit's copy (CloudKitSidebar) a pin reaches no Mac yet: the phone saves nothing in the zone.
+        guard let folder = mac?.folder, !CloudKitSidebar.holds(folder) else { return }
         PhonePinsStore.change(in: folder, { pins in
             pins.toggle(url: url, title: title, spaceID: spaceID, folderID: folderID, existing: existing, now: Date())
         }, done: { pins in
@@ -124,7 +169,7 @@ enum SyncedSidebar {
     /// A tab left on the phone, to a Space's Today (`MobileMacToday`): written beside the Mac's bundle with the pins; the
     /// Spaces sheet shows it at once and a Mac carries it out at its next look.
     static func send(_ request: PhonePins.Request) {
-        guard let folder = mac?.folder else { return }
+        guard let folder = mac?.folder, !CloudKitSidebar.holds(folder) else { return }
         PhonePinsStore.change(in: folder, { $0.requests.append(request) }, done: { pins in
             guard var read = mac else { return }
             read.pins = pins
@@ -137,9 +182,14 @@ enum SyncedSidebar {
     /// Whether the Mac's Spaces are on the phone already, without asking iCloud for them.
     static func hasSpaces(_ done: @escaping (Bool) -> Void) {
         DispatchQueue.global(qos: .utility).async {
-            // Signed out of iCloud there is nothing to find, and finding the container can take seconds.
+            // With iCloud Drive off there is no container to find (and finding one can take seconds): only CloudKit's copy.
             if LaunchOptions.value("CraSyncDir") == nil, FileManager.default.ubiquityIdentityToken == nil {
-                return DispatchQueue.main.async { done(false) }
+                let found = read(in: CloudKitSidebar.folder)
+                return DispatchQueue.main.async {
+                    guard case .spaces = found.state else { return done(false) }
+                    sheet.remember(remember(found), askedICloud: false)
+                    done(true)
+                }
             }
             let found = read()
             DispatchQueue.main.async {
@@ -239,10 +289,20 @@ enum SyncedSidebar {
         return document
     }
 
+    /// The Documents container's sidebar, or else the copy from the zone (CloudKitSidebar) when there is one.
     private static func read() -> Found {
         // `-CraSyncDelay <seconds>`: a read as slow as a phone's iCloud can be, for a test.
         if let delay = LaunchOptions.value("CraSyncDelay").flatMap(Double.init) { Thread.sleep(forTimeInterval: delay) }
-        guard let folder else { return Found(state: .unavailable) }
+        let drive = folder.map(read(in:))
+        if let drive, case .spaces = drive.state { return drive }
+        if CloudKitSidebar.isOn {
+            let cloudKit = read(in: CloudKitSidebar.folder)
+            if case .spaces = cloudKit.state { return cloudKit }
+        }
+        return drive ?? Found(state: .unavailable)
+    }
+
+    private static func read(in folder: URL) -> Found {
         if LaunchOptions.value("CraSyncDir") == "demo" { return found(demoDocument, handled: [], in: folder, moreFolderIcons: true) }
         let file = folder.appendingPathComponent(SettingsSync.sidebarName)
         let manager = FileManager.default
