@@ -1553,15 +1553,13 @@ public struct MCPReplLedger: Sendable {
         return truncateUTF8(String(String.UnicodeScalarView(filtered)), maxBytes: maxBytes)
     }
 
-    /// Strips C0/DEL/C1 controls, bidi overrides/isolates, and zero-width format scalars before UTF-8 truncation.
+    /// Strips controls, line and paragraph separators, and every invisible format scalar (bidi, zero-width, tags)
+    /// before UTF-8 truncation.
     fileprivate static func sanitizeOverflowKey(_ text: String, maxBytes: Int) -> String {
         let filtered = text.unicodeScalars.filter { scalar in
-            guard scalar.properties.generalCategory != .control else { return false }
-            switch scalar.value {
-            case 0x061C, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069, 0xFEFF:
-                return false
-            default:
-                return true
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: false
+            default: true
             }
         }
         return truncateUTF8(String(String.UnicodeScalarView(filtered)), maxBytes: maxBytes)
@@ -1615,6 +1613,8 @@ public struct MCPReplOverflowKeySize: Equatable, Sendable {
 public struct MCPReplOverflowBreakdown: Equatable, Sendable {
     public static let maxTopValueKeys = 5
     public static let maxKeyBytes = 48
+    /// Each key is encoded on its own, on the main actor: past this many, only the totals are measured.
+    public static let maxRankedKeys = 2_000
 
     public let valueBytes: Int
     public let logsBytes: Int
@@ -1674,7 +1674,7 @@ public struct MCPReplOverflowBreakdown: Equatable, Sendable {
         let valueBytes = hasValue ? (safeJSONByteSize(value ?? NSNull()) ?? 0) : 0
         let logsBytes = logs.isEmpty ? 0 : (safeJSONByteSize(logs) ?? 0)
         var ranked: [(rawKey: String, bytes: Int)] = []
-        if hasValue, let dict = value as? [String: Any] {
+        if hasValue, let dict = value as? [String: Any], dict.count <= maxRankedKeys {
             ranked.reserveCapacity(dict.count)
             for (rawKey, entryValue) in dict {
                 guard let encoded = safeJSONByteSize([rawKey: entryValue]) else { continue }

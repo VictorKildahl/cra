@@ -2579,6 +2579,24 @@ struct MCPReplTests {
         #expect(manual.topValueKeys.allSatisfy { $0.key.utf8.count <= 48 && !$0.key.contains("\n") && !$0.key.contains("\u{001B}") })
     }
 
+    @Test func overflowBreakdownNamesNoKeysOfAnObjectWithThousandsOfThem() {
+        func object(keys: Int) -> [String: Any] {
+            Dictionary(uniqueKeysWithValues: (0..<keys).map { ("k\($0)", $0 as Any) })
+        }
+        let limit = MCPReplOverflowBreakdown.maxRankedKeys
+        let atLimit = MCPReplOverflowBreakdown.measure(hasValue: true, value: object(keys: limit), logs: [])
+        #expect(atLimit.topValueKeys.count == 5)
+        let past = MCPReplOverflowBreakdown.measure(hasValue: true, value: object(keys: limit + 1), logs: [])
+        #expect(past.topValueKeys.isEmpty)
+        #expect(past.valueBytes > atLimit.valueBytes)
+    }
+
+    @Test func overflowBreakdownKeysDropInvisibleTagsAndLineSeparators() {
+        let key = "a\u{2028}b\u{2029}c\u{E0041}\u{E0042}\u{200B}d é中"
+        let breakdown = MCPReplOverflowBreakdown(valueBytes: 1, logsBytes: 0, topValueKeys: [.init(key: key, bytes: 3)])
+        #expect(breakdown.topValueKeys.map(\.key) == ["abcd é中"])
+    }
+
     @Test func defaultBuildOverflowResultLeavesMessageAndBreakdownUntouched() throws {
         let summary = MCPReplLedger().safetySummary()
         let result = MCPReplLedger.buildOverflowResult(summary: summary)
