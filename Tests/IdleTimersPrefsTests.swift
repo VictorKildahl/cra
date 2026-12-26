@@ -20,6 +20,7 @@ final class SidebarStore {
 
     let clock: Scheduler
     var settings = AppSettings()
+    var profiles: [BrowserProfile] = []
     var chromiumProfilePaths: [String?] = [nil]
     var liveFolders: [SidebarItem] = []
     var liveFolderVersions: [UUID: UUID] = [:]
@@ -217,6 +218,7 @@ enum IdleTimersPrefsTests {
         await testCoalescedRefreshAbortAndForceEdgeCases()
         await testSoftwareUpdaterBundleCheckTimerLifecycle()
         testSoftwareUpdaterPrepareLaunchFlags()
+        testTranslatedSitePromptsResetCoversContainers()
         print("Idle timers and prefs: \(checks) checks passed")
     }
 
@@ -1024,5 +1026,78 @@ enum IdleTimersPrefsTests {
         unsetenv("CRA_TEST_AUTO_UPDATE_LAUNCH")
         updater.prepareLaunchFlags()
         expect(updater.launchedByAutoUpdate, "prepareLaunchFlags is idempotent on repeated calls")
+    }
+
+    @MainActor
+    private static func testTranslatedSitePromptsResetCoversContainers() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cra-translate-reset-\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let clock = ManualScheduler()
+        let store = SidebarStore(clock: clock)
+        let regular = BrowserProfile(id: UUID(), name: "Work")
+        let regularPath = AppPaths.chromiumCache.appendingPathComponent(regular.directoryName, isDirectory: true).path
+        let loadedContainer = root.appendingPathComponent("Container Loaded", isDirectory: true).path
+        let loadingContainer = root.appendingPathComponent("Container Loading", isDirectory: true).path
+        let unloadedContainerURL = root.appendingPathComponent("Container Unloaded", isDirectory: true)
+        let unloadedContainer = unloadedContainerURL.path
+        try! FileManager.default.createDirectory(at: unloadedContainerURL, withIntermediateDirectories: true)
+        let prefsFile = unloadedContainerURL.appendingPathComponent("Preferences")
+        let initialPrefs = #"{"profile":{"name":"Shopping"},"translate":{"enabled":true},"translate_site_blocklist_with_time":{"example.net":"13345678901234567"},"translate_blocked_languages":["en","de"]}"#
+        try! Data(initialPrefs.utf8).write(to: prefsFile)
+
+        store.profiles = [regular]
+        store.chromiumProfilePaths = [nil, regularPath, loadedContainer, loadingContainer, unloadedContainer]
+
+        let savedLoaded = CraEngineRuntime.loadedProfiles
+        let savedLoading = CraEngineRuntime.loadingProfiles
+        let savedPrefs = CraEngineRuntime.prefs
+        defer {
+            CraEngineRuntime.loadedProfiles = savedLoaded
+            CraEngineRuntime.loadingProfiles = savedLoading
+            CraEngineRuntime.prefs = savedPrefs
+        }
+
+        let seeded: [String: String] = [
+            "translate_site_blocklist_with_time": #"{"example.com":"13345678901234567"}"#,
+            "translate_blocked_languages": #"["en","fr"]"#,
+        ]
+        CraEngineRuntime.loadedProfiles = ["Default", regularPath, loadedContainer]
+        CraEngineRuntime.loadingProfiles = [loadingContainer]
+        CraEngineRuntime.prefs = [
+            "Default": seeded,
+            regularPath: seeded,
+            loadedContainer: seeded,
+            loadingContainer: seeded,
+        ]
+        CraEngineRuntime.resetRecorder()
+
+        let firstReached = TranslatedSitePrompts.reset(store: store)
+        expect(firstReached == 4, "reset reaches Default, regular profile, loaded container, and unloaded container file (got \(firstReached))")
+        for key in ["Default", regularPath, loadedContainer] {
+            for pref in TranslateReset.preferences {
+                expect(CraEngineRuntime.prefs[key]?[pref] == nil, "\(key) cleared \(pref)")
+            }
+        }
+        expect(CraEngineRuntime.prefs[loadingContainer]?["translate_site_blocklist_with_time"] != nil,
+               "loading container waits for ProfileLoads before resetting")
+
+        let diskAfterFirst = try! JSONSerialization.jsonObject(with: Data(contentsOf: prefsFile)) as! [String: Any]
+        for pref in TranslateReset.preferences {
+            expect(diskAfterFirst[pref] == nil, "unloaded container Preferences cleared \(pref)")
+        }
+        expect((diskAfterFirst["translate"] as? [String: Any])?["enabled"] as? Bool == true,
+               "unloaded container keeps translate.enabled")
+        expect((diskAfterFirst["profile"] as? [String: Any])?["name"] as? String == "Shopping",
+               "unloaded container keeps unrelated profile prefs")
+
+        CraEngineRuntime.fireProfileLoaded(loadingContainer)
+        for pref in TranslateReset.preferences {
+            expect(CraEngineRuntime.prefs[loadingContainer]?[pref] == nil, "loading container cleared \(pref) once loaded")
+        }
+
+        let secondReached = TranslatedSitePrompts.reset(store: store)
+        expect(secondReached == 4, "repeat reset reaches 4 loaded profiles and skips already-clean unloaded file (got \(secondReached))")
     }
 }

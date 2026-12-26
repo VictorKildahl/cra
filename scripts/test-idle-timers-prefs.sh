@@ -21,9 +21,10 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Sources/Cra/Services/Scheduler.swift \
   Sources/Cra/Services/ProfileLoads.swift \
   Sources/Cra/Services/DarkWebsitesSetting.swift \
+  Sources/Cra/Services/TranslatedSitePrompts.swift \
   Sources/Cra/Services/LiveFolderManager.swift \
   Sources/Cra/Services/SoftwareUpdater.swift \
   Tests/Support/ManualScheduler.swift \
   Tests/IdleTimersPrefsTests.swift -o "$TEST_DIR/idle-timers-prefs-tests"
-"$TEST_DIR/idle-timers-prefs-tests"
+CRA_DATA_DIR="$TEST_DIR/data" "$TEST_DIR/idle-timers-prefs-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/idle-timers-prefs-tests" "$CRA_TEST_KEEP/"
