@@ -57,12 +57,6 @@ cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
 cra://debug?externalURL=${PAGE}?n=after-edit
 until-log cra://debug?browserWindows=afterEdit Cra browser windows afterEdit: kind=normal space=Work .*open=\S*n=after-edit
 
-# Removing the last address leaves an editable blank field, not a deleted rule.
-cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=454:121
-expect-log air traffic control addresses:[[:space:]]+; exception.test$
-cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=0&airTrafficControlText=127.0.0.1
-expect-log air traffic control addresses: 127.0.0.1 ; exception.test$
-
 # Saved groups survive a restart and still route by their second address.
 cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=475:121
 cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlText=localhost
@@ -72,3 +66,9 @@ until-log cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=0 air t
 cra://open?space=A0000000-0000-0000-0000-000000000001&url=about:blank
 cra://debug?externalURL=${WEBKIT}/page.html?n=persisted
 until-log cra://debug?spaceContainer=? space container Work:
+
+# The - of a rule's last address removes the rule, as Arc's does.
+cra://debug?airTrafficControl=/dev/null&airTrafficControlFocus=1&airTrafficControlClick=454:149
+expect-log air traffic control addresses: 127.0.0.1 ; exception.test$
+cra://debug?airTrafficControl=/dev/null&airTrafficControlClick=454:121
+expect-log air traffic control addresses: exception.test$

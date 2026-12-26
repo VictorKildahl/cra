@@ -6,4 +6,4 @@
 #2648  Packages/CraCore/Tests/CraCoreTests/LinkRouteAddressesTests.swift::matchesAnyAddress  c0c290100fe6
 #2648  Packages/CraCore/Tests/CraCoreTests/LinkRouteAddressesTests.swift::savesSecondaryAddressesWithoutChangingTheLegacyField  91b2314b8b93
 #2648  Packages/CraCore/Tests/CraCoreTests/LinkRouteAddressesTests.swift::singleAddressFilesStayUnchangedAndLargeGroupsStillMatch  1402c4e7420f
-#2648  Tests/Scenarios/external-route-multiple-addresses.scenario  cb84fac937f7
+#2648  Tests/Scenarios/external-route-multiple-addresses.scenario  5d01d4e524a6

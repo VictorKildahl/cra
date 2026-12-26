@@ -294,8 +294,10 @@ struct RouteFields: View, Equatable {
         }
     }
 
+    /// − takes its address out of the rule; the last one takes the rule with it, as in Arc.
     private func removeAddressButton(_ index: Int) -> some View {
         Button {
+            guard !route.additionalTexts.isEmpty else { return remove() }
             addressRevision += 1
             change { route in
                 var texts = route.texts
@@ -311,7 +313,7 @@ struct RouteFields: View, Equatable {
                 .foregroundStyle(.background, .secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.tr("Remove Address"))
+        .accessibilityLabel(route.additionalTexts.isEmpty ? L10n.tr("Remove") : L10n.tr("Remove Address"))
     }
 
     private func addAddress() {
