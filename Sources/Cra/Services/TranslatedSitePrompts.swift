@@ -20,7 +20,7 @@ enum TranslatedSitePrompts {
     @discardableResult
     static func reset(store: SidebarStore) -> Int {
         var reached = 0
-        for (_, path) in profiles(store) {
+        for path in store.chromiumProfilePaths {  // a tab container's folder too (#1535)
             switch CraEngineRuntime.loadState(ofProfile: path) {
             case 2:
                 resetLoaded(path)
