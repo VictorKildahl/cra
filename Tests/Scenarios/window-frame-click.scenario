@@ -1,0 +1,60 @@
+# promise: #2848
+# promise: #2849
+# With another app in front, a click on the edge of Cra's window (the strip above the page) brought Cra to the front, but the
+# window stayed grey: no window had the keyboard (GitHub #2848, ikoshura, 1.0.5). The window took the press itself, to drag
+# it, and AppKit, which makes a pressed window key, never saw it. ⌘T's bar opened there then stayed open however often the
+# page was clicked (#2849). Real clicks through the window server on each side of the frame, the other app's window clear of
+# Cra's.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+wait 2
+cra://debug?mainFrame=100,100,900,650
+wait 1
+cra://debug?activate=1
+wait 1
+cover at 1040,120,300,300
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?windowInUse=behind
+expect-log window in use behind: craActive=0 key=0
+click window-frame strip
+wait 1
+cra://debug?windowInUse=strip
+expect-log window in use strip: craActive=1 key=1 main=1
+cra://action/newTab
+wait 1
+cra://debug?windowInUse=bar
+expect-log window in use bar: craActive=1 key=1 main=1 bar=1
+click content-empty
+wait 1
+cra://debug?windowInUse=clicked
+expect-log window in use clicked: craActive=1 key=1 main=1 bar=0
+# The other sides of the frame, whose presses AppKit gets.
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?windowInUse=before-top
+expect-log window in use before-top: craActive=0 key=0
+click window-frame top
+wait 1
+cra://debug?windowInUse=top
+expect-log window in use top: craActive=1 key=1 main=1
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?windowInUse=before-right
+expect-log window in use before-right: craActive=0 key=0
+click window-frame right
+wait 1
+cra://debug?windowInUse=right
+expect-log window in use right: craActive=1 key=1 main=1
+cra://debug?yieldTo=${COVER}
+wait 1
+cra://debug?windowInUse=before-bottom
+expect-log window in use before-bottom: craActive=0 key=0
+click window-frame bottom
+wait 1
+cra://debug?windowInUse=bottom
+expect-log window in use bottom: craActive=1 key=1 main=1
+reject-log fault:

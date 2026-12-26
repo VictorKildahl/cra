@@ -113,6 +113,8 @@
 #   click dev-extensions <row>  click a row of the developer bar's Extensions menu: add, manage, an extension's id, or
 #                               pin:<id> (#2375)
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
+#   click window-frame strip|top|right|bottom   a real click the same way on the browser window's own frame: the strip above
+#                               its card, its very top edge, or the margin right of or under the card (#2848)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
 #   click elsewhere-page        a real click the same way on the middle of the page a window shows dimmed because another
@@ -1007,6 +1009,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         peek-page) ask="littleSpot=peek"; mark="little spot point:" ;;
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
+        window-frame) ask="windowFrameSpot=${3:-strip}"; mark="window frame spot point:" ;;
         content-empty) ask="contentEmpty=point"; mark="content empty point:" ;;
         elsewhere-page) ask="elsewherePage=point"; mark="elsewhere page point:" ;;
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;

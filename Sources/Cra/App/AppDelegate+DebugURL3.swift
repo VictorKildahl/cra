@@ -494,6 +494,29 @@ extension AppDelegate {
             CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
+        // windowFrameSpot=strip|top|right|bottom (#2848): a spot of the browser window's own frame, round its card, for
+        // scenario.sh's `click window-frame`: the strip above the card, the top edge AppKit resizes at, and the margin right
+        // of and under the card: "window frame spot point: <x> <y>", top-left screen points.
+        if let spot = dict["windowFrameSpot"] {
+            guard let w = main.window as? CraWindow, let strip = w.debugTitleStripPoints(), let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("window frame spot point: none"); return true
+            }
+            let inWindow = switch spot {
+            case "top": strip.edge
+            case "right": NSPoint(x: w.frame.width - 4, y: w.frame.height / 2)
+            case "bottom": NSPoint(x: strip.strip.x, y: 4)
+            default: strip.strip
+            }
+            let onScreen = w.convertPoint(toScreen: inWindow)
+            CraLog.note("window frame spot point: \(Int(onScreen.x)) \(Int((top - onScreen.y).rounded(.up)))")
+            return true
+        }
+        // windowInUse=<label> (#2848): whether Cra is the active app and its browser window has the keyboard (and is main).
+        if let label = dict["windowInUse"] {
+            let key = NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none"
+            CraLog.note("window in use \(label): craActive=\(NSApp.isActive ? 1 : 0) key=\(main.window?.isKeyWindow == true ? 1 : 0) main=\(main.window?.isMainWindow == true ? 1 : 0) bar=\(main.commandBar.isOpen ? 1 : 0) keyWindow=\(key)")
+            return true
+        }
         // windowsSideBySide=1: the first two browser windows on the left and right half of the screen, so a click reaches
         // the one that isn't in use (#2290).
         if dict["windowsSideBySide"] == "1" {

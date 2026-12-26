@@ -562,11 +562,15 @@ extension NSWindow {
     /// the window is none: Arc's bar stays open and moves along (#2747).
     func pressOutside(_ event: NSEvent) {
         guard !isEmpty, event.type == .leftMouseDown, event.window === window, !startsResize(event),
-              panels.allObjects.contains(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }) else { return }
+              let holder = panels.allObjects.first(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }) else { return }
+        // In a window that isn't key itself the overlay never had the keys to lose, and its delegate heard nothing: the ⌘T
+        // bar stayed open for this press and, its field no longer the first responder, for every later one (#2849).
+        let heardOfNoKeys = !window.isKeyWindow && !holder.hadKeys
         _ = window.makeFirstResponder(nil)
         // Now, while the press is the current event: the bar closing on it knows the click (CommandBarClosingClick), and
         // the view under it hears the press after, as it did after the window became key.
         syncKeys()
+        if heardOfNoKeys { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: holder) }
     }
 
     /// Tells each overlay drawn here that it took or lost the keys, as its own window told its delegate when it was key.

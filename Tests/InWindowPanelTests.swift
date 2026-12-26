@@ -83,6 +83,7 @@ enum InWindowPanelTests {
         ownPanelsDrawnBesideIt()
         ownPanelsGoWhereItGoes()
         aPressThatResizesTheWindowTakesNoKeys()
+        aPressInAWindowWithoutTheKeysStillCounts()
         anOrdinaryPanelElsewhere()
         windowsWhileAPeekIsOver()
         print("In-window panels: \(checks) checks passed")
@@ -530,6 +531,35 @@ enum InWindowPanelTests {
         expect(panel.isKeyWindow && counter.resigned == 0, "a press on the window's edge, which resizes it, leaves the overlay the keys")
         press(700)
         expect(!panel.isKeyWindow && counter.resigned == 1, "a press inside the window takes them")
+        panel.close()
+        w.close()
+    }
+
+    /// The browser window itself wasn't key, though Cra was in front: the overlay in it never had the keys to lose, so a press
+    /// beside it told its delegate nothing and the ⌘T bar stayed open, for that press and every later one (#2849).
+    @MainActor
+    // promise: #2849
+    private static func aPressInAWindowWithoutTheKeysStillCounts() {
+        let (w, _) = browserWindow()
+        w.key = false
+        let panel = Panel()
+        let counter = KeyCounter(panel)
+        panel.setFrame(NSRect(x: w.frame.minX + 250, y: w.frame.minY + 400, width: 300, height: 60), display: false)
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        expect(!panel.isKeyWindow && counter.became == 0, "in a window that isn't key the overlay isn't either")
+        func press(_ x: CGFloat, _ y: CGFloat) {
+            let e = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
+                                       windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            InWindowPanelRoster.debugCurrentEvent = e
+            w.inWindowPanels.pressOutside(e)
+            InWindowPanelRoster.debugCurrentEvent = nil
+        }
+        press(100, 100)
+        expect(counter.resigned == 1, "a press beside it is told to its delegate all the same (the bar closes)")
+        press(100, 100)
+        expect(counter.resigned == 1, "once")
         panel.close()
         w.close()
     }

@@ -39,6 +39,12 @@ public struct TitleStripPress: Equatable, Sendable {
 
     public init() {}
 
+    /// Whether a press the strip takes makes its window the one in use, as a press on any title bar does. AppKit does that for
+    /// the presses it is handed, and the strip's never reach it: with another app in front, a click there brought Cra to the
+    /// front with its window still grey and no window with the keyboard (#2848). With ⌘ held the window is dragged where it
+    /// is, behind the one in use, as macOS does.
+    public static func putsWindowInUse(windowIsKey: Bool, command: Bool) -> Bool { !windowIsKey && !command }
+
     /// Whether the window keeps `event` from the views under it (and so from AppKit's own title bar).
     public mutating func keeps(_ event: Event) -> Bool {
         switch event {

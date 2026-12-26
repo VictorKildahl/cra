@@ -42,6 +42,15 @@ struct TitleStripPressTests {
         #expect(kept([.release]) == [false])
     }
 
+    /// #2848: a click on the window's top edge brought Cra to the front with its window still grey, and typing had no window.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2848"))
+    func thePressPutsTheWindowInUse() {
+        #expect(TitleStripPress.putsWindowInUse(windowIsKey: false, command: false), "as a press on any title bar does")
+        #expect(!TitleStripPress.putsWindowInUse(windowIsKey: true, command: false), "it is in use already")
+        #expect(!TitleStripPress.putsWindowInUse(windowIsKey: false, command: true),
+                "\u{2318} drags a window behind another app's and leaves it there, as macOS does")
+    }
+
     @Test func aWindowDragThatSwallowedItsReleaseEndsAtTheNextPress() {
         // performDrag: the window server may keep the release, so the toolbar's own click after it gets its release.
         #expect(kept([.press(takenByStrip: true), .press(takenByStrip: false), .release]) == [true, false, false])
