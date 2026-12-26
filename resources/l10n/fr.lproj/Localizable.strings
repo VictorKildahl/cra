@@ -1832,7 +1832,8 @@
 "Closed" = "Fermé";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSpaces.swift:10
 "Incognito" = "Navigation privée";  // Packages/CraCore/Sources/CraCore/Mobile/MobileStatusBand.swift:17
 "Pinned in %@" = "Épinglé dans %@";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:77
-"Today in %@" = "Aujourd’hui dans %@";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:77
+"Today tab group" = "Onglets non épinglés";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSpaces.swift:112
+"Today in %@" = "Non épinglé dans %@";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:77
 "how do i make my boss like me" = "comment améliorer mes relations avec mon responsable";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
 "lebron vs lebron jr" = "lebron james vs bronny james";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
 "tips for seasonal depression" = "conseils contre la dépression saisonnière";  // Packages/CraCore/Sources/CraCore/Mobile/MobileSuggestions.swift:166
