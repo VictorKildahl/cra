@@ -46,8 +46,9 @@ struct MCPReplHostTests {
         try testStaleStateHandlesAndFabricatedHandlesRejected()
         try testUnreferencedSaveToFileAndErrorDiscard()
         try testUncaughtCallFailureNamesItsTool()
+        try testConsoleInfoAndDebug()
 
-        print("MCP REPL host tests passed (32 suites)")
+        print("MCP REPL host tests passed (33 suites)")
     }
 
     // MARK: - Helper runner
@@ -1705,5 +1706,177 @@ struct MCPReplHostTests {
             precondition(made.code == "runtime_error", "A script made up a failed call: \(made.code)")
             precondition(!made.message.hasPrefix("cra."), made.message)
         }
+    }
+
+    // MARK: - 33. console.info and console.debug levels, bounds, failure preservation, and tampering hardening
+
+    private static func testConsoleInfoAndDebug() throws {
+        // 1. All 5 console levels preserve exact levels, order, multi-arg formatting, globalThis alias, and frozen console.
+        let basicRes = try runScript(
+            code: """
+            const circular = {};
+            circular.self = circular;
+            const { info, debug } = console;
+            console.log("l", 1, true, false);
+            console.info("i", { a: 1 }, null, undefined, 9n, Symbol("s"), () => 1, circular);
+            console.debug("d", { b: 2 }, null, undefined, 10n, Symbol("t"), function f() {}, circular);
+            globalThis.console.info("gi", 42);
+            globalThis.console.debug("gd", 43);
+            info("di");
+            debug("dd");
+            console.warn("w");
+            console.error("e");
+            return {
+                sameObj: console === globalThis.console,
+                frozen: Object.isFrozen(console),
+                infoType: typeof console.info,
+                debugType: typeof console.debug,
+            };
+            """
+        )
+        precondition(basicRes.outcome.reason == .completed, "console.info/debug basic run failed: \(basicRes.outcome.reason)")
+        let basicVal = basicRes.outcome.value as? [String: Any]
+        precondition(basicVal?["sameObj"] as? Bool == true)
+        precondition(basicVal?["frozen"] as? Bool == true)
+        precondition(basicVal?["infoType"] as? String == "function")
+        precondition(basicVal?["debugType"] as? String == "function")
+
+        let expectedLogs: [MCPReplLogEntry] = [
+            MCPReplLogEntry(level: "log", text: "l 1 true false"),
+            MCPReplLogEntry(level: "info", text: #"i {"a":1} null undefined 9n Symbol(s) [Function] [Object]"#),
+            MCPReplLogEntry(level: "debug", text: #"d {"b":2} null undefined 10n Symbol(t) [Function] [Object]"#),
+            MCPReplLogEntry(level: "info", text: "gi 42"),
+            MCPReplLogEntry(level: "debug", text: "gd 43"),
+            MCPReplLogEntry(level: "info", text: "di"),
+            MCPReplLogEntry(level: "debug", text: "dd"),
+            MCPReplLogEntry(level: "warn", text: "w"),
+            MCPReplLogEntry(level: "error", text: "e"),
+        ]
+        precondition(basicRes.outcome.logs == expectedLogs, "Unexpected logs: \(basicRes.outcome.logs)")
+
+        let (successMCP, successOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: basicRes.outcome.hasValue,
+            value: basicRes.outcome.value,
+            logs: basicRes.outcome.logs.map { $0.toDictionary() },
+            logsTruncated: basicRes.outcome.logsTruncated,
+            summary: MCPReplLedger().safetySummary(),
+            ledgerNotices: []
+        )
+        precondition(!successOverflow)
+        let (successBody, _) = try parseSuccessBodyAndImages(from: successMCP)
+        let successLogs = successBody["logs"] as? [[String: Any]] ?? []
+        precondition(successLogs.count == expectedLogs.count)
+        for (idx, expected) in expectedLogs.enumerated() {
+            precondition(successLogs[idx]["level"] as? String == expected.level)
+            precondition(successLogs[idx]["text"] as? String == expected.text)
+        }
+
+        // 2. Shared maxLogEntries bounding across log/info/debug/warn/error.
+        let countRes = try runScript(
+            code: """
+            const levels = ["log", "info", "debug", "warn", "error"];
+            for (let i = 0; i < 120; i++) {
+                console[levels[i % levels.length]]("n-" + i);
+            }
+            return true;
+            """
+        )
+        precondition(countRes.outcome.reason == .completed)
+        precondition(countRes.outcome.logs.count == MCPReplLimits.maxLogEntries)
+        precondition(countRes.outcome.logsTruncated == true)
+        let levelCycle = ["log", "info", "debug", "warn", "error"]
+        for (idx, entry) in countRes.outcome.logs.enumerated() {
+            precondition(entry.level == levelCycle[idx % levelCycle.count])
+            precondition(entry.text == "n-\(idx)")
+        }
+
+        // 3. Shared maxLogBytes bounding across info/debug/log/warn/error.
+        let byteRes = try runScript(
+            code: """
+            const chunk = "a".repeat(5000);
+            console.log(chunk);
+            console.info(chunk);
+            console.debug(chunk);
+            console.warn(chunk);
+            console.error("never-fits");
+            return true;
+            """
+        )
+        precondition(byteRes.outcome.reason == .completed)
+        precondition(byteRes.outcome.logsTruncated == true)
+        let totalLogBytes = byteRes.outcome.logs.reduce(0) { $0 + $1.text.utf8.count }
+        precondition(totalLogBytes == MCPReplLimits.maxLogBytes, "Expected \(MCPReplLimits.maxLogBytes) bytes, got \(totalLogBytes)")
+        precondition(byteRes.outcome.logs.map(\.level) == ["log", "info", "debug", "warn"])
+
+        // 4. info/debug logs are preserved on script failure and rendered as [info] / [debug] in buildFailureResult.
+        let failRes = try runScript(
+            code: """
+            console.info("before-fail-info");
+            console.debug("before-fail-debug");
+            throw new Error("boom after info/debug");
+            """
+        )
+        if case .scriptError(let code, let msg) = failRes.outcome.reason {
+            precondition(code == "runtime_error" && msg.contains("boom after info/debug"))
+            precondition(failRes.outcome.logs == [
+                MCPReplLogEntry(level: "info", text: "before-fail-info"),
+                MCPReplLogEntry(level: "debug", text: "before-fail-debug"),
+            ])
+            let failMCP = MCPReplLedger.buildFailureResult(
+                mcpCode: .failed,
+                replErrorCode: code,
+                message: msg,
+                logs: failRes.outcome.logs.map { $0.toDictionary() },
+                logsTruncated: failRes.outcome.logsTruncated,
+                summary: MCPReplLedger().safetySummary(),
+                ledgerNotices: []
+            )
+            let failContent = failMCP["content"] as? [[String: Any]] ?? []
+            let failText = failContent.first?["text"] as? String ?? ""
+            precondition(failText.contains("[info] before-fail-info"), "Missing [info] in failure text: \(failText)")
+            precondition(failText.contains("[debug] before-fail-debug"), "Missing [debug] in failure text: \(failText)")
+            let failStructured = failMCP["structuredContent"] as? [String: Any] ?? [:]
+            let failLogs = failStructured["logs"] as? [[String: Any]] ?? []
+            precondition(failLogs.count == 2)
+            precondition(failLogs[0]["level"] as? String == "info" && failLogs[0]["text"] as? String == "before-fail-info")
+            precondition(failLogs[1]["level"] as? String == "debug" && failLogs[1]["text"] as? String == "before-fail-debug")
+        } else {
+            fatalError("Expected runtime_error, got \(failRes.outcome.reason)")
+        }
+
+        // 5. Prototype tampering, hijacked built-ins, circular objects, and throwing toJSON do not break info/debug.
+        let tamperRes = try runScript(
+            code: """
+            Object.defineProperty(Object.prototype, "0", { value: "polluted", configurable: true });
+            Array.prototype.join = () => "hijacked join";
+            Function.prototype.call = () => { throw new Error("hijacked call"); };
+            JSON.stringify = () => "hijacked stringify";
+            String.prototype.toString = () => "hijacked str";
+            globalThis.String = () => "hijacked String";
+
+            const circular = {};
+            circular.self = circular;
+            const ownThrowingToJSON = { toJSON() { throw new Error("own toJSON boom"); } };
+            console.info();
+            console.debug();
+            console.info("ok", { k: 1 }, 42, true, null, undefined, 7n, () => 1, circular, ownThrowingToJSON);
+            console.debug("dbg", { m: 2 }, circular, ownThrowingToJSON);
+
+            Object.prototype.toJSON = () => { throw new Error("proto toJSON boom"); };
+            console.info("after-proto", { p: 1 });
+            console.debug("after-proto", { p: 2 });
+            return true;
+            """
+        )
+        precondition(tamperRes.outcome.reason == .completed, "Tampering test failed: \(tamperRes.outcome.reason)")
+        let expectedTamperLogs: [MCPReplLogEntry] = [
+            MCPReplLogEntry(level: "info", text: ""),
+            MCPReplLogEntry(level: "debug", text: ""),
+            MCPReplLogEntry(level: "info", text: #"ok {"k":1} 42 true null undefined 7n [Function] [Object] [Object]"#),
+            MCPReplLogEntry(level: "debug", text: #"dbg {"m":2} [Object] [Object]"#),
+            MCPReplLogEntry(level: "info", text: "after-proto [Object]"),
+            MCPReplLogEntry(level: "debug", text: "after-proto [Object]"),
+        ]
+        precondition(tamperRes.outcome.logs == expectedTamperLogs, "Unexpected tampered logs: \(tamperRes.outcome.logs)")
     }
 }
