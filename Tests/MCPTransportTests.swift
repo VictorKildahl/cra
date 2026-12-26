@@ -116,6 +116,7 @@ enum MCPTransportTests {
         try fullServerSaysWhy()
         bridgeWithoutStderr()
         try doctorPreflightChecks()
+        readStdinChecks()
         try MainActor.assumeIsolated {
             try channelTimeoutResilienceTests()
             try channelTimeoutCancelRaceTests()
@@ -129,6 +130,46 @@ enum MCPTransportTests {
             channelFullCloseWhilePausedTests()
             try bridgeKeepsMovingWhilePausedTests()
         }
+    }
+
+    /// Bounded fd stdin reader: empty, fragmented short reads, exact limit, limit+1 cap, invalid UTF-8, and read errors.
+    static func readStdinChecks() {
+        func withPipe(_ writeBody: @escaping (Int32) -> Void, readLimit: Int) -> MCPCommandLine.StdinInput {
+            var fds: [Int32] = [-1, -1]
+            precondition(pipe(&fds) == 0)
+            let readFD = fds[0], writeFD = fds[1]
+            let writer = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                writeBody(writeFD)
+                close(writeFD)
+                writer.signal()
+            }
+            let result = MCPConnection.readStdin(fd: readFD, limit: readLimit)
+            close(readFD)
+            writer.wait()
+            return result
+        }
+
+        precondition(withPipe({ _ in }, readLimit: 16) == .empty)
+        precondition(withPipe({ fd in _ = MCPConnection.write(Data([0xFF, 0xFE]), to: fd) }, readLimit: 16) == .invalidUTF8)
+        let multiChunk = String(repeating: "x", count: 100_000)
+        precondition(withPipe({ fd in
+            _ = MCPConnection.write(Data(multiChunk.utf8), to: fd)
+        }, readLimit: 100_000) == .text(multiChunk))
+        precondition(withPipe({ fd in
+            _ = MCPConnection.write(Data(repeating: 0x61, count: 16), to: fd)
+        }, readLimit: 16) == .text(String(repeating: "a", count: 16)))
+        precondition(withPipe({ fd in
+            _ = MCPConnection.write(Data(repeating: 0x61, count: 17), to: fd)
+        }, readLimit: 16) == .tooLarge)
+        precondition(withPipe({ fd in
+            _ = MCPConnection.write(Data(repeating: 0xFF, count: 17), to: fd)
+        }, readLimit: 16) == .tooLarge)
+        precondition(withPipe({ fd in
+            _ = MCPConnection.write(Data([0x61]), to: fd)
+        }, readLimit: 0) == .tooLarge)
+        precondition(MCPConnection.readStdin(fd: -1, limit: 16) == .readError(EBADF))
+        print("MCP stdin reader: empty, short reads, exact limit, limit+1 cap, invalid UTF-8 and EBADF passed")
     }
 
     // promise: crash-mcp-bridge-closed-stderr
