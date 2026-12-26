@@ -854,6 +854,9 @@
 "Pinned" = "固定";
 "Today" = "今日";
 "%@ and %@" = "%@と%@";
+"Favorites and Pinned" = "お気に入りと固定したタブ";
+"Pinned and Today" = "固定したタブと今日のタブ";
+"Favorites and Today" = "お気に入りと今日のタブ";
 "Favorites, Pinned and Today" = "お気に入り、固定、今日";
 "Reset pinned tabs when Cra opens" = "固定したタブを起動時にリセット";
 "Pinned tabs start on their pinned page when Cra opens." = "Craを開いたときに、固定したタブを、固定したときのページに戻します。";
@@ -3583,6 +3586,7 @@
 "Step 2:" = "手順2:";
 "Step 3:" = "手順3:";
 "Tap Edit, find “Cra”, tap {icon}" = "“編集” ▸ “Cra”の{icon}をタップ";
+"Share sheet’s Apps list" = "アプリ";
 "Show share menu" = "共有メニューを表示";
 "Saved" = "保存しました";
 
