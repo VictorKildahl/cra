@@ -79,6 +79,17 @@ struct SidebarBookmarksTests {
         }
     }
 
+    /// Discussion #929: extensions and chrome://bookmarks read these, so a locked space's folder isn't among them.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/929"))
+    func aLockedSpaceHasNoFolder() {
+        let s = sidebar()
+        let all = SidebarBookmarks.trees(s.doc), open = SidebarBookmarks.trees(s.doc, hiding: [s.work.id])
+        #expect(outline(all[0].folders).contains("💼 Work/"))
+        #expect(!outline(open[0].folders).contains("💼 Work/"))
+        #expect(open[0].folders == all[0].folders.filter { $0.title != "💼 Work" })
+        #expect(open[1] == all[1])
+    }
+
     @Test func eachSpaceIsAFolderOfItsFavoritesAndPinnedTabs() {
         let s = sidebar()
         let trees = SidebarBookmarks.trees(s.doc)
