@@ -695,9 +695,13 @@ extension SidebarStore {
         archiveGrowth = growth
     }
 
+    /// windows.json belongs to a sidebar that isn't the one in memory: the question whether to restore it is still open, or
+    /// its file couldn't be read. The stand-in's windows would lose its Blank Windows and open tabs.
+    private var keepsSavedWindows: Bool { sidebarBackup != nil || sidebarFile.isProtected }
+
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
         prefsStore.save(delay: delay) { [weak self] in
-            guard let self else { return nil }
+            guard let self, !keepsSavedWindows else { return nil }
             let clean = self.prefs.withoutIncognito
             self.lastSavedPrefs = clean
             return clean
@@ -745,7 +749,7 @@ extension SidebarStore {
         sidebarFile.saveNow(document)
         archiveFile.saveNow(archive)
         archiveGrowth = ArchiveGrowth(added: 0)
-        prefsStore.saveNow(cleanPrefs)
+        if !keepsSavedWindows { prefsStore.saveNow(cleanPrefs) }
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
@@ -1955,8 +1959,10 @@ extension SidebarStore {
     /// still name a deleted profile. Keep the file in that case, never recreate the profile.
     func offerSidebarRecovery(_ confirm: () -> Bool) {
         guard let backup = sidebarBackup else { return }
+        let restores = backup.document.canRecover(deletedProfiles: ProfileCleanup.removedAtLaunch) && confirm()
+        // Until the answer windows.json stays the old sidebar's (keepsSavedWindows).
         sidebarBackup = nil
-        guard backup.document.canRecover(existingFolders: Set(ProfileCleanup.chromiumFolders)), confirm() else { return }
+        guard restores else { return schedulePrefsSave() }
         isLoadingInitialState = true
         defer { isLoadingInitialState = false }
         spaces.removeAll()

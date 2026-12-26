@@ -25,10 +25,14 @@ enum ProfileCleanup {
         }
     }
 
+    /// The folders `run` removed at this launch: profiles deleted since the last one, which a sidebar backup may still name.
+    nonisolated(unsafe) private(set) static var removedAtLaunch: Set<String> = []
+
     /// Call before Chromium initializes.
     static func run() {
         let names = file.load(or: { [] })
         guard !names.isEmpty else { return }
+        removedAtLaunch = Set(names)
         // A removed tab container's folder goes the same way (#1535).
         for name in names where ChromiumProfileFolder.removable(name) {
             try? FileManager.default.removeItem(at: AppPaths.chromiumCache.appendingPathComponent(name, isDirectory: true))
@@ -180,6 +184,8 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
 
     // Set before a protected load returns, checked by every save.
     private var writesBlocked = false
+    /// Its file couldn't be read, so nothing is written over it until the next launch.
+    var isProtected: Bool { lock.withLock { writesBlocked } }
 
     /// Only the sidebar opts in. A read failure isn't a decode failure: never replace an
     /// inaccessible file with fresh state. A missing file, including an intentional reset, starts fresh.

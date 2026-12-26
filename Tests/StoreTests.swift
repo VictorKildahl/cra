@@ -323,6 +323,7 @@ enum StoreTests {
             { try sidebarBackupSurvivesFreshWrites() },
             { try sidebarRecoveryChoice() },
             { try sidebarRecoveryFailures() },
+            { try unreadableSidebarKeepsItsWindows() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -3952,7 +3953,14 @@ enum StoreTests {
         try bytes.prefix(12).write(to: url)
         let fresh = SidebarStore(clock: ManualScheduler())
         var asked = 0
-        fresh.offerSidebarRecovery { asked += 1; return false }
+        let windows = AppPaths.file("windows.json"), windowsBefore = try? Data(contentsOf: windows)
+        fresh.offerSidebarRecovery {
+            asked += 1
+            fresh.saveAll()
+            waitForPersistenceWrites()
+            expect((try? Data(contentsOf: windows)) == windowsBefore, "windows.json stays the old sidebar's while the question is open")
+            return false
+        }
         fresh.offerSidebarRecovery { asked += 1; return true }
         expect(asked == 1, "ask only once, and only about a valid backup")
         expect(fresh.spaceOrder != original.spaceOrder, "no silent restoration")
@@ -4000,6 +4008,29 @@ enum StoreTests {
         again.offerSidebarRecovery { true }
         expect(again.spaceOrder == next.spaceOrder, "a new incident gets the latest backup")
         expect((try? Data(contentsOf: url.appendingPathExtension("recovery"))) == bytes, "never overwrite the first recovery")
+    }
+
+    /// A sidebar.json that can't be read is left alone, and so is windows.json, which names its spaces and Blank Windows.
+    @MainActor private static func unreadableSidebarKeepsItsWindows() throws {
+        let store = SidebarStore(clock: ManualScheduler())
+        let blank = store.addBlankWindow(frame: nil).id
+        let local = store.createTab(url: "https://example.org/kept", window: blank)
+        store.saveAll()
+        waitForPersistenceWrites()
+        let url = AppPaths.file("sidebar.json"), windows = AppPaths.file("windows.json")
+        let saved = (try Data(contentsOf: url), try Data(contentsOf: windows))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let standIn = SidebarStore(clock: ManualScheduler())
+        standIn.offerSidebarRecovery { fatalError("nothing was found damaged") }
+        _ = standIn.createSpace(title: "Meanwhile", emoji: "🌱")
+        standIn.saveAll()
+        standIn.flushSaves()
+        waitForPersistenceWrites()
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        expect((try? Data(contentsOf: url)) == saved.0, "the unreadable sidebar is untouched")
+        expect((try? Data(contentsOf: windows)) == saved.1, "and so are its windows")
+        let again = SidebarStore(clock: ManualScheduler())
+        expect(again.isBlank(window: blank) && again.selectedTabID(window: blank) == local.id, "readable again, its Blank Window is back")
     }
 
     private static func sidebarRecoveryFailures() throws {
