@@ -499,8 +499,11 @@ extension LittleWindowController {
             store.selectTab(id)
             app.main.showWindow(nil)
         case .archived(let id):
+            // Air Traffic Control names the place, as in the browser window's bar (#2320).
+            let route = app.routeArchived(id)
+            if route.opened { return }
             app.useNormalWindow()
-            store.restoreArchived(id)
+            store.restoreArchived(id, into: route.space)
             app.main.showWindow(nil)
         case .navigate:
             let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == query,

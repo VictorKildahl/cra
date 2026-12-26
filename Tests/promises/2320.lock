@@ -64,6 +64,7 @@
 #2320  Tests/Scenarios/boost-shuffle-names-size.scenario  4d109b12b98b
 #2320  Tests/Scenarios/boost-size-zooms-site.scenario  e6c244ea6119
 #2320  Tests/Scenarios/clear-archive-asks.scenario  34c36cf051c9
+#2320  Tests/Scenarios/command-bar-archived-follows-routes.scenario  f1fe24db4c22
 #2320  Tests/Scenarios/command-bar-route-little-window.scenario  01282835d609
 #2320  Tests/Scenarios/delete-space-undo.scenario  dc89e1dd52a6
 #2320  Tests/Scenarios/download-lands-sidebar-hidden.scenario  fc1538ed50c1
