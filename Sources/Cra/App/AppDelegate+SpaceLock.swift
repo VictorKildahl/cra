@@ -37,6 +37,13 @@ extension AppDelegate {
         return (store.lockState(space: main.focusedSpaceID), main.isStandalone)
     }
 
+    /// Whether the command `id` has to wait until the space in front is unlocked: it would put something behind the lock.
+    func waitsForUnlock(_ id: String) -> Bool {
+        guard SpaceLockCommand.waitForUnlock.contains(id) || LiveFolderPluginStore.shared.entry(forCommand: id) != nil,
+              let main else { return false }
+        return store.isLocked(space: main.focusedSpaceID)
+    }
+
     /// Lock Space…, Lock Space Now and Unlock Space… are one command, Remove Space Lock the other (SpaceLockCommand).
     func performSpaceLock(_ id: String) {
         let lock = spaceLockInFront

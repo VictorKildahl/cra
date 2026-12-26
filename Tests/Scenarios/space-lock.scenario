@@ -67,3 +67,26 @@ cra://action/lockSpace
 until-log cra://debug?spaceLock=action space lock action: .* open in front, sidebar list, page page, pages 1
 cra://action/removeSpaceLock
 until-log cra://debug?spaceLock=unlocked space lock unlocked: .* without a lock in front, sidebar list
+# While it is locked, a page picked in ⌘T waits for the unlock and opens in sight, and a new easel isn't made at all.
+cra://debug?spaceLockDo=lock
+wait 1
+cra://debug?answerDialog=Lock%20Space
+until-log cra://debug?spaceLock=bar space lock bar: .* locked in front, sidebar lock, page lock, pages 0
+cra://debug?spaceLockAnswer=no
+cra://commandbar?query=${PAGE}?n=fresh
+until-log cra://debug?commandBarRows=refused Cra command bar rows refused: open=1 .*n=fresh
+cra://debug?commandBarPick=n=fresh
+wait 1
+until-log cra://debug?spaceLock=barno space lock barno: .* locked in front, sidebar lock, page lock, pages 0
+cra://debug?spaceLockAnswer=yes
+cra://commandbar?query=${PAGE}?n=fresh
+until-log cra://debug?commandBarRows=fresh Cra command bar rows fresh: open=1 .*n=fresh
+cra://debug?commandBarPick=n=fresh
+expect-log GET /page\.html\?n=fresh
+until-log cra://debug?spaceLock=baryes space lock baryes: .* open in front, sidebar list, page page, pages 1, agents 2
+cra://action/lockSpace
+until-log cra://debug?spaceLock=easel space lock easel: .* locked in front, sidebar lock, page lock, pages 0
+cra://action/newEasel
+cra://action/lockSpace
+until-log cra://debug?spaceLock=noeasel space lock noeasel: .* open in front, sidebar list, page page, pages 1, agents 2
+until-log cra://debug?selectedTab=noeasel selected tab noeasel: \S+n=fresh$

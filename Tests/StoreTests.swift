@@ -211,7 +211,7 @@ enum StoreTests {
             { commandWOnAGroupsLastTabTakesTheGroup() },
             { emptyTabGroupsPrunedByTrackedIDs() },
             { try appPathsHonorsExplicitUserDataDir() },
-            { lockedSpaceHidesItsTabs() }, { lockedSpaceKeepsClosedTabsHidden() }, { lockedSpaceLocksAgain() }, { spaceLockIsKept() },
+            { lockedSpaceHidesItsTabs() }, { aLockTakenOffOnAnotherMacTellsTheWindows() }, { lockedSpaceKeepsClosedTabsHidden() }, { lockedSpaceLocksAgain() }, { spaceLockIsKept() },
             { closeAndCommandWOnCardsReopenTheGroupWhole() },
             { aNameFromTidyGroupNamesIsNoRename() },
             { pickedTabsBecomeAGroupOnCards() },
@@ -13831,6 +13831,26 @@ enum StoreTests {
         store.setLocked(true, forSpace: open)
         store.setLocked(true, forSpace: open)
         expect(told.count == 5, "locking a locked space again says nothing")
+    }
+
+    // promise: #929
+    /// Remove Space Lock on another Mac opens the space here too: the windows are told, so its Little Windows come back and its
+    /// pages play again (#929). A sync that changes no lock tells nothing.
+    @MainActor
+    private static func aLockTakenOffOnAnotherMacTellsTheWindows() {
+        let (store, _, secret, _, tab) = storeWithPrivateSpace()
+        store.setLocked(true, forSpace: secret)
+        var told: [Set<UUID>] = []
+        store.onLocksChanged = { told.append($0) }
+        var synced = store.document
+        store.replace(document: synced)
+        expect(told.isEmpty && store.isLocked(item: tab), "a sync that changes no lock tells nothing")
+        for i in synced.spaces.indices where synced.spaces[i].id == secret { synced.spaces[i].locked = false }
+        store.replace(document: synced)
+        expect(told == [[]] && !store.isLocked(item: tab), "the windows are told that a space opened")
+        for i in synced.spaces.indices where synced.spaces[i].id == secret { synced.spaces[i].locked = true }
+        store.replace(document: synced)
+        expect(told == [[], [secret]] && store.isLocked(item: tab), "and that one locked")
     }
 
     // promise: #929

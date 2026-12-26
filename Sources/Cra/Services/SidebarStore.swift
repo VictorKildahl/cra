@@ -1965,9 +1965,9 @@ extension SidebarStore {
         let previousSpaceProfiles = spaces.mapValues(\.profileID)
         let wereLocked = lockedSpaces
         defer {
-            // A lock made on the other Mac.
-            let locked = lockedSpaces.subtracting(wereLocked)
-            if !locked.isEmpty { onLocksChanged(locked) }
+            // A lock made or taken off on the other Mac.
+            let nowLocked = lockedSpaces
+            if nowLocked != wereLocked { onLocksChanged(nowLocked.subtracting(wereLocked)) }
             let changedSpaces = Set(previousSpaceProfiles.keys.filter { previousSpaceProfiles[$0]! != spaces[$0]?.profileID })
             notifyAskProfileChanges(previousAskProfiles, spaces: changedSpaces)
         }

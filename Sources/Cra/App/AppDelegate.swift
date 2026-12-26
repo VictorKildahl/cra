@@ -2768,6 +2768,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let title = state.title, item.title != title { item.title = title }
             return state.enabled
         }
+        // Behind the lock of a locked space nothing new would show (#929).
+        if let id = item.representedObject as? String, waitsForUnlock(id) { return false }
         switch item.representedObject as? String {
         // Not while the space's header is hidden: the pinned tabs show then (#1715).
         case "collapsePinned": return !main.isStandalone && store.canCollapsePinned(main.focusedSpaceID)
@@ -3553,6 +3555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if id == "pauseAllMedia" { pauseAllMediaFromCommand(); return }
         // A key Little Window takes the page/window actions first (⌘W, ⌘L, ⌘R…).
         if let little = keyLittleWindow, little.handle(action: id) { return }
+        if waitsForUnlock(id) { return NSSound.beep() }
         if let entry = LiveFolderPluginStore.shared.entry(forCommand: id) {
             guard !main.isStandalone else { return }
             SidebarMenus.addPluginFolder(entry, space: store.focusedSpace.id, store: store, window: main.window)

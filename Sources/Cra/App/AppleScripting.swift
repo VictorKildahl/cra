@@ -222,14 +222,14 @@ final class AppleScriptTabWrapper: NSObject {
     }
     @objc var loading: Bool { browser?.isLoading ?? false }
     @objc var location: String {
-        guard let tabID, let store else { return "unpinned" }
-        if store.isFavorite(tabID) { return "topApp" }
-        return store.isPinned(tabID) ? "pinned" : "unpinned"
+        guard let shownID, let store else { return "unpinned" }
+        if store.isFavorite(shownID) { return "topApp" }
+        return store.isPinned(shownID) ? "pinned" : "unpinned"
     }
 
     @objc func select(_ command: NSScriptCommand) -> Any? {
-        guard let tabID, let controller else { return nil }
-        controller.store.selectTab(tabID, window: controller.windowID)
+        guard let shownID, let controller else { return nil }
+        controller.store.selectTab(shownID, window: controller.windowID)
         controller.showWindow(nil)
         return nil
     }
@@ -238,7 +238,7 @@ final class AppleScriptTabWrapper: NSObject {
     @objc func reload(_ command: NSScriptCommand) -> Any? { browser?.reload(); return nil }
     @objc func stopLoading(_ command: NSScriptCommand) -> Any? { browser?.stopLoading(); return nil }
     @objc func close(_ command: NSScriptCommand) -> Any? {
-        if let tabID { controller?.closeTab(tabID) }
+        if let shownID { controller?.closeTab(shownID) }
         return nil
     }
 

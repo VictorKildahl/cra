@@ -166,6 +166,10 @@ struct SpaceLockTests {
             #expect(SpaceLockCommand.offers(SpaceLockCommand.remove, state: state, standalone: false) == (state != .off))
             #expect(!SpaceLockCommand.offers(SpaceLockCommand.remove, state: state, standalone: true))
             #expect(SpaceLockCommand.offers("newFolder", state: state, standalone: true))
+            for id in ["newFolder", "newEasel", "newDocument", "changeProfile"] {
+                #expect(SpaceLockCommand.offers(id, state: state, standalone: false) == (state != .locked))
+            }
+            #expect(SpaceLockCommand.offers("newTab", state: state, standalone: false))
         }
     }
 }

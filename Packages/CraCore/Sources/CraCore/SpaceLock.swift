@@ -53,12 +53,16 @@ public enum SpaceLockCommand {
         }
     }
 
+    /// What puts something in the space in front, or changes its profile: nothing of it would show behind the lock.
+    public static let waitForUnlock: Set<String> = ["newFolder", "newEasel", NewDocumentApp.commandID, "changeProfile"]
+
     /// Whether the command `id` is offered: neither in an Incognito or Blank Window (`standalone`), whose space takes no
-    /// lock, and Remove Space Lock only with a lock to remove. Every other command is.
+    /// lock, and Remove Space Lock only with a lock to remove. A locked space takes nothing new (`waitForUnlock`).
     public static func offers(_ id: String, state: SpaceLock.State, standalone: Bool) -> Bool {
         switch id {
         case toggle: !standalone
         case remove: !standalone && state != .off
+        case _ where waitForUnlock.contains(id): standalone || state != .locked
         default: true
         }
     }
