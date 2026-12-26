@@ -158,6 +158,7 @@ if [ "${1:-}" != core ]; then
   suite "Perf recorder" scripts/test-perf.sh
   suite "MCP transport" scripts/test-mcp-transport.sh
   suite "MCP input cleanup" scripts/test-mcp-input.sh
+  suite "MCP transfers" scripts/test-mcp-transfers.sh
   suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
