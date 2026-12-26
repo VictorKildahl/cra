@@ -1833,6 +1833,19 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             a.fillMode = .both
             l.add(a, forKey: "slide1492")
         }
+        // At 60 fps the magnifier arrives half visible, then fades out in about three frames
+        // on the way back. The address and placeholder keep the full slide (#1492).
+        let exitDuration = duration / 2
+        func fadeGlass(_ layer: CALayer, entering: Bool) {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = entering ? 0.4 : 1
+            fade.toValue = entering ? 1 : 0
+            fade.duration = entering ? 0.08 : exitDuration
+            fade.timingFunction = CAMediaTimingFunction(name: entering ? .linear : .easeIn)
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = entering
+            layer.add(fade, forKey: "magnifierFade")
+        }
         slidesRunning += 1
         // The field clips to its own rounded edge with a mask, not masksToBounds: once masksToBounds has been on and off,
         // AppKit draws the field's rounded fill without antialiasing (jagged corners in the url-pill snapshot, 12 Dec).
@@ -1852,7 +1865,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             if self.slidesRunning == 0 { self.layer?.mask = nil }
         }
         slide(labelLayer, from: dx, to: 0)
-        if !glass.isHidden { slide(glass, from: dx, to: 0) }
+        if !glass.isHidden {
+            slide(glass, from: dx, to: 0)
+            fadeGlass(glass, entering: true)
+        }
         if glassLeaves {
             let ghost = SidebarFieldGlass()
             CATransaction.begin()
@@ -1867,11 +1883,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             let a = CABasicAnimation(keyPath: "transform.translation.x")
             a.fromValue = 0
             a.toValue = -dx
-            a.duration = duration
+            a.duration = exitDuration
             a.timingFunction = CAMediaTimingFunction(name: .easeOut)
             a.fillMode = .forwards
             a.isRemovedOnCompletion = false
             ghost.add(a, forKey: "slide1492")
+            fadeGlass(ghost, entering: false)
             CATransaction.commit()
         }
         CATransaction.commit()
