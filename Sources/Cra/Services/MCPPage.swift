@@ -682,9 +682,13 @@ final class MCPPage {
               const selArg = \(selectorLiteral);
               const includeLinks = \(arguments["links"] as? Bool != false);
               let text = '', links = [];
+              \(MCPReadLinks.script)
               if (selArg === null) {
                 text = document.body?.innerText || '';
-                if (includeLinks) links = Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)}));
+                if (includeLinks) for (const a of document.querySelectorAll('a[href]')) {
+                  if (links.length >= \(MCPReadLinks.limit)) break;
+                  pushLink(a);
+                }
               } else {
                 const selector = selArg[0];
                 let matches;
@@ -739,12 +743,12 @@ final class MCPPage {
                 }
                 text = root.innerText || '';
                 const addLink = a => {
-                  if (links.length >= 50 || !(a instanceof HTMLAnchorElement) || !a.hasAttribute('href') || !isRenderedVisible(a)) return;
-                  links.push({text:cut(a.innerText,150),url:cut(a.href,1000)});
+                  if (links.length >= \(MCPReadLinks.limit) || !(a instanceof HTMLAnchorElement) || !a.hasAttribute('href') || !isRenderedVisible(a)) return;
+                  pushLink(a);
                 };
                 if (includeLinks) addLink(root);
                 if (includeLinks) for (const a of root.querySelectorAll('a[href]')) {
-                  if (links.length >= 50) break;
+                  if (links.length >= \(MCPReadLinks.limit)) break;
                   addLink(a);
                 }
               }

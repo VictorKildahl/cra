@@ -207,6 +207,40 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 'document.getElementById("container-with-shadow-input").attachShadow({mode:"open"}).innerHTML="<input type=password value=SECRET_FIELD_SHADOW>";'
                 '</script>'
             )
+        if self.path == "/read-links":
+            leading_noise = (
+                ''.join(f'<a href="">Empty {i}</a>' for i in range(15))
+                + ''.join(f'<a href="   \t\n">Whitespace {i}</a>' for i in range(10))
+                + ''.join(f'<a href="javascript:void({i})">JS {i}</a>' for i in range(15))
+                + '<a href="  JaVa\tScRiPt:\nalert(1)">JS Obfuscated</a>'
+                + ''.join('<a href="/dup">Dup</a>' for _ in range(15))
+            )
+            tail_links = ''.join(f'<a href="/tail-{i}">Tail {i}</a>' for i in range(50))
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Read links dedup fixture</title>'
+                '<main>'
+                f'<section id="noise-links">{leading_noise}</section>'
+                '<section id="kinds">'
+                '<a href="/dup">Dup Different Text</a>'
+                '<a href="/dup-2">Dup</a>'
+                '<a href="/about">About</a>'
+                '<a href="#section">Jump</a>'
+                '<a href="mailto:hi@example.com">Email</a>'
+                '<a href="/javascript:doc">JS Doc</a>'
+                '<a href="/icon"></a>'
+                '<svg><a href="/svg-ignored"><text>SVG</text></a></svg>'
+                '</section>'
+                '<section id="scoped-dup">'
+                '<a href="/vis-after-hidden" style="display:none">Hidden First</a>'
+                '<a href="">Scoped Empty</a>'
+                '<a href="javascript:void(0)">Scoped JS</a>'
+                '<a href="/vis-after-hidden">Hidden First</a>'
+                '<a href="/scoped-ok">Scoped OK</a>'
+                '<a href="/scoped-ok">Scoped OK</a>'
+                '</section>'
+                f'<section id="tail-links">{tail_links}</section>'
+                '</main>'
+            )
         if self.path == "/snapshot-ax-states":
             page = (
                 '<!doctype html><meta charset="utf-8"><title>Snapshot AX states fixture</title>'
@@ -1353,6 +1387,44 @@ try:
           and many["links"][-1] == {"text": "Item 49", "url": url + "/item-49"}
           and all("/hidden-before" not in link["url"] for link in many["links"]),
           {"count": len(many["links"]), "first": many["links"][0], "last": many["links"][-1]})
+    links_tab = value(client.tool("tab_open", {"url": url + "/read-links"}))["tabId"]
+    eventually(lambda: any(t["id"] == links_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": links_tab, "url": url + "/read-links"}))
+    full_links_read = value(client.tool("page_read", {"tabId": links_tab}))
+    full_links = full_links_read["links"]
+    check("full-page page_read filters empty/javascript hrefs and deduplicates (text, url) before 50-link cap",
+          len(full_links) == 50
+          and full_links[0] == {"text": "Dup", "url": url + "/dup"}
+          and full_links[1] == {"text": "Dup Different Text", "url": url + "/dup"}
+          and full_links[2] == {"text": "Dup", "url": url + "/dup-2"}
+          and full_links[3] == {"text": "About", "url": url + "/about"}
+          and full_links[4] == {"text": "Jump", "url": url + "/read-links#section"}
+          and full_links[5] == {"text": "Email", "url": "mailto:hi@example.com"}
+          and full_links[6] == {"text": "JS Doc", "url": url + "/javascript:doc"}
+          and full_links[7] == {"text": "", "url": url + "/icon"}
+          and full_links[8] == {"text": "Hidden First", "url": url + "/vis-after-hidden"}
+          and full_links[9] == {"text": "Scoped OK", "url": url + "/scoped-ok"}
+          and full_links[-1] == {"text": "Tail 39", "url": url + "/tail-39"}
+          and all(link["url"] != url + "/read-links" for link in full_links)
+          and all(not link["url"].lower().startswith("javascript:") for link in full_links)
+          and all("/svg-ignored" not in link["url"] for link in full_links)
+          and len({(link["text"], link["url"]) for link in full_links}) == 50,
+          {"count": len(full_links), "head": full_links[:10], "tail": full_links[-3:]})
+    offset_read = value(client.tool("page_read", {"tabId": links_tab, "offset": 5, "maxChars": 20}))
+    check("offset > 0 page_read keeps exact key set with deduplicated links and document",
+          set(offset_read) == {"title", "url", "text", "nextOffset", "links", "contentTrust", "document"}
+          and offset_read["links"] == full_links,
+          offset_read)
+    no_links_read = value(client.tool("page_read", {"tabId": links_tab, "links": False}))
+    check("links=false omits links key on /read-links", "links" not in no_links_read)
+    scoped_dup = value(client.tool("page_read", {"tabId": links_tab, "selector": "#scoped-dup"}))
+    check("scoped page_read skips hidden duplicate before visible link and drops empty/javascript/visible duplicates",
+          scoped_dup["links"] == [
+              {"text": "Hidden First", "url": url + "/vis-after-hidden"},
+              {"text": "Scoped OK", "url": url + "/scoped-ok"},
+          ],
+          scoped_dup["links"])
+    value(client.tool("tab_close", {"tabId": links_tab}))
     p1 = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long"}))
     p2 = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long", "offset": p1["nextOffset"]}))
     mid = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long", "offset": 20000}))
