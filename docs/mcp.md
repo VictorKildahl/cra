@@ -759,7 +759,8 @@ redirects, and WebKit tabs are refused, and responses are inline only (no local 
 
 Rules are bounded to 32 rules and 256 KiB of response bodies per tab, persist across same-origin
 navigations and reloads, and clear automatically on cross-origin navigation, tab close or sleep,
-turning **Let agents run JavaScript in pages** off, or when the client's MCP session disconnects.
+**Take Over**, turning **Allow local agents to control Cra** or **Let agents run JavaScript in
+pages** off, forgetting or denying the agent, or when the client's MCP session disconnects.
 
 ### Browser HTTP header overrides
 
