@@ -842,31 +842,21 @@ private let replBootstrapSource = #"""
             stateRef = state;
             const toolsCatalog = _jsonParse(toolsJson);
 
+            function emitConsole(level, values) {
+                let text = "";
+                for (let i = 0; i < values.length; i += 1) {
+                    if (i > 0) text += " ";
+                    text += formatConsoleArg(values[i]);
+                }
+                _logNative(level, text);
+            }
+
             const consoleObj = _freeze({
-                log: function () {
-                    let text = "";
-                    for (let i = 0; i < arguments.length; i += 1) {
-                        if (i > 0) text += " ";
-                        text += formatConsoleArg(arguments[i]);
-                    }
-                    _logNative("log", text);
-                },
-                warn: function () {
-                    let text = "";
-                    for (let i = 0; i < arguments.length; i += 1) {
-                        if (i > 0) text += " ";
-                        text += formatConsoleArg(arguments[i]);
-                    }
-                    _logNative("warn", text);
-                },
-                error: function () {
-                    let text = "";
-                    for (let i = 0; i < arguments.length; i += 1) {
-                        if (i > 0) text += " ";
-                        text += formatConsoleArg(arguments[i]);
-                    }
-                    _logNative("error", text);
-                },
+                log: function () { emitConsole("log", arguments); },
+                info: function () { emitConsole("info", arguments); },
+                debug: function () { emitConsole("debug", arguments); },
+                warn: function () { emitConsole("warn", arguments); },
+                error: function () { emitConsole("error", arguments); },
             });
             globalThis.console = consoleObj;
 
