@@ -481,12 +481,17 @@ public final class MCPReplProcess: @unchecked Sendable {
 
     /// Cancels an active run (if commit has not already won), kills the helper, cleans up pipes, and fires `onTerminal` once.
     public func cancel(reason: MCPReplTerminationReason) {
+        cancel(reason: reason, logs: [], logsTruncated: false)
+    }
+
+    private func cancel(reason: MCPReplTerminationReason, logs: [MCPReplLogEntry], logsTruncated: Bool) {
         let shouldDeliver: Bool
         let peak: UInt64
         stateLock.lock()
         switch lifecycleState {
         case .running:
             lifecycleState = .finished(reason)
+            resultDelivered = true
             shouldDeliver = true
             peak = peakFootprintBytes
         case .committing, .finished:
@@ -502,7 +507,7 @@ public final class MCPReplProcess: @unchecked Sendable {
             self.teardownPipesOnIOQueue()
             self.checkReapOnIOQueue()
         }
-        onTerminal(MCPReplRunOutcome(reason: reason, peakFootprintBytes: peak))
+        onTerminal(MCPReplRunOutcome(reason: reason, logs: logs, logsTruncated: logsTruncated, peakFootprintBytes: peak))
     }
 
     public func cancel(message: String) {
@@ -1116,17 +1121,18 @@ public final class MCPReplProcess: @unchecked Sendable {
             cancel(reason: .protocolError("Helper result missed plain-object state."))
             return
         }
+        let (logs, logsTruncated) = parseLogs(message)
         if let stateProblem = MCPReplJSON.validateBusinessJSON(
             stateObj,
             maxDepth: MCPReplLimits.maxPayloadDepth,
             maxBytes: MCPReplLimits.maxStateBytes,
             requireObject: true
         ) {
-            cancel(reason: .scriptError(code: "invalid_state", message: stateProblem))
+            cancel(reason: .scriptError(code: "invalid_state", message: stateProblem), logs: logs, logsTruncated: logsTruncated)
             return
         }
         guard let stateData = MCPReplJSON.encodeJSON(stateObj) else {
-            cancel(reason: .scriptError(code: "invalid_state", message: "Failed to encode REPL state."))
+            cancel(reason: .scriptError(code: "invalid_state", message: "Failed to encode REPL state."), logs: logs, logsTruncated: logsTruncated)
             return
         }
         let hasValue = boolField(message["hasValue"])
@@ -1138,11 +1144,9 @@ public final class MCPReplProcess: @unchecked Sendable {
             maxBytes: MCPReplLimits.maxIPCLineBytes,
             requireObject: false
            ) {
-            cancel(reason: .scriptError(code: "invalid_result", message: valProblem))
+            cancel(reason: .scriptError(code: "invalid_result", message: valProblem), logs: logs, logsTruncated: logsTruncated)
             return
         }
-
-        let (logs, logsTruncated) = parseLogs(message)
 
         // Mark result delivered so normal EOF / exit does not overwrite with .helperExited,
         // while keeping `lifecycleState == .running` until caller wins `tryBeginCommit()`.

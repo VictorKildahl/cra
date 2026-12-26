@@ -3,6 +3,15 @@ import Foundation
 import Testing
 
 struct BrowserHeadersTests {
+    @Test func handoffWaitsWhileHeaderRulesAreOnTheirWay() {
+        #expect(!BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: false))
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: true, hasPushedRules: true, isSyncing: false))
+        // Cleared or aborted: the store is empty, Chromium still has the rules.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: true, isSyncing: false))
+        // The first `set`: Chromium is getting the rules, the store has none yet.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: true))
+    }
+
     @Test func domainNormalizationAllowsGlobalWildcardsTLDsAndExactHosts() {
         if case .failure = BrowserHeaders.normalizeDomains(nil) {} else { Issue.record("Expected nil domains rejection") }
         if case .failure = BrowserHeaders.normalizeDomains([]) {} else { Issue.record("Expected empty domains rejection") }
@@ -347,5 +356,51 @@ struct BrowserHeadersTests {
         }
 
         #expect(BrowserHeaders.dnrApplyTimeout <= Double(MCPReplLimits.defaultTimeoutMs) / 1000.0)
+    }
+
+    @Test func zeroScopedTabWarningAndListScopedTabCountContract() {
+        var zeroPayload: [String: Any] = ["ruleCount": 1]
+        BrowserHeaders.decorateAppliedSetPayload(&zeroPayload, scopedTabCount: 0)
+        #expect(zeroPayload["applied"] as? Bool == true)
+        #expect(zeroPayload["scopedTabCount"] as? Int == 0)
+        #expect(zeroPayload["warning"] as? String == BrowserHeaders.zeroScopedTabsWarning)
+
+        var negativePayload: [String: Any] = ["ruleCount": 1]
+        BrowserHeaders.decorateAppliedSetPayload(&negativePayload, scopedTabCount: -1)
+        #expect(negativePayload["applied"] as? Bool == true)
+        #expect(negativePayload["scopedTabCount"] as? Int == 0)
+        #expect(negativePayload["warning"] as? String == BrowserHeaders.zeroScopedTabsWarning)
+
+        var oneTabPayload: [String: Any] = ["ruleCount": 1, "warning": "stale warning"]
+        BrowserHeaders.decorateAppliedSetPayload(&oneTabPayload, scopedTabCount: 1)
+        #expect(oneTabPayload["applied"] as? Bool == true)
+        #expect(oneTabPayload["scopedTabCount"] as? Int == 1)
+        #expect(oneTabPayload["warning"] == nil)
+
+        var twoTabPayload: [String: Any] = ["ruleCount": 1, "warning": "stale warning"]
+        BrowserHeaders.decorateAppliedSetPayload(&twoTabPayload, scopedTabCount: 2)
+        #expect(twoTabPayload["applied"] as? Bool == true)
+        #expect(twoTabPayload["scopedTabCount"] as? Int == 2)
+        #expect(twoTabPayload["warning"] == nil)
+
+        var store = BrowserHeaders.Store()
+        let owner = UUID()
+        _ = store.set(arguments: ["id": "r1", "domains": ["*"], "requestHeaders": ["x-test": "1"]], ownerID: owner, agentName: "Agent")
+
+        let omitted = store.listPayload(for: owner)
+        #expect(omitted["scopedTabCount"] == nil)
+
+        let zeroList = store.listPayload(for: owner, scopedTabCount: 0)
+        #expect(zeroList["scopedTabCount"] as? Int == 0)
+
+        let threeList = store.listPayload(for: owner, scopedTabCount: 3)
+        #expect(threeList["scopedTabCount"] as? Int == 3)
+
+        let negList = store.listPayload(for: owner, scopedTabCount: -2)
+        #expect(negList["scopedTabCount"] as? Int == 0)
+
+        let pausedList = store.listPayload(for: owner, isPaused: true, scopedTabCount: 2)
+        #expect(pausedList["paused"] as? Bool == true)
+        #expect(pausedList["scopedTabCount"] as? Int == 2)
     }
 }

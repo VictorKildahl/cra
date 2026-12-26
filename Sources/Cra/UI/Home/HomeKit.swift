@@ -313,6 +313,12 @@ final class HomeSuggestionList: NSView {
         return rowsInView.lowerBound
     }
 
+    /// cra://debug?homePageRemove (#2812): the ✕ of the row in view whose address holds `text`.
+    func debugRemove(_ text: String) -> NSView? {
+        let items = controller.result.items
+        return rowsInView.first { items[$0].url?.contains(text) == true }.flatMap { (rows[$0] as? HomeRowView)?.debugRemove }
+    }
+
     /// Each row at its place in the whole list, less the offset; the clip shows the ones in view.
     private func layoutRows() {
         for (i, r) in rows where !r.isHidden {
@@ -688,7 +694,9 @@ final class HomeRowView: NSView, HomeRow {
     private let letter = NSTextField(labelWithString: "")
     private let label = NSTextField(labelWithString: "")
     private let hint = NSTextField(labelWithString: "")
-    private let remove = NSButton()
+    private let remove = HomeRemoveButton()
+    /// The press began on the row itself: only then does letting go of it open the page (#2812).
+    private var pressed = false
     private var hovered = false { didSet { if hovered != oldValue { paint() } } }
     private var selected = false
     private var deletable = false
@@ -731,6 +739,7 @@ final class HomeRowView: NSView, HomeRow {
     override var isFlipped: Bool { true }
 
     @objc private func removePressed() { onDelete() }
+    var debugRemove: NSView? { remove.isHidden ? nil : remove }
 
     func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, space: Space?, dark: Bool, compact: Bool, deletable: Bool) {
         let otherSpace = space?.title
@@ -824,10 +833,23 @@ final class HomeRowView: NSView, HomeRow {
 
     override func mouseEntered(with event: NSEvent) { hovered = true; needsLayout = true }
     override func mouseExited(with event: NSEvent) { hovered = false; needsLayout = true }
-    override func mouseDown(with event: NSEvent) {}
+    override func mouseDown(with event: NSEvent) { pressed = true }
     override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
+        defer { pressed = false }
+        if pressed, bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
     }
+}
+
+/// The ✕ on a row: it keeps its press to itself, as the ⌘T bar's does (CommandBarDeleteTile). A system button hands a release
+/// it has no press for on to the row, which would open the page instead of removing it (#2812).
+final class HomeRemoveButton: NSButton {
+    override func mouseDown(with event: NSEvent) { highlight(true) }
+    override func mouseDragged(with event: NSEvent) { highlight(holds(event)) }
+    override func mouseUp(with event: NSEvent) {
+        highlight(false)
+        if holds(event) { sendAction(action, to: target) }
+    }
+    private func holds(_ event: NSEvent) -> Bool { bounds.contains(convert(event.locationInWindow, from: nil)) }
 }
 
 /// Rows scroll, or ↓ moves the list, under a resting pointer: AppKit sends them no mouseEntered or mouseExited then, so

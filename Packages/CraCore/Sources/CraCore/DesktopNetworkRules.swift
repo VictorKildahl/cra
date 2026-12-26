@@ -38,18 +38,21 @@ public enum DesktopNetworkRules {
     static func parse(_ line: String) -> Filter? {
         let allow = line.hasPrefix("@@")
         let body = allow ? line.dropFirst(2) : line[...]
-        let parts = body.split(separator: "$", maxSplits: 1, omittingEmptySubsequences: false)
+        let dollar = body.utf8.firstIndex(of: UInt8(ascii: "$"))
+        let pattern = dollar.map { body[..<$0] } ?? body
         // Chromium rejects the entire dynamic update if a domain anchor starts with a wildcard.
-        guard let pattern = parts.first, !pattern.isEmpty, pattern.utf8.count <= 2000,
-              !pattern.hasPrefix("||*"), !pattern.contains("#"), !pattern.contains(where: { !$0.isASCII || $0.isWhitespace }),
-              !(pattern.count > 1 && pattern.first == "/" && pattern.last == "/") else { return nil }
+        guard !pattern.isEmpty, pattern.utf8.count <= 2000,
+              !pattern.hasPrefix("||*"),
+              !pattern.utf8.contains(where: { $0 >= 0x80 || $0 == UInt8(ascii: "#") || $0 == 0x20 || (0x09...0x0D).contains($0) }),
+              !(pattern.utf8.count > 1 && pattern.utf8.first == UInt8(ascii: "/") && pattern.utf8.last == UInt8(ascii: "/")) else { return nil }
         var c = Condition()
         var included = Set<String>()
         var excluded = Set<String>()
         var important = false
         var documentException = false
-        if parts.count == 2 {
-            for raw in parts[1].split(separator: ",", omittingEmptySubsequences: false) {
+        if let dollar {
+            let rawOptions = Substring(body.utf8[body.utf8.index(after: dollar)...])
+            for raw in rawOptions.split(separator: ",", omittingEmptySubsequences: false) {
                 let option = raw.lowercased()
                 if option.hasPrefix("domain=") || option.hasPrefix("from=") {
                     let names = option.drop(while: { $0 != "=" }).dropFirst().split(separator: "|", omittingEmptySubsequences: false)
@@ -89,25 +92,51 @@ public enum DesktopNetworkRules {
             c.resourceTypes = included.sorted()
         } else {
             // Top-level browsing has always been allowed by Cra's advertising filter.
-            c.excludedResourceTypes = excluded.union(["main_frame"]).sorted()
+            c.excludedResourceTypes = excluded.isEmpty ? ["main_frame"] : excluded.union(["main_frame"]).sorted()
         }
-        if pattern.hasPrefix("||"), pattern.last == "^",
-           let host = ParsedBlocklist.domain(pattern.dropFirst(2).dropLast()) {
+        if pattern.utf8.starts(with: "||".utf8), pattern.utf8.last == UInt8(ascii: "^"),
+           let host = ParsedBlocklist.domain(Substring(pattern.utf8[pattern.utf8.index(pattern.utf8.startIndex, offsetBy: 2)..<pattern.utf8.index(before: pattern.utf8.endIndex)])) {
             c.requestDomains = [host]
         } else if pattern != "*" {
             c.urlFilter = String(pattern)
-        } else if parts.count == 1 {
+        } else if dollar == nil {
             return nil
         }
         return Filter(condition: c, priority: important ? (allow ? 4 : 3) : (allow ? 2 : 1), allow: allow)
     }
 
+    private static let badfilter = Array("badfilter".utf8)
+
+    private static func hasBadfilter(_ utf8: Substring.UTF8View) -> Bool {
+        guard utf8.count >= badfilter.count else { return false }
+        var i = utf8.startIndex
+        let limit = utf8.index(utf8.endIndex, offsetBy: -badfilter.count + 1)
+        while i < limit {
+            if utf8[i] == badfilter[0], utf8[i...].starts(with: badfilter) { return true }
+            i = utf8.index(after: i)
+        }
+        return false
+    }
+
     static func disabledRule(_ line: String) -> String? {
-        guard let dollar = line.lastIndex(of: "$") else { return nil }
+        // Nearly no line has it, and splitting every line's options to find out is slow.
+        guard let firstDollar = line.utf8.firstIndex(of: UInt8(ascii: "$")),
+              hasBadfilter(Substring(line.utf8[line.utf8.index(after: firstDollar)...]).utf8),
+              let dollar = line.lastIndex(of: "$") else { return nil }
         let options = line[line.index(after: dollar)...].split(separator: ",")
         guard options.contains("badfilter") else { return nil }
         let remaining = options.filter { $0 != "badfilter" }.joined(separator: ",")
         return String(line[..<dollar]) + (remaining.isEmpty ? "" : "$" + remaining)
+    }
+
+    /// The host of a line that is only `||host^`, as about three quarters of the lists' lines are; nil for any other.
+    private static func plainHost(_ line: String) -> String? {
+        let utf8 = line.utf8
+        guard utf8.count >= 5, utf8.count <= 2000,
+              utf8.last == UInt8(ascii: "^"), utf8.starts(with: "||".utf8) else { return nil }
+        let start = utf8.index(utf8.startIndex, offsetBy: 2)
+        let end = utf8.index(before: utf8.endIndex)
+        return ParsedBlocklist.domain(Substring(utf8[start..<end]))
     }
 
     public static let dynamicRuleLimit = 30_000
@@ -130,30 +159,52 @@ public enum DesktopNetworkRules {
     public static func compile(domains: [String], lines: [String]) -> [Rule] {
         var filters = [Filter]()
         var seen = Set<Filter>()
-        var groups = [Filter: Set<String>]()
+        var groups = [Filter: [String]]()
         var order = [Filter]()
         if !domains.isEmpty {
             let c = Condition(excludedResourceTypes: ["main_frame"], domainType: "thirdParty")
             let base = Filter(condition: c, priority: 1, allow: false)
             order.append(base)
-            groups[base] = Set(domains)
+            groups[base] = domains
         }
         let disabled = Set(lines.compactMap(disabledRule).compactMap(parse))
+        // `||host^` lines all make this one group, so they skip parse().
+        let plain = Filter(condition: Condition(excludedResourceTypes: ["main_frame"]), priority: 1, allow: false)
+        let disabledPlain = Set(disabled.compactMap { off -> String? in
+            guard let host = off.condition.requestDomains?.first else { return nil }
+            var base = off
+            base.condition.requestDomains = nil
+            return base == plain ? host : nil
+        })
+        var plainHosts: [String] = []
         for line in lines {
+            if let host = plainHost(line) {
+                if disabledPlain.contains(host) { continue }
+                if plainHosts.isEmpty { order.append(plain) }
+                plainHosts.append(host)
+                continue
+            }
             guard var filter = parse(line), !disabled.contains(filter) else { continue }
             if let host = filter.condition.requestDomains?.first {
                 filter.condition.requestDomains = nil
                 if groups[filter] == nil { order.append(filter) }
-                groups[filter, default: []].insert(host)
+                groups[filter, default: []].append(host)
             } else if seen.insert(filter).inserted {
                 filters.append(filter)
             }
         }
+        if !plainHosts.isEmpty { groups[plain] = plainHosts }
         for base in order {
-            let hosts = (groups[base] ?? []).sorted()
-            for start in stride(from: 0, to: hosts.count, by: 1000) {
+            var hosts = groups[base] ?? []
+            hosts.sort()
+            var unique = 0
+            for host in hosts where unique == 0 || hosts[unique - 1] != host {
+                hosts[unique] = host
+                unique += 1
+            }
+            for start in stride(from: 0, to: unique, by: 1000) {
                 var filter = base
-                filter.condition.requestDomains = Array(hosts[start..<min(start + 1000, hosts.count)])
+                filter.condition.requestDomains = Array(hosts[start..<min(start + 1000, unique)])
                 filters.append(filter)
             }
         }

@@ -100,6 +100,10 @@
 #   app dock                    a click on the copy's Dock icon: the Dock's item for it pressed through Accessibility
 #                               (scripts/front-app/dock.m), so the Dock and AppKit take their own reopen path, which
 #                               cra://debug?reopen=1 skips (requires screen) (#2069)
+#   app panel [close]           another app's floating panel (scripts/front-app/panel.m) takes the keyboard while the copy
+#                               stays the active app, as a clipboard history or a launcher opened by its hotkey does; fails
+#                               unless it has the keyboard. `close` takes it away again, and fails when the copy had already
+#                               taken the keyboard back from it (requires screen) (#2793)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click page-top move         the pointer only moves there: off the sidebar wherever the hand left it, for a scenario
@@ -713,6 +717,7 @@ cleanup() {
   # Waited for, so bash reaps them quietly: unwaited, its "Terminated: 15" line came after the scenario's result.
   [ -n "${COVER:-}" ] && { kill "$COVER"; wait "$COVER"; } 2>/dev/null
   [ -n "${BYSTANDER:-}" ] && { kill "$BYSTANDER"; wait "$BYSTANDER"; } 2>/dev/null
+  [ -n "${PANEL:-}" ] && { kill "$PANEL"; wait "$PANEL"; } 2>/dev/null
   kill "$SERVER" "$STALLER" "$TRICKLER" "$WS_SERVER" 2>/dev/null
   cp "$DATA"/cra*.log "$OUT/" 2>/dev/null
   [ -f "$OUT/app/Cra.app/Contents/Info.plist" ] && chmod 644 "$OUT/app/Cra.app/Contents/Info.plist"
@@ -939,8 +944,25 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         fi
       fi ;;
     app)
-      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || [ "${2:-}" = dock ] || { problem "app: unknown move ${2:-}"; continue; }
+      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || [ "${2:-}" = dock ] || [ "${2:-}" = panel ] || { problem "app: unknown move ${2:-}"; continue; }
       grep -q '^requires screen' "$FILE" || { problem "app: needs a scenario that requires the screen"; continue; }
+      if [ "$2" = panel ] && [ "${3:-}" = close ]; then
+        [ -n "${PANEL:-}" ] || { problem "app panel close: no panel"; continue; }
+        kill "$PANEL"; wait "$PANEL" 2>/dev/null; PANEL=""
+        echo "  $(grep '^panel: closed' "$OUT/panel.log")"
+        grep -q '^panel: closed with the keys$' "$OUT/panel.log" || problem "app panel close: the panel had lost the keyboard"
+        continue
+      fi
+      if [ "$2" = panel ]; then
+        # app panel (#2793): another app's panel takes the keyboard, and the copy stays the active app.
+        helper panel panel-build.log "$ROOT/scripts/front-app/panel.m" clang -fobjc-arc -framework AppKit
+        [ -x "$OUT/panel" ] || { problem "the panel helper did not build (panel-build.log)"; continue; }
+        "$OUT/panel" "$PID" >"$OUT/panel.log" 2>&1 & PANEL=$!
+        for _ in $(seq 1 25); do grep -q '^panel: has the keys' "$OUT/panel.log" && break; sleep 0.2; done
+        echo "  $(head -1 "$OUT/panel.log")"
+        grep -q '^panel: has the keys, cra in front$' "$OUT/panel.log" || problem "app panel: no panel with the keyboard over the copy"
+        continue
+      fi
       if [ "$2" = dock ]; then
         # app dock (#2069): the Dock's item for the copy pressed, as a click on its icon.
         helper dock dock-build.log "$ROOT/scripts/front-app/dock.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices

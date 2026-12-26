@@ -211,7 +211,7 @@ struct AppsListPicture: View {
                 .fill(Color(white: 0.85)).frame(width: 374, height: 40).offset(x: 18, y: 52)
             UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
                 .fill(Picture.groupedBackground).frame(width: 411, height: 606 - 62).offset(y: 62)
-            Text(L10n.tr("Apps")).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.label)
+            Text(MobileSyncIntro.appsListTitle).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.label)
                 .frame(width: 411).offset(y: 79)
             Text(L10n.tr("Done")).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.systemBlue)
                 .offset(x: 340, y: 79)

@@ -2155,6 +2155,144 @@ struct MCPReplTests {
             #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
     }
+
+    @Test func processPreservesLogsOnInvalidStateAndInvalidResult() throws {
+        struct InvalidResultCase {
+            let name: String
+            let payloadJSON: String
+            let expectedCode: String
+            let expectedLogs: [MCPReplLogEntry]
+            let expectedTruncated: Bool
+            let sleepAfterEmit: Bool
+        }
+
+        let deepState = String(repeating: #"{"a":"#, count: 33) + "1" + String(repeating: "}", count: 33)
+        let oversizedState = "{\"pad\":\"" + String(repeating: "s", count: MCPReplLimits.maxStateBytes + 100) + "\"}"
+        let deepValue = String(repeating: "[", count: 33) + "1" + String(repeating: "]", count: 33)
+        let sampleLogs = [
+            MCPReplLogEntry(level: "log", text: "before failure"),
+            MCPReplLogEntry(level: "warn", text: "almost done"),
+        ]
+        let sampleLogsJSON = #"[{"level":"log","text":"before failure"},{"level":"warn","text":"almost done"}]"#
+        let manyLogsJSON = "[" + (0..<(MCPReplLimits.maxLogEntries + 2))
+            .map { "{\"level\":\"log\",\"text\":\"entry-\($0)\"}" }
+            .joined(separator: ",") + "]"
+        let expectedCappedLogs = (0..<MCPReplLimits.maxLogEntries)
+            .map { MCPReplLogEntry(level: "log", text: "entry-\($0)") }
+
+        let cases: [InvalidResultCase] = [
+            InvalidResultCase(
+                name: "deep state preserves logs and false logsTruncated and reaps hanging helper",
+                payloadJSON: #"{"type":"result","hasValue":true,"value":1,"state":"# + deepState
+                    + #","logs":"# + sampleLogsJSON + #","logsTruncated":false}"#,
+                expectedCode: "invalid_state",
+                expectedLogs: sampleLogs,
+                expectedTruncated: false,
+                sleepAfterEmit: true
+            ),
+            InvalidResultCase(
+                name: "oversized state preserves logs and true logsTruncated",
+                payloadJSON: #"{"type":"result","hasValue":false,"state":"# + oversizedState
+                    + #","logs":"# + sampleLogsJSON + #","logsTruncated":true}"#,
+                expectedCode: "invalid_state",
+                expectedLogs: sampleLogs,
+                expectedTruncated: true,
+                sleepAfterEmit: false
+            ),
+            InvalidResultCase(
+                name: "deep value preserves logs and false logsTruncated",
+                payloadJSON: #"{"type":"result","hasValue":true,"state":{},"value":"# + deepValue
+                    + #","logs":"# + sampleLogsJSON + #","logsTruncated":false}"#,
+                expectedCode: "invalid_result",
+                expectedLogs: sampleLogs,
+                expectedTruncated: false,
+                sleepAfterEmit: false
+            ),
+            InvalidResultCase(
+                name: "deep value caps oversized log array and marks logsTruncated",
+                payloadJSON: #"{"type":"result","hasValue":true,"state":{},"value":"# + deepValue
+                    + #","logs":"# + manyLogsJSON + #","logsTruncated":false}"#,
+                expectedCode: "invalid_result",
+                expectedLogs: expectedCappedLogs,
+                expectedTruncated: true,
+                sleepAfterEmit: false
+            ),
+        ]
+
+        for testCase in cases {
+            let tail = testCase.sleepAfterEmit ? "\nimport time\ntime.sleep(30)" : ""
+            let body = """
+            import sys
+            _ = sys.stdin.readline()
+            sys.stdout.write(\(String(reflecting: testCase.payloadJSON)) + "\\n")
+            sys.stdout.flush()\(tail)
+            """
+            let (dir, script) = try Self.writeFakeHelperScript(body)
+            defer { try? FileManager.default.removeItem(at: dir) }
+
+            let terminalSem = DispatchSemaphore(value: 0)
+            let reapedSem = DispatchSemaphore(value: 0)
+            let outcomesBox = LockedBox<[MCPReplRunOutcome]>([])
+            let proc = MCPReplProcess(
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
+                onSubcall: { _, _ in },
+                onTerminal: { o in
+                    outcomesBox.withLock { $0.append(o) }
+                    terminalSem.signal()
+                },
+                onReaped: { reapedSem.signal() }
+            )
+
+            try proc.start()
+            #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success, "\(testCase.name)")
+            #expect(reapedSem.wait(timeout: .now() + Self.patience) == .success, "\(testCase.name)")
+            let outcomes = outcomesBox.withLock { $0 }
+            #expect(outcomes.count == 1, "\(testCase.name): expected single onTerminal")
+            let outcome = try #require(outcomes.first)
+            if case .scriptError(let code, let message) = outcome.reason {
+                #expect(code == testCase.expectedCode, "\(testCase.name)")
+                #expect(!message.isEmpty, "\(testCase.name)")
+            } else {
+                Issue.record("\(testCase.name): expected scriptError, got \(outcome.reason)")
+            }
+            #expect(outcome.logs == testCase.expectedLogs, "\(testCase.name)")
+            #expect(outcome.logsTruncated == testCase.expectedTruncated, "\(testCase.name)")
+        }
+
+        // Missing plain-object state still triggers protocolError with empty logs.
+        do {
+            let body = """
+            import sys
+            _ = sys.stdin.readline()
+            sys.stdout.write('{"type":"result","hasValue":true,"value":1,"logs":[{"level":"log","text":"ignored"}]}\\n')
+            sys.stdout.flush()
+            """
+            let (dir, script) = try Self.writeFakeHelperScript(body)
+            defer { try? FileManager.default.removeItem(at: dir) }
+
+            let terminalSem = DispatchSemaphore(value: 0)
+            let reapedSem = DispatchSemaphore(value: 0)
+            let outcomeBox = LockedBox<MCPReplRunOutcome?>(nil)
+            let proc = MCPReplProcess(
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
+                onSubcall: { _, _ in },
+                onTerminal: { o in outcomeBox.withLock { $0 = o }; terminalSem.signal() },
+                onReaped: { reapedSem.signal() }
+            )
+
+            try proc.start()
+            #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success)
+            #expect(reapedSem.wait(timeout: .now() + Self.patience) == .success)
+            let outcome = try #require(outcomeBox.withLock { $0 })
+            if case .protocolError = outcome.reason {
+                // expected
+            } else {
+                Issue.record("expected protocolError, got \(outcome.reason)")
+            }
+            #expect(outcome.logs.isEmpty)
+            #expect(!outcome.logsTruncated)
+        }
+    }
     #endif
 
     // MARK: - 10. MCPReplSubcallError (Allowlist Validation, Normalization, Anti-Spoofing)
@@ -2267,5 +2405,344 @@ struct MCPReplTests {
         timedOutLedger.recordCallStart(id: 1, tool: "page_navigate", arguments: ["tabId": "t1", "url": "https://example.com"])
         timedOutLedger.markInFlightUnknown(reason: "timed_out")
         #expect(timedOutLedger.unknownOutcomes == [MCPReplUnknownOutcome(tool: "page_navigate", reason: "timed_out")])
+    }
+
+    // MARK: - 9. Overflow Breakdown Diagnostics
+
+    @Test func overflowBreakdownRanksTop5KeysTieBreaksAndLeaksNoUntrustedValues() throws {
+        let sentinel = "SECRET_UNTRUSTED_VALUE_SENTINEL"
+        let value: [String: Any] = [
+            "k_small": "\(sentinel)_s",
+            "k_tie_b": "\(sentinel)_" + String(repeating: "B", count: 40_000),
+            "k_tie_a": "\(sentinel)_" + String(repeating: "A", count: 40_000),
+            "k_huge": "\(sentinel)_" + String(repeating: "H", count: 120_000),
+            "k_med": "\(sentinel)_" + String(repeating: "M", count: 60_000),
+            "k_fifth": "\(sentinel)_" + String(repeating: "F", count: 20_000),
+            "k_sixth": "\(sentinel)_" + String(repeating: "Z", count: 5_000),
+        ]
+        let logs: [[String: Any]] = [
+            ["level": "log", "text": "\(sentinel)_log_entry"],
+        ]
+        let expectedValueBytes = try JSONSerialization.data(
+            withJSONObject: value,
+            options: [.sortedKeys, .withoutEscapingSlashes]
+        ).count
+        let expectedLogsBytes = try JSONSerialization.data(
+            withJSONObject: logs,
+            options: [.sortedKeys, .withoutEscapingSlashes]
+        ).count
+
+        let summary = MCPReplLedger().safetySummary()
+        let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: value,
+            logs: logs,
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(overflowed)
+        #expect(result["isError"] as? Bool == true)
+
+        let rawJSON = String(decoding: try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), as: UTF8.self)
+        #expect(!rawJSON.contains(sentinel), "untrusted value leaked into overflow result")
+        #expect(MCPReplJSON.fitsEnvelopeLimits(result: result))
+
+        let content = try #require(result["content"] as? [[String: Any]])
+        let primaryText = try #require(content.first?["text"] as? String)
+        #expect(primaryText.utf8.count <= 512)
+        #expect(primaryText.contains("value \(expectedValueBytes) B"))
+        #expect(primaryText.contains("logs \(expectedLogsBytes) B"))
+        #expect(primaryText.contains("k_huge"))
+        #expect(primaryText.contains("k_med"))
+        #expect(primaryText.contains("k_tie_a"))
+        #expect(primaryText.contains("k_tie_b"))
+        #expect(primaryText.contains("k_fifth"))
+        #expect(!primaryText.contains("k_sixth"))
+
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        #expect(structured["overflow"] as? Bool == true)
+        #expect(structured["contentTrust"] as? String == "untrusted")
+        #expect(structured["summary"] == nil)
+        let breakdown = try #require(structured["breakdown"] as? [String: Any])
+        #expect(breakdown["valueBytes"] as? Int == expectedValueBytes)
+        #expect(breakdown["logsBytes"] as? Int == expectedLogsBytes)
+        let topKeys = try #require(breakdown["topValueKeys"] as? [[String: Any]])
+        #expect(topKeys.count == 5)
+        let keyNames = topKeys.compactMap { $0["key"] as? String }
+        #expect(keyNames == ["k_huge", "k_med", "k_tie_a", "k_tie_b", "k_fifth"])
+        let sizes = topKeys.compactMap { $0["bytes"] as? Int }
+        #expect(sizes == sizes.sorted(by: >))
+        #expect(sizes[2] == sizes[3])
+    }
+
+    @Test func overflowBreakdownHandlesLogsDrivenSuccessAndFailureOverflows() throws {
+        let sentinel = "LOG_ONLY_SECRET_SENTINEL"
+        let hugeLogs: [[String: Any]] = (1...25).map { i in
+            ["level": "log", "text": "\(sentinel)_\(i)_" + String(repeating: "L", count: 9_000)]
+        }
+        let expectedLogsBytes = try JSONSerialization.data(
+            withJSONObject: hugeLogs,
+            options: [.sortedKeys, .withoutEscapingSlashes]
+        ).count
+        let summary = MCPReplLedger().safetySummary()
+
+        // Success overflow with hasValue == false and huge logs.
+        let (okOverflow, didOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: false,
+            value: nil,
+            logs: hugeLogs,
+            logsTruncated: true,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(didOverflow)
+        let okStructured = try #require(okOverflow["structuredContent"] as? [String: Any])
+        let okBreakdown = try #require(okStructured["breakdown"] as? [String: Any])
+        #expect(okBreakdown["valueBytes"] as? Int == 0)
+        #expect(okBreakdown["logsBytes"] as? Int == expectedLogsBytes)
+        #expect(okBreakdown["topValueKeys"] == nil)
+        let okRaw = String(decoding: try JSONSerialization.data(withJSONObject: okOverflow, options: [.sortedKeys]), as: UTF8.self)
+        #expect(!okRaw.contains(sentinel))
+        #expect(MCPReplJSON.fitsEnvelopeLimits(result: okOverflow))
+
+        // Failure overflow driven by huge logs (exceeding 1 MiB envelope limit).
+        let hugeFailLogs: [[String: Any]] = (1...60).map { i in
+            ["level": "error", "text": "\(sentinel)_fail_\(i)_" + String(repeating: "E", count: 20_000)]
+        }
+        let expectedFailLogsBytes = try JSONSerialization.data(
+            withJSONObject: hugeFailLogs,
+            options: [.sortedKeys, .withoutEscapingSlashes]
+        ).count
+        let failOverflow = MCPReplLedger.buildFailureResult(
+            mcpCode: .failed,
+            replErrorCode: "runtime_error",
+            message: "Script failed after logging heavily: " + String(repeating: "M", count: 600),
+            logs: hugeFailLogs,
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(failOverflow["isError"] as? Bool == true)
+        let failStructured = try #require(failOverflow["structuredContent"] as? [String: Any])
+        #expect(failStructured["overflow"] as? Bool == true)
+        #expect(failStructured["summary"] == nil)
+        let failBreakdown = try #require(failStructured["breakdown"] as? [String: Any])
+        #expect(failBreakdown["valueBytes"] as? Int == 0)
+        #expect(failBreakdown["logsBytes"] as? Int == expectedFailLogsBytes)
+        #expect(failBreakdown["topValueKeys"] == nil)
+        let failContent = try #require(failOverflow["content"] as? [[String: Any]])
+        let failText = try #require(failContent.first?["text"] as? String)
+        #expect(failText.utf8.count <= 512)
+        #expect(failText.contains("logs \(expectedFailLogsBytes) B"))
+        let failRaw = String(decoding: try JSONSerialization.data(withJSONObject: failOverflow, options: [.sortedKeys]), as: UTF8.self)
+        #expect(!failRaw.contains(sentinel))
+        let failBytes = try JSONSerialization.data(withJSONObject: failOverflow, options: [.sortedKeys]).count
+        #expect(failBytes <= MCPReplLimits.maxOverflowResultBytes)
+        #expect(MCPReplJSON.fitsEnvelopeLimits(result: failOverflow))
+    }
+
+    @Test func overflowBreakdownHandlesNonDictionaryValuesAndInvalidEntriesSafely() throws {
+        let summary = MCPReplLedger().safetySummary()
+        let hugeString = String(repeating: "S", count: MCPReplLimits.maxContentTextBytes + 500)
+        let hugeArray = [String(repeating: "A", count: MCPReplLimits.maxContentTextBytes + 500)]
+        let deepNumber: Any = 42
+
+        // String value
+        let (strRes, strOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: hugeString,
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(strOverflow)
+        let strBreakdown = try #require((strRes["structuredContent"] as? [String: Any])?["breakdown"] as? [String: Any])
+        #expect(strBreakdown["valueBytes"] as? Int == hugeString.utf8.count + 2)
+        #expect(strBreakdown["logsBytes"] as? Int == 0)
+        #expect(strBreakdown["topValueKeys"] == nil)
+
+        // Array value
+        let (arrRes, arrOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: hugeArray,
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(arrOverflow)
+        let arrBreakdown = try #require((arrRes["structuredContent"] as? [String: Any])?["breakdown"] as? [String: Any])
+        let expectedArrBytes = try JSONSerialization.data(withJSONObject: hugeArray, options: [.sortedKeys, .withoutEscapingSlashes]).count
+        #expect(arrBreakdown["valueBytes"] as? Int == expectedArrBytes)
+        #expect(arrBreakdown["topValueKeys"] == nil)
+
+        // Number & null values (with huge logs pushing overflow)
+        let hugeLogs: [[String: Any]] = [["level": "log", "text": String(repeating: "L", count: MCPReplLimits.maxContentTextBytes + 500)]]
+        let (numRes, numOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: deepNumber,
+            logs: hugeLogs,
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(numOverflow)
+        let numBreakdown = try #require((numRes["structuredContent"] as? [String: Any])?["breakdown"] as? [String: Any])
+        #expect(numBreakdown["valueBytes"] as? Int == 2)
+        #expect(numBreakdown["topValueKeys"] == nil)
+
+        let (nullRes, nullOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: nil,
+            logs: hugeLogs,
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(nullOverflow)
+        let nullBreakdown = try #require((nullRes["structuredContent"] as? [String: Any])?["breakdown"] as? [String: Any])
+        #expect(nullBreakdown["valueBytes"] as? Int == 4)
+        #expect(nullBreakdown["topValueKeys"] == nil)
+
+        // Non-JSON entries inside a dictionary (NaN, Infinity, Date) must not crash.
+        let mixed: [String: Any] = [
+            "nanKey": Double.nan,
+            "infKey": Double.infinity,
+            "dateKey": Date(),
+            "validBig": String(repeating: "V", count: 10_000),
+        ]
+        let (mixedRes, mixedOverflow) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: mixed,
+            logs: [],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: []
+        )
+        #expect(mixedOverflow)
+        let mixedBreakdown = try #require((mixedRes["structuredContent"] as? [String: Any])?["breakdown"] as? [String: Any])
+        #expect(mixedBreakdown["valueBytes"] as? Int == 0)
+        let mixedTop = try #require(mixedBreakdown["topValueKeys"] as? [[String: Any]])
+        #expect(mixedTop.count == 1)
+        #expect(mixedTop[0]["key"] as? String == "validBig")
+    }
+
+    @Test func overflowBreakdownAdversarialKeysControlsUTF8AndWorstCaseSummaryStayBounded() throws {
+        var ledger = MCPReplLedger()
+        for i in 1...12 {
+            ledger.recordCallStart(id: i, tool: "tool_\(i)_" + String(repeating: "x", count: 80) + "\u{0007}\n", arguments: [:])
+        }
+        for i in 1...12 {
+            ledger.recordUnknownOutcome(
+                tool: "unknown_tool_\(i)_" + String(repeating: "u", count: 80),
+                reason: "reason_\(i)_" + String(repeating: "r", count: 80)
+            )
+            ledger.recordBlocker(
+                tool: "blocker_tool_\(i)_" + String(repeating: "b", count: 80),
+                kind: "dialog_\(i)_" + String(repeating: "k", count: 80)
+            )
+        }
+        for i in 1...8 {
+            ledger.recordHeaderWarning("Warning #\(i): " + String(repeating: "W", count: 400))
+        }
+        ledger.markHeaderOverridesAborted()
+        let summary = ledger.safetySummary()
+        let bigNotices = (1...40).map { "Extra notice \($0): " + String(repeating: "Q", count: 350) }
+
+        let sentinel = "ADVERSARIAL_VALUE_SENTINEL"
+        let adversarialValue: [String: Any] = [
+            "key\n\u{001B}[31m\u{009B}\u{202E}🚀中" + String(repeating: "K", count: 50_000): sentinel,
+            String(repeating: "\"\\", count: 25_000): sentinel + "_q",
+            String(repeating: "😀漢", count: 12_500): sentinel + "_u",
+            "\u{0000}\u{0007}\u{001B}\u{007F}\u{0085}\u{202A}\u{2066}": String(repeating: "E", count: 40_000),
+            "": String(repeating: "Z", count: 35_000),
+            String(repeating: "dup_prefix_", count: 6) + "1": String(repeating: "1", count: 60_000),
+            String(repeating: "dup_prefix_", count: 6) + "2": String(repeating: "2", count: 55_000),
+        ]
+
+        let (result, overflowed) = MCPReplLedger.buildSuccessResult(
+            hasValue: true,
+            value: adversarialValue,
+            logs: [["level": "log", "text": sentinel + "_log"]],
+            logsTruncated: false,
+            summary: summary,
+            ledgerNotices: bigNotices
+        )
+        #expect(overflowed)
+        #expect(result["isError"] as? Bool == true)
+
+        let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+        #expect(data.count <= MCPReplLimits.maxOverflowResultBytes, "overflow result \(data.count) B > 8192 B")
+        #expect(MCPReplJSON.fitsEnvelopeLimits(result: result))
+
+        let rawJSON = String(decoding: data, as: UTF8.self)
+        #expect(!rawJSON.contains(sentinel))
+
+        let content = try #require(result["content"] as? [[String: Any]])
+        let primaryText = try #require(content.first?["text"] as? String)
+        #expect(primaryText.utf8.count <= 512)
+        #expect(String(decoding: primaryText.utf8, as: UTF8.self) == primaryText)
+
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        #expect(structured["overflow"] as? Bool == true)
+        #expect(structured["contentTrust"] as? String == "untrusted")
+        #expect(structured["summary"] == nil)
+        let repl = try #require(structured["repl"] as? [String: Any])
+        #expect(repl["sideEffects"] as? String == "unknown")
+        #expect(repl["unknownOutcomesTotal"] as? Int == 12)
+        #expect(repl["headerOverridesAborted"] as? Bool == true)
+
+        let breakdown = try #require(structured["breakdown"] as? [String: Any])
+        let topKeys = try #require(breakdown["topValueKeys"] as? [[String: Any]])
+        #expect(topKeys.count == 5)
+        let dupEntries = topKeys.filter { ($0["key"] as? String)?.hasPrefix("dup_prefix_") == true }
+        #expect(dupEntries.count == 2)
+        let bidi: Set<UInt32> = [0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069]
+        for entry in topKeys {
+            let key = try #require(entry["key"] as? String)
+            #expect(key.utf8.count <= 48)
+            #expect(!key.unicodeScalars.contains { $0.properties.generalCategory == .control || bidi.contains($0.value) })
+        }
+
+        // Direct public init also sanitizes/truncates keys and caps topValueKeys to 5.
+        let manual = MCPReplOverflowBreakdown(
+            valueBytes: -10,
+            logsBytes: -5,
+            topValueKeys: (1...8).map { MCPReplOverflowKeySize(key: "raw\n\u{001B}_\($0)_" + String(repeating: "X", count: 100), bytes: $0 * 10) }
+        )
+        #expect(manual.valueBytes == 0 && manual.logsBytes == 0)
+        #expect(manual.topValueKeys.count == 5)
+        #expect(manual.topValueKeys.allSatisfy { $0.key.utf8.count <= 48 && !$0.key.contains("\n") && !$0.key.contains("\u{001B}") })
+    }
+
+    @Test func overflowBreakdownNamesNoKeysOfAnObjectWithThousandsOfThem() {
+        func object(keys: Int) -> [String: Any] {
+            Dictionary(uniqueKeysWithValues: (0..<keys).map { ("k\($0)", $0 as Any) })
+        }
+        let limit = MCPReplOverflowBreakdown.maxRankedKeys
+        let atLimit = MCPReplOverflowBreakdown.measure(hasValue: true, value: object(keys: limit), logs: [])
+        #expect(atLimit.topValueKeys.count == 5)
+        let past = MCPReplOverflowBreakdown.measure(hasValue: true, value: object(keys: limit + 1), logs: [])
+        #expect(past.topValueKeys.isEmpty)
+        #expect(past.valueBytes > atLimit.valueBytes)
+    }
+
+    @Test func overflowBreakdownKeysDropInvisibleTagsAndLineSeparators() {
+        let key = "a\u{2028}b\u{2029}c\u{E0041}\u{E0042}\u{200B}d é中"
+        let breakdown = MCPReplOverflowBreakdown(valueBytes: 1, logsBytes: 0, topValueKeys: [.init(key: key, bytes: 3)])
+        #expect(breakdown.topValueKeys.map(\.key) == ["abcd é中"])
+    }
+
+    @Test func defaultBuildOverflowResultLeavesMessageAndBreakdownUntouched() throws {
+        let summary = MCPReplLedger().safetySummary()
+        let result = MCPReplLedger.buildOverflowResult(summary: summary)
+        let content = try #require(result["content"] as? [[String: Any]])
+        #expect(content.first?["text"] as? String == "browser_repl output exceeded the MCP response size limit. Return a smaller summary from JavaScript.")
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        #expect(structured["breakdown"] == nil)
+        #expect(structured["summary"] == nil)
+        #expect(structured["overflow"] as? Bool == true)
     }
 }

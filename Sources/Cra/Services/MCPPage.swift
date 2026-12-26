@@ -79,11 +79,23 @@ final class MCPCDP {
         }
         return result
     }
+    /// Closes a Chromium `IO` stream handle. `MCPProtocol.passesOpenDialog` does not exempt
+    /// `IO.close`, so when a JavaScript dialog is open, send it directly to avoid leaking the stream.
+    func closeStream(_ handle: String) async throws {
+        if MCPPage.dialog(of: browser) != nil {
+            discardStream(handle)
+            return
+        }
+        _ = try await call("IO.close", ["handle": handle], cleanup: true)
+    }
     /// A timed-out or cancelled print can still create a Chromium stream later.
     /// Release that orphan even though no caller remains to consume the response.
     private func discardResource(_ method: String, result: [String: Any]) {
-        guard method == "Page.printToPDF", let stream = result["stream"] as? String,
-              let data = try? JSONSerialization.data(withJSONObject: ["handle": stream]) else { return }
+        guard method == "Page.printToPDF", let stream = result["stream"] as? String else { return }
+        discardStream(stream)
+    }
+    private func discardStream(_ handle: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["handle": handle]) else { return }
         browser.sendDevToolsMethod("IO.close", params: String(decoding: data, as: UTF8.self)) { _, _ in }
     }
     private var localWorldCache = MCPIsolatedWorldCache()
@@ -196,7 +208,7 @@ final class MCPPage {
     private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     private var networkLog = MCPNetworkLog()
-    private var networkRequestURLs: [String: String] = [:]
+    private var networkRequestURLs = MCPRequestURLMap()
     private var mockLifecycle = MCPMockLifecycle()
     var allowsScriptsProvider: () -> Bool = { false }
     var headerOwnersProvider: () -> Set<UUID> = { [] }
@@ -887,26 +899,24 @@ final class MCPPage {
             releaseObjects(toRelease)
             return try MCPCDP.content(payload)
         case "page_pdf":
+            try await ensureCommittedForCapture(cdp: cdp, timeout: 30, tool: "page_pdf")
             let result = try await cdp.call("Page.printToPDF", ["printBackground": true, "transferMode": "ReturnAsStream"], timeout: 30)
-            guard let stream = result["stream"] as? String else { throw MCPCDP.Failure(message: "PDF stream unavailable.") }
+            guard let stream = result["stream"] as? String, !stream.isEmpty else { throw MCPCDP.Failure(message: "PDF stream unavailable.") }
+            let pdf: Data
             do {
-                var pdf = Data()
-                while true {
-                    let chunk = try await cdp.call("IO.read", ["handle": stream, "size": 65536])
-                    guard let text = chunk["data"] as? String else { throw MCPCDP.Failure(message: "Invalid PDF chunk.") }
-                    let bytes = chunk["base64Encoded"] as? Bool == true ? Data(base64Encoded: text) : text.data(using: .utf8)
-                    guard let bytes, pdf.count + bytes.count <= 16_777_216 else { throw MCPCDP.Failure(message: "PDF exceeds 16 MiB.") }
-                    pdf.append(bytes)
-                    if chunk["eof"] as? Bool == true { break }
-                }
-                _ = try await cdp.call("IO.close", ["handle": stream], cleanup: true)
+                pdf = try await MCPStreamReader.readAll(
+                    readChunk: { try await cdp.call("IO.read", ["handle": stream, "size": 65536]) },
+                    close: { try await cdp.closeStream(stream) }
+                )
+            } catch let error as MCPStreamReader.Failure {
+                throw MCPCDP.Failure(message: error.message(label: "PDF"))
+            } catch is CancellationError {
                 try cdp.check()
-                let path = try Self.writePrivateExport(pdf, filename: UUID().uuidString + ".pdf", label: "PDF")
-                return try MCPCDP.content(["path": path.path, "bytes": pdf.count, "mimeType": "application/pdf"])
-            } catch {
-                _ = try? await cdp.call("IO.close", ["handle": stream], cleanup: true)
-                throw error
+                throw MCPCDP.Failure(message: "Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)
             }
+            try cdp.check()
+            let path = try Self.writePrivateExport(pdf, filename: UUID().uuidString + ".pdf", label: "PDF")
+            return try MCPCDP.content(["path": path.path, "bytes": pdf.count, "mimeType": "application/pdf"])
         case "page_history":
             let action = arguments["action"] as! String
             let before = try await cdp.frame()
@@ -1018,6 +1028,7 @@ final class MCPPage {
             }
         }
         networkLog.clearAll()
+        networkRequestURLs.removeAll()
         if !browser.isClosed {
             browser.sendDevToolsMethod("Runtime.discardConsoleEntries", params: "{}") { _, _ in }
             browser.sendDevToolsMethod("Log.clear", params: "{}") { _, _ in }
@@ -1305,7 +1316,7 @@ final class MCPPage {
 
     // MARK: Screenshots
 
-    private func ensureCommittedForCapture(cdp: MCPCDP, timeout: Double) async throws {
+    private func ensureCommittedForCapture(cdp: MCPCDP, timeout: Double, tool: String = "page_screenshot") async throws {
         let deadline = ContinuousClock.now + .seconds(timeout)
         while !browser.isClosed && !browser.hasCommittedDocument && (browser.isLoading || !browser.isCreated) {
             try cdp.check()
@@ -1313,7 +1324,7 @@ final class MCPPage {
                 throw MCPCDP.Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog, code: .tabBusy)
             }
             if ContinuousClock.now >= deadline {
-                throw MCPCDP.Failure(message: "Chromium did not commit a document before page_screenshot timed out.", code: .timedOut)
+                throw MCPCDP.Failure(message: "Chromium did not commit a document before \(tool) timed out.", code: .timedOut)
             }
             try await Task.sleep(for: .milliseconds(25))
         }
@@ -2133,7 +2144,9 @@ final class MCPPage {
     }
 
     func stopNetwork(_ user: String) {
-        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !networkLog.isCapturing, !browser.isClosed else { return }
+        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !networkLog.isCapturing else { return }
+        networkRequestURLs.removeAll()
+        guard !browser.isClosed else { return }
         browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
     }
 
@@ -2169,12 +2182,11 @@ final class MCPPage {
     }
 
     private func networkEvent(_ method: String, _ object: [String: Any]) {
-        guard let requestID = object["requestId"] as? String else { return }
+        guard let requestID = object["requestId"] as? String, !requestID.isEmpty else { return }
         lastNetworkEvent = .now
         if method == "Network.requestWillBeSent",
            let reqURL = (object["request"] as? [String: Any])?["url"] as? String {
-            if networkRequestURLs.count >= 1000 { networkRequestURLs.removeAll() }
-            networkRequestURLs[requestID] = reqURL
+            networkRequestURLs.set(reqURL, for: requestID)
         }
         let url = (object["request"] as? [String: Any])?["url"] as? String
             ?? (object["response"] as? [String: Any])?["url"] as? String

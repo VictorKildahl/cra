@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 /// A Boost that travels between Macs: a gallery boost (`boosts/<slug>/boost.json` in this repo,
@@ -25,6 +26,7 @@ public struct SharedBoost: Codable, Equatable, Sendable {
     public static let aboutLimit = 280
     public static let cssLimit = 20_000
     public static let zappedLimit = 200
+    static let maxJSONBytes = 262_144
 
     public var v: Int
     public var name: String
@@ -129,7 +131,9 @@ public struct SharedBoost: Codable, Equatable, Sendable {
         if let textCase, Boost.TextCase(rawValue: textCase) == nil { out.append(L10n.tr("“\(textCase)” isn’t a text case.")) }
         if (zapped?.count ?? 0) > Self.zappedLimit { out.append(L10n.tr("It hides more than \(Self.zappedLimit) things.")) }
         for selector in zapped ?? [] {
-            if selector.count > 500 || selector.contains(where: { "{};<>".contains($0) }) || selector.contains("/*") {
+            if selector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selector.count > 500
+                || selector.contains(where: { "{};<".contains($0) }) || selector.contains("/*")
+            {
                 out.append("“\(selector.prefix(40))” isn’t a selector.")
             } else if let issue = Self.fetchIssue(selector) {
                 out.append(issue)
@@ -226,9 +230,60 @@ public struct SharedBoost: Codable, Equatable, Sendable {
         }
         // A whole link is at most 64 KB, well past the longest boost.
         guard packed.count <= 65_536, let data = FolderShareLink.data(base64URL: String(packed)),
-              let json = try? (data as NSData).decompressed(using: .zlib) as Data, json.count <= 262_144
+              let json = Self.decompressedZlib(data, limit: Self.maxJSONBytes)
         else { return nil }
         return from(json: json)
+    }
+
+    /// Decompresses raw DEFLATE (`COMPRESSION_ZLIB`, matching `NSData.compressed(using: .zlib)`),
+    /// rejecting empty, corrupt, truncated, or over-limit streams without allocating past `limit`.
+    static func decompressedZlib(_ data: Data, limit: Int) -> Data? {
+        guard !data.isEmpty, limit >= 0 else { return nil }
+        let chunkSize = min(65_536, max(1, limit))
+        var scratch = [UInt8](repeating: 0, count: chunkSize)
+        var output = Data()
+        return data.withUnsafeBytes { rawSrc -> Data? in
+            guard let srcBase = rawSrc.bindMemory(to: UInt8.self).baseAddress else { return nil }
+            return scratch.withUnsafeMutableBufferPointer { dstBuf -> Data? in
+                guard let dstBase = dstBuf.baseAddress else { return nil }
+                var stream = compression_stream(
+                    dst_ptr: dstBase,
+                    dst_size: 0,
+                    src_ptr: srcBase,
+                    src_size: 0,
+                    state: nil
+                )
+                guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB) == COMPRESSION_STATUS_OK else {
+                    return nil
+                }
+                defer { compression_stream_destroy(&stream) }
+                // Set input pointers after init because compression_stream_init resets stream fields.
+                stream.src_ptr = srcBase
+                stream.src_size = rawSrc.count
+                let finalize = Int32(COMPRESSION_STREAM_FINALIZE.rawValue)
+                while true {
+                    let remaining = limit - output.count
+                    let capacity = remaining > 0 ? min(dstBuf.count, remaining) : 1
+                    stream.dst_ptr = dstBase
+                    stream.dst_size = capacity
+                    let srcBefore = stream.src_size
+                    let status = compression_stream_process(&stream, finalize)
+                    let produced = capacity - stream.dst_size
+                    if produced > 0 {
+                        if remaining == 0 { return nil }
+                        output.append(dstBase, count: produced)
+                    }
+                    switch status {
+                    case COMPRESSION_STATUS_END:
+                        return output
+                    case COMPRESSION_STATUS_OK:
+                        if produced == 0 && stream.src_size == srcBefore { return nil }
+                    default:
+                        return nil
+                    }
+                }
+            }
+        }
     }
 
     /// A gallery `boost.json`, or a link's unpacked JSON.

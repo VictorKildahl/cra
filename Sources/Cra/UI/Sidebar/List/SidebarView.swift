@@ -128,6 +128,7 @@ final class SidebarView: NSView {
     var debugURLFieldLook: String { topBar.debugURLFieldLook }
     /// Scenarios (#1492): the URL field's slides since the last readout.
     func debugTakeURLFieldSlides() -> String { topBar.debugTakeURLFieldSlides() }
+    func debugTakeURLFieldGlassFades() -> String { topBar.debugTakeURLFieldGlassFades() }
     /// Scenarios (#1748): the URL field's buttons as they come and go, after the header's update when `refresh` asks.
     func debugURLFieldReveal(refresh: Bool) -> String { topBar.debugURLFieldReveal(refresh: refresh) }
     /// Scenarios (#1489): the fade over a long address.
@@ -1035,6 +1036,7 @@ final class SidebarTopBarView: NSView {
     var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
     func debugTakeURLFieldSlides() -> String { pill.isHidden ? "hidden" : pill.debugTakeSlides() }
+    func debugTakeURLFieldGlassFades() -> String { pill.isHidden ? "hidden" : pill.debugTakeGlassFades() }
     /// The field's buttons as they come and go (#1748); `refresh` runs the header's update first, as any change it watches
     /// does: one while the buttons faded out cut them and the address's mask away at once.
     func debugURLFieldReveal(refresh: Bool) -> String {
@@ -1815,6 +1817,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         defer { debugSlides = [] }
         return debugSlides.isEmpty ? "none" : debugSlides.joined(separator: " ")
     }
+    /// And the magnifier's fades since the last readout, each "in|out <from>-<to>/<seconds>".
+    private var debugGlassFades: [String] = []
+    func debugTakeGlassFades() -> String {
+        defer { debugGlassFades = [] }
+        return debugGlassFades.isEmpty ? "none" : debugGlassFades.joined(separator: " ")
+    }
 
     /// The text (and an arriving magnifier) start `dx` from home and slide back, ease-out (#1492). A leaving
     /// magnifier slides out the same way on a stand-in of its own, so a refresh mid-slide can't cut it short.
@@ -1832,6 +1840,19 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             a.timingFunction = CAMediaTimingFunction(name: .easeOut)
             a.fillMode = .both
             l.add(a, forKey: "slide1492")
+        }
+        // The magnifier alone fades; the address and placeholder keep the full slide (#1492).
+        func fadeGlass(_ layer: CALayer, entering: Bool) {
+            let look = entering ? SidebarAddressField.glassArrives : SidebarAddressField.glassLeaves
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = look.from
+            fade.toValue = look.to
+            fade.duration = look.seconds
+            fade.timingFunction = CAMediaTimingFunction(name: entering ? .linear : .easeIn)
+            fade.fillMode = .both
+            fade.isRemovedOnCompletion = entering
+            layer.add(fade, forKey: "magnifierFade")
+            debugGlassFades.append("\(entering ? "in" : "out") \(String(format: "%g-%g/%g", look.from, look.to, look.seconds))")
         }
         slidesRunning += 1
         // The field clips to its own rounded edge with a mask, not masksToBounds: once masksToBounds has been on and off,
@@ -1852,7 +1873,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             if self.slidesRunning == 0 { self.layer?.mask = nil }
         }
         slide(labelLayer, from: dx, to: 0)
-        if !glass.isHidden { slide(glass, from: dx, to: 0) }
+        if !glass.isHidden {
+            slide(glass, from: dx, to: 0)
+            fadeGlass(glass, entering: true)
+        }
         if glassLeaves {
             let ghost = SidebarFieldGlass()
             CATransaction.begin()
@@ -1867,11 +1891,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             let a = CABasicAnimation(keyPath: "transform.translation.x")
             a.fromValue = 0
             a.toValue = -dx
-            a.duration = duration
+            a.duration = SidebarAddressField.glassLeaves.seconds
             a.timingFunction = CAMediaTimingFunction(name: .easeOut)
             a.fillMode = .forwards
             a.isRemovedOnCompletion = false
             ghost.add(a, forKey: "slide1492")
+            fadeGlass(ghost, entering: false)
             CATransaction.commit()
         }
         CATransaction.commit()

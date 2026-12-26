@@ -182,7 +182,11 @@ class PullRequestChecksTests(unittest.TestCase):
 
     def test_mcp_code_runs_the_mcp_suites(self):
         for path in ("Sources/Cra/Services/MCPServer.swift", "Sources/Cra/Services/MCPPage.swift",
-                     "Packages/CraCore/Sources/CraCore/MCPPeerCache.swift", "Sources/CraCLI/main.c", "Tests/mcp_cli.py"):
+                     "Packages/CraCore/Sources/CraCore/MCPPeerCache.swift", "Sources/CraCLI/main.c", "Tests/mcp_cli.py",
+                     # An agent's header rules: #2778 merged without mcp_agent's browser_headers checks (26 Dec).
+                     "Sources/Cra/Services/BrowserHeadersService.swift",
+                     "Sources/Cra/Services/ChromiumFilterLists+HeaderBridge.swift",
+                     "Packages/CraCore/Sources/CraCore/BrowserHeadersDNR.swift"):
             with self.subTest(path=path):
                 self.assertEqual(outputs(path)["mcp"], "true")
         self.assertEqual(outputs("Sources/Cra/UI/PaneToolbarView.swift")["mcp"], "false")

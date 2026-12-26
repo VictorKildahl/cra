@@ -222,7 +222,7 @@ public enum MCPAgentSetup {
                 if !lines.isEmpty { lines.append("") }
                 lines += ["[mcp_servers.\(entry.name)]"] + fresh
             }
-            return tomlData(lines)
+            return tomlData(lines, newline: tomlNewline(data))
         }
     }
 
@@ -246,7 +246,7 @@ public enum MCPAgentSetup {
                 lines.removeSubrange(header.line..<end)
             }
             while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
-            return tomlData(lines)
+            return tomlData(lines, newline: tomlNewline(data))
         }
     }
 
@@ -268,13 +268,19 @@ public enum MCPAgentSetup {
 
     private static func tomlLines(_ data: Data?) -> [String] {
         guard let data, !data.isEmpty else { return [] }
-        var lines = String(decoding: data, as: UTF8.self).components(separatedBy: "\n")
+        var lines = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         if lines.last == "" { lines.removeLast() }
         return lines
     }
 
-    private static func tomlData(_ lines: [String]) -> Data {
-        Data((lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")).utf8)
+    private static func tomlNewline(_ data: Data?) -> String {
+        guard let data, let lf = data.firstIndex(of: 0x0A),
+              lf > data.startIndex, data[data.index(before: lf)] == 0x0D else { return "\n" }
+        return "\r\n"
+    }
+
+    private static func tomlData(_ lines: [String], newline: String = "\n") -> Data {
+        Data((lines.joined(separator: newline) + (lines.isEmpty ? "" : newline)).utf8)
     }
 
     /// Every table header with its line and dotted name, quotes, spaces and a trailing comment

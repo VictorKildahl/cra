@@ -9,6 +9,7 @@ public final class CraBrowser {
     public var isClosed = false
     public var suppressesContextMenu = false
     public var interceptedDragData: String?
+    public var pendingDialog: [String: Any]?
     public var calls: [Call] = []
     public var handler: ((String, [String: Any]) -> (String?, String?))?
 

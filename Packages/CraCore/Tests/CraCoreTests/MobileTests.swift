@@ -2046,6 +2046,24 @@ struct MobileBrowseForMeTests {
 }
 
 struct MobileSpacesTests {
+    @Test func unpinnedTabsHaveTheirOwnLabel() {
+        let document = Self.sidebar().0
+        let french = L10nCatalog(language: "fr", strings: [
+            "Today": "Aujourd’hui", "Today tab group": "Onglets non épinglés", "Today in %@": "Non épinglé dans %@"
+        ])
+        L10n.using(french) {
+            let header = MobileSpaces.spaces(in: document)[0].rows.first { $0.kind == .todayHeader }
+            #expect(header?.title == "Onglets non épinglés")
+            let site = MobileSuggestions.macSites(in: document).first { $0.url == "https://news.example/story" }
+            #expect(site?.place?.text == "Non épinglé dans Personal")
+
+            let tab = MobileArchiveTests.tab("News", hoursAgo: 1)
+            let archive = MobileArchive.sections([tab], matching: "", now: MobileArchiveTests.now,
+                                                 calendar: MobileArchiveTests.calendar, locale: Locale(identifier: "fr_FR"))
+            #expect(archive.first?.title == "AUJOURD’HUI")
+        }
+    }
+
     /// A Mac sidebar: one space with a pinned tab, a folder holding a tab, and a Today tab; and
     /// a second, empty space.
     static func sidebar() -> (SidebarDocument, folder: UUID) {

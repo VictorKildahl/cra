@@ -38,6 +38,29 @@ struct MCPCommandLineTests {
         #expect(search["query"] as? String == "mail")
         #expect(search["limit"] as? Int == 5)
         #expect(failure(["tabs_search", "{not json"]) == "The arguments aren't a JSON object.")
+
+        // Leading/trailing ASCII JSON whitespace (space, tab, LF, CR, CRLF) parses cleanly.
+        for padded in [
+            "  {\"query\": \"mail\", \"limit\": 5}  ",
+            "\t{\"query\": \"mail\", \"limit\": 5}\t",
+            "\n\t{\n  \"query\": \"mail\",\n  \"limit\": 5\n}\n",
+            "\r\n{\"query\": \"mail\", \"limit\": 5}\r\n",
+            "\r{\"query\": \"mail\", \"limit\": 5}\r",
+            "  {\"query\": \"a=b\", \"limit\": 5}  ",
+        ] {
+            let parsed = try call(["tabs_search", padded])
+            #expect(parsed["limit"] as? Int == 5)
+        }
+        #expect(failure(["tabs_search", "  {not json"]) == "The arguments aren't a JSON object.")
+        #expect(failure(["tabs_search", "\r\n\t{not json\r\n"]) == "The arguments aren't a JSON object.")
+
+        // Whitespace-only, padded name=value, and non-JSON leading whitespace stay on the name=value branch.
+        #expect(failure(["tabs_search", "   \t\r\n  "])?.hasPrefix("   \t\r\n  : arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "  query=mail"])?.hasPrefix("tabs_search has no argument   query.") == true)
+        #expect(failure(["tabs_search", "\u{00A0}{\"query\": \"mail\"}"])?.hasPrefix("\u{00A0}{\"query\": \"mail\"}: arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "\u{3000}{\"query\": \"mail\"}"])?.hasPrefix("\u{3000}{\"query\": \"mail\"}: arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "\u{000B}{\"query\": \"mail\"}"])?.hasPrefix("\u{000B}{\"query\": \"mail\"}: arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "\u{000C}{\"query\": \"mail\"}"])?.hasPrefix("\u{000C}{\"query\": \"mail\"}: arguments are name=value.") == true)
     }
 
     @Test func mistakesAreCaughtBeforeConnecting() {
@@ -286,6 +309,34 @@ struct MCPCommandLineTests {
         #expect(empty.message.hasPrefix("No arguments on stdin."))
         guard case .failure(let none) = MCPCommandLine.invocation(["page_read", "-"], environment: [:], stdin: { nil }) else { Issue.record("accepted"); return }
         #expect(none.message.hasPrefix("No arguments on stdin."))
+
+        // Distinct StdinInput outcomes: empty, whitespace-only, invalid UTF-8, size overflow, and read error.
+        #expect(MCPCommandLine.StdinInput.decode(Data(), limit: 4) == .empty)
+        #expect(MCPCommandLine.StdinInput.decode(Data("1234".utf8), limit: 4) == .text("1234"))
+        #expect(MCPCommandLine.StdinInput.decode(Data("12345".utf8), limit: 4) == .tooLarge)
+        #expect(MCPCommandLine.StdinInput.decode(Data([0xFF, 0xFE]), limit: 4) == .invalidUTF8)
+        // Size limit is checked before UTF-8 decoding.
+        #expect(MCPCommandLine.StdinInput.decode(Data(repeating: 0xFF, count: 5), limit: 4) == .tooLarge)
+
+        func inputFailure(_ words: [String], _ input: MCPCommandLine.StdinInput) -> MCPCommandLine.Failure? {
+            guard case .failure(let failure) = MCPCommandLine.invocation(words, environment: [:], stdinInput: { input }) else { return nil }
+            return failure
+        }
+        #expect(inputFailure(["page_read", "-"], .empty)?.message.hasPrefix("No arguments on stdin.") == true)
+        #expect(inputFailure(["page_read", "-"], .text("  \t\r\n  "))?.message.hasPrefix("No arguments on stdin.") == true)
+        #expect(inputFailure(["page_read", "-"], .tooLarge)?.message.hasPrefix("The arguments are over 1 MB") == true)
+        #expect(inputFailure(["page_read", "-"], .invalidUTF8)?.message == "The arguments on stdin aren't valid UTF-8.")
+        let readErr = inputFailure(["page_read", "-"], .readError(EBADF))
+        #expect(readErr?.message.hasPrefix("Couldn't read arguments from stdin (") == true)
+        let jsonTooLarge = inputFailure(["--json", "page_read", "-"], .tooLarge)
+        #expect(jsonTooLarge?.json == true && jsonTooLarge?.message.hasPrefix("The arguments are over 1 MB") == true)
+        let jsonBadUTF8 = inputFailure(["--json", "page_read", "-"], .invalidUTF8)
+        #expect(jsonBadUTF8?.json == true && jsonBadUTF8?.message == "The arguments on stdin aren't valid UTF-8.")
+
+        // Stdin closure is never invoked when `-` is absent.
+        var stdinCalled = false
+        let nonStdin = try MCPCommandLine.invocation(["tabs_list"], environment: [:], stdinInput: { stdinCalled = true; return .empty }).get()
+        #expect(nonStdin.command == .call("tabs_list", arguments: "{}") && !stdinCalled)
     }
 
     @Test func argumentsOverOneMegabyteAreRefusedBeforeSending() {
@@ -1202,6 +1253,198 @@ struct MCPCommandLineTests {
         ))
         let compactSteps = try #require(batchCompact["result"] as? [[String: Any]])
         #expect(compactSteps.count == 1 && compactSteps[0]["step"] as? Int == 3 && compactSteps[0]["tool"] as? String == "page_snapshot")
+    }
+
+    @Test func pageBatchJSONUsesStructuredStepsForCompactMultiBlockAndImages() throws {
+        func decode(_ raw: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        }
+        func canonical(_ object: [String: Any]) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+        }
+
+        // 1. compact=true with intermediate contentCount == 0 steps keeps every step in order.
+        let compactSC = try canonical(["steps": [
+            ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 0],
+            ["step": 2, "tool": "page_fill", "status": "succeeded", "contentStart": 0, "contentCount": 0],
+            ["step": 3, "tool": "page_snapshot", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+        ]])
+        let compact = try decode(MCPCommandLine.json(
+            printed: [.text(#"3. page_snapshot: {"elements":[]}"#)],
+            exit: .ok,
+            structuredContent: compactSC,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let compactSteps = try #require(compact["result"] as? [[String: Any]])
+        #expect(compactSteps.count == 3)
+        #expect(compactSteps[0]["step"] as? Int == 1 && compactSteps[0]["tool"] as? String == "page_click" && compactSteps[0]["ok"] as? Bool == true && compactSteps[0]["result"] is NSNull)
+        #expect(compactSteps[1]["step"] as? Int == 2 && compactSteps[1]["tool"] as? String == "page_fill" && compactSteps[1]["ok"] as? Bool == true && compactSteps[1]["result"] is NSNull)
+        #expect(compactSteps[2]["step"] as? Int == 3 && (compactSteps[2]["result"] as? [String: Any])?["elements"] is [Any])
+
+        // 2. Image + text step followed by multi-block text step, image-only step, plain text with ": ", and not_run step.
+        let mixedSC = try canonical(["steps": [
+            ["step": 1, "tool": "page_screenshot", "status": "succeeded", "contentStart": 0, "contentCount": 2],
+            ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 2, "contentCount": 2],
+            ["step": 3, "tool": "page_screenshot", "status": "succeeded", "contentStart": 4, "contentCount": 1],
+            ["step": 4, "tool": "page_note", "status": "succeeded", "contentStart": 5, "contentCount": 1],
+            ["step": 5, "tool": "custom_step", "status": "succeeded", "contentStart": 6, "contentCount": 1],
+            ["step": 6, "tool": "page_wait", "status": "not_run", "contentStart": 7, "contentCount": 1],
+        ]])
+        let mixed = try decode(MCPCommandLine.json(
+            printed: [
+                .file("/tmp/cra-shot-1.png"),
+                .text(#"1. page_screenshot: {"width":800}"#),
+                .text(#"2. page_read: {"part":1}"#),
+                .text(#"2. page_read: {"part":2}"#),
+                .file("/tmp/cra-shot-2.png"),
+                .text("4. page_note: Note: keep: colons"),
+                .text("Stopped before step 5. Inspect preceding outcomes."),
+                .text("6. page_wait: not run"),
+            ],
+            exit: .ok,
+            structuredContent: mixedSC,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        #expect(mixed["images"] as? [String] == ["/tmp/cra-shot-1.png", "/tmp/cra-shot-2.png"])
+        let mixedSteps = try #require(mixed["result"] as? [[String: Any]])
+        #expect(mixedSteps.count == 6)
+        #expect(mixedSteps[0]["images"] as? [String] == ["/tmp/cra-shot-1.png"])
+        #expect((mixedSteps[0]["result"] as? [String: Any])?["width"] as? Int == 800)
+        let partResults = try #require(mixedSteps[1]["result"] as? [[String: Any]])
+        #expect(partResults.count == 2 && partResults[0]["part"] as? Int == 1 && partResults[1]["part"] as? Int == 2)
+        #expect(mixedSteps[2]["images"] as? [String] == ["/tmp/cra-shot-2.png"] && mixedSteps[2]["result"] is NSNull)
+        #expect(mixedSteps[3]["result"] as? String == "Note: keep: colons")
+        #expect(mixedSteps[4]["tool"] as? String == "custom_step" && mixedSteps[4]["result"] as? String == "Stopped before step 5. Inspect preceding outcomes.")
+        #expect(mixedSteps[5]["ok"] as? Bool == false && mixedSteps[5]["result"] as? String == "not run")
+
+        // 3. Trailing notices stripped by output(for:..., json: true) keep step slices aligned and notices preserved.
+        let notice = "Session header rule changed."
+        let batchResult: [String: Any] = [
+            "content": [
+                ["type": "text", "text": #"1. page_click: {"status":"completed"}"#],
+                ["type": "text", "text": #"2. page_read: {"text":"ok"}"#],
+            ],
+            "isError": false,
+            "structuredContent": ["steps": [
+                ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+                ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 1, "contentCount": 1],
+            ]],
+        ]
+        let noticedLine = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 2, "result": MCPProtocol.attachingNotice(notice, to: batchResult)])
+        let out = MCPCommandLine.output(for: noticedLine, command: .call("page_batch", arguments: "{}"), json: true)
+        let printedOut: [MCPCommandLine.Printed] = out.outputs.compactMap {
+            if case .text(let t) = $0 { return .text(t) }
+            return nil
+        }
+        let noticedEnvelope = try decode(MCPCommandLine.json(printed: printedOut, exit: .ok, structuredContent: out.structuredContent, command: .call("page_batch", arguments: "{}")))
+        let noticedSteps = try #require(noticedEnvelope["result"] as? [[String: Any]])
+        #expect(noticedSteps.count == 2)
+        #expect((noticedSteps[1]["result"] as? [String: Any])?["text"] as? String == "ok")
+        #expect((noticedEnvelope["structuredContent"] as? [String: Any])?["notices"] as? [String] == [notice])
+
+        // 4. Unstripped trailing item past the last step's content range is ignored rather than merged or triggering fallback.
+        let extraTrailing = try decode(MCPCommandLine.json(
+            printed: [
+                .text(#"1. page_click: {"status":"completed"}"#),
+                .text(#"2. page_read: {"text":"ok"}"#),
+                .text("unmatched trailing notice"),
+            ],
+            exit: .ok,
+            structuredContent: try canonical(["steps": [
+                ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+                ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 1, "contentCount": 1],
+            ]]),
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let extraSteps = try #require(extraTrailing["result"] as? [[String: Any]])
+        #expect(extraSteps.count == 2 && (extraSteps[1]["result"] as? [String: Any])?["text"] as? String == "ok")
+    }
+
+    @Test func pageBatchJSONFallsBackWhenStructuredStepsInvalidOrMisaligned() throws {
+        func decode(_ raw: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        }
+        func canonical(_ object: [String: Any]) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+        }
+        let validPrinted: [MCPCommandLine.Printed] = [
+            .text(#"1. page_click: {"status":"completed"}"#),
+            .text(#"2. page_read: {"text":"hello"}"#),
+        ]
+        let badStructured: [[String: Any]] = [
+            [:],
+            ["steps": [] as [[String: Any]]],
+            ["steps": [["step": true, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": false, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": true]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0.5, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": "0", "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": -1, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": -1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 3]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 2, "contentCount": Int.max]]],
+            ["steps": [["step": 0, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "", "status": "succeeded", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": NSNull(), "contentCount": 1]]],
+            ["steps": [
+                ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 1, "contentCount": 1],
+                ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+            ]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 1, "contentCount": 1]]],
+        ]
+        for bad in badStructured {
+            let envelope = try decode(MCPCommandLine.json(
+                printed: validPrinted,
+                exit: .ok,
+                structuredContent: try canonical(bad),
+                command: .call("page_batch", arguments: "{}")
+            ))
+            let fallback = try #require(envelope["result"] as? [[String: Any]])
+            #expect(fallback.count == 2 && fallback[0]["step"] as? Int == 1 && fallback[1]["step"] as? Int == 2)
+        }
+
+        // Dropped malformed image block inside output(for:) makes printed.count < expectedEnd -> falls back safely.
+        let badImageLine = try JSONSerialization.data(withJSONObject: [
+            "jsonrpc": "2.0", "id": 2,
+            "result": [
+                "content": [
+                    ["type": "image", "mimeType": "image/png", "data": "!!!not-base64!!!"],
+                    ["type": "text", "text": #"1. page_screenshot: {"width":800}"#],
+                    ["type": "text", "text": #"2. page_read: {"text":"hello"}"#],
+                ],
+                "isError": false,
+                "structuredContent": ["steps": [
+                    ["step": 1, "tool": "page_screenshot", "status": "succeeded", "contentStart": 0, "contentCount": 2],
+                    ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 2, "contentCount": 1],
+                ]],
+            ],
+        ])
+        let badImgOut = MCPCommandLine.output(for: badImageLine, command: .call("page_batch", arguments: "{}"), json: true)
+        let badImgPrinted: [MCPCommandLine.Printed] = badImgOut.outputs.compactMap {
+            if case .text(let t) = $0 { return .text(t) }
+            return nil
+        }
+        let badImgEnvelope = try decode(MCPCommandLine.json(
+            printed: badImgPrinted,
+            exit: .ok,
+            structuredContent: badImgOut.structuredContent,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let badImgSteps = try #require(badImgEnvelope["result"] as? [[String: Any]])
+        #expect(badImgSteps.count == 2 && badImgSteps[0]["step"] as? Int == 1 && badImgSteps[1]["step"] as? Int == 2)
+
+        // exit == .failed gate stays untouched even when structuredContent.steps is present.
+        let failed = try decode(MCPCommandLine.json(
+            printed: [.text("1. page_click failed: Timed out.")],
+            exit: .failed,
+            structuredContent: try canonical(["steps": [
+                ["step": 1, "tool": "page_click", "status": "failed", "contentStart": 0, "contentCount": 1],
+            ]]),
+            command: .call("page_batch", arguments: "{}")
+        ))
+        #expect(failed["ok"] as? Bool == false && failed["code"] as? String == "failed" && failed["result"] == nil)
+        #expect(failed["error"] as? String == "1. page_click failed: Timed out.")
     }
 
 

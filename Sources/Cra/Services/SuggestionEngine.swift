@@ -233,6 +233,10 @@ final class SuggestionEngine {
                 items.insert(typedRow(query: query, id: "typedSearch", engine: currentEngines.default), at: 1)
             }
         }
+        // "pin to" means the folders: they come before the pages whose titles have the words (#2798).
+        if let at = items.firstIndex(where: { $0.id == typed.id }) {
+            items = FolderMoveTarget.leading(items, query: q, typed: at) { if case .moveToFolder = $0.kind { true } else { false } }
+        }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {
             // The bar shows `maxRows` rows: a folder named as typed comes first, and otherwise at most one
             // whose name has a word the query finds, so a letter or two never pushes the tabs out.
@@ -583,9 +587,9 @@ final class SuggestionEngine {
                             urlSet: urlSet, typedPages: typedPages, typedEntries: typedEntries)
     }
 
-    /// An archived tab is suggested on the profile of the space it was closed in (#609).
+    /// An archived tab is suggested on the profile of the space it was closed in (#609), also once that space is deleted (#2811).
     private func suggests(_ entry: ArchivedItem, on profile: UUID?) -> Bool {
-        CommandBarProfileScope.suggests(entry, spaceProfile: { store.profileID(space: $0) }, on: profile)
+        CommandBarProfileScope.suggests(entry, spaceProfile: { store.liveProfile(space: $0) }, on: profile)
     }
 
     /// Which invalidation generation an async build belongs to: an older build is dropped.
@@ -1220,7 +1224,7 @@ final class SuggestionEngine {
         }
         // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
         // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it), or by the row's own
-        // words, "pin to rel" (#1832; FolderMoveTarget.score). Group on cards.
+        // words, "pin to rel" (#1832), also with a slip in it (#2798; FolderMoveTarget.score). Group on cards.
         if currentTabID != nil {
             let kind = TabGroupEdits.containerName(cards: cards)
             let spaces = incognito ? [] : store.orderedSpaces.filter { !store.isLocked(space: $0.id) }
@@ -1228,7 +1232,8 @@ final class SuggestionEngine {
                 let m = target.score(query: q)
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID), 0))
+                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID,
+                                           loose: m < FolderMoveTarget.looseBelow), 0))
                 }
             }
         }

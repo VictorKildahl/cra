@@ -911,17 +911,15 @@ extension MCPServer {
     }
 
     private func protection(for id: UUID, entry: AgentTabEntry) -> MCPAgentTabReclaim.Protection {
-        var flags: MCPAgentTabReclaim.Protection = []
-        if busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0 { flags.insert(.busy) }
-        if handoffs.isActive(tabID: id) || handoffWindows[id] != nil || handoffWaiters.hasActiveWaiter(tabID: id) {
-            flags.insert(.handoff)
-        }
-        if transfers[id]?.hasRunningDownloads == true || !entry.browser.agentDownloadReady || transfers[id]?.hasRunningUploads == true {
-            flags.insert(.transfer)
-        }
-        if stoppedSessions.contains(entry.owner) { flags.insert(.sessionStopping) }
-        if pages[id]?.isObserving == true { flags.insert(.observing) }
-        return flags
+        MCPAgentTabReclaim.Protection.resolve(
+            isBusy: busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0,
+            hasActiveReplRun: hasActiveReplRun(for: entry.owner),
+            hasHandoff: handoffs.isActive(tabID: id) || handoffWindows[id] != nil || handoffWaiters.hasActiveWaiter(tabID: id),
+            hasTransfer: transfers[id]?.hasRunningDownloads == true || !entry.browser.agentDownloadReady || transfers[id]?.hasRunningUploads == true,
+            isSessionStopping: stoppedSessions.contains(entry.owner),
+            isObserving: pages[id]?.isObserving == true,
+            hasHeaderRules: BrowserHeadersService.shared.hasRules(for: entry.owner)
+        )
     }
 
     private func agentTabCandidates() -> [MCPAgentTabReclaim.Candidate] {
@@ -1421,7 +1419,10 @@ extension MCPServer {
                                 guard transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached. Close an existing transfer tab first.") }
                             }
                             let helper = CraBrowser(agentURL: "about:blank", profilePath: browser.profilePath)
-                            guard await self.waitUntil({ helper.isCreated }, whileActive: { !helper.isClosed && canContinue() }),
+                            // Its own blank page first: a download started before that commits loses its page, so its end
+                            // was reported to the user's page and the agent's download never finished.
+                            guard await self.waitUntil({ helper.isCreated && helper.hasCommittedLoad && !helper.isLoading },
+                                                       whileActive: { !helper.isClosed && canContinue() }),
                                   helper.isCreated, !helper.isClosed, canContinue() else {
                                 helper.close()
                                 throw MCPCDP.Failure(message: "The download helper page didn't start in time. Try again.", code: .timedOut)
@@ -2725,6 +2726,20 @@ extension MCPServer {
 
     private func tabUpdate(_ id: UUID, _ arguments: [String: Any], completion: @escaping ([String: Any]) -> Void) {
         guard let app else { return }
+        let sleep = arguments["sleep"] as? Bool
+        if sleep == true {
+            let shown = app.mainWindows.contains { app.store.visiblePaneTabIDs(in: app.store.focusedSpaceID(window: $0.windowID), window: $0.windowID).contains(id) }
+            let busy = busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0
+            let hasActiveTransfer = transfers[id]?.hasRunningDownloads == true || transfers[id]?.hasRunningUploads == true
+            if case .reject(let code, let message) = MCPTabSleepGuard.evaluate(
+                isShown: shown,
+                isBusy: busy,
+                hasActiveTransfer: hasActiveTransfer
+            ) {
+                completion(MCPError.content(message, code: code))
+                return
+            }
+        }
         var done: [String] = []
         if let given = arguments["title"] as? String {
             let title = MCPProtocol.label(given)
@@ -2732,12 +2747,11 @@ extension MCPServer {
             done.append(title.isEmpty ? "title restored" : "renamed")
         }
         if let muted = arguments["muted"] as? Bool { app.store.setMuted(id, muted); done.append(muted ? "muted" : "unmuted") }
-        if let sleep = arguments["sleep"] as? Bool {
+        if let sleep {
             let window = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }
                 ?? app.mainWindows.first { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }
             if sleep {
-                let shown = app.mainWindows.contains { app.store.visiblePaneTabIDs(in: app.store.focusedSpaceID(window: $0.windowID), window: $0.windowID).contains(id) }
-                if shown { completion(MCPError.content("This tab is on screen, so it stays awake.", code: .failed)); return }
+                transfers.removeValue(forKey: id)?.close()
                 if let page = pages.removeValue(forKey: id) { page.detach() }
                 window?.browsers.unload(id); detachTabForHeaders(id); done.append("asleep")
             } else {

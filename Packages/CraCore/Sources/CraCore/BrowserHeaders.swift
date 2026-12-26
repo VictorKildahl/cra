@@ -20,6 +20,28 @@ public enum BrowserHeaders {
     /// sequential tab probes and IPC inside `MCPProtocol`'s 20 s default tool timeout.
     public static let dnrApplyTimeout: TimeInterval = 10.0
 
+    /// Whether a tab's handoff has to wait for a header sync. An empty store isn't enough: a `clear` or Abort empties it
+    /// before Chromium has dropped the rules, and a first `set` fills it only after Chromium has them.
+    public static func handoffNeedsSync(hasRules: Bool, hasPushedRules: Bool, isSyncing: Bool) -> Bool {
+        hasRules || hasPushedRules || isSyncing
+    }
+
+    public static let zeroScopedTabsWarning = "No active eligible Chromium tabs are currently attached to this session; rules are saved and will apply automatically once a tab opens, attaches, or navigates."
+
+    /// Populates confirmation fields for an applied `browser_headers(action: "set")` response.
+    /// Keeps `applied: true` even with zero scoped tabs so callers saving rules before `tab_open` still succeed,
+    /// while surfacing an actionable warning until an eligible tab opens, attaches, or navigates.
+    public static func decorateAppliedSetPayload(_ payload: inout [String: Any], scopedTabCount: Int) {
+        let count = max(0, scopedTabCount)
+        payload["applied"] = true
+        payload["scopedTabCount"] = count
+        if count == 0 {
+            payload["warning"] = zeroScopedTabsWarning
+        } else {
+            payload.removeValue(forKey: "warning")
+        }
+    }
+
     public static let allowedActions = ["set", "list", "clear"]
 
     public static let defaultResourceTypes: [String] = [
@@ -673,7 +695,12 @@ public enum BrowserHeaders {
             return owners.intersection(liveOwners)
         }
 
-        public func listPayload(for ownerID: UUID? = nil, conflicts: [Conflict] = [], isPaused: Bool = false) -> [String: Any] {
+        public func listPayload(
+            for ownerID: UUID? = nil,
+            conflicts: [Conflict] = [],
+            isPaused: Bool = false,
+            scopedTabCount: Int? = nil
+        ) -> [String: Any] {
             let scopedRules = rules(for: ownerID)
             let scopedConflicts = isPaused ? [] : (ownerID.map { id in conflicts.filter { $0.ownerID == id } } ?? conflicts)
             var out: [String: Any] = [
@@ -683,6 +710,9 @@ public enum BrowserHeaders {
                 "ruleCount": scopedRules.count,
                 "rules": scopedRules.map(Self.rulePayload),
             ]
+            if let scopedTabCount {
+                out["scopedTabCount"] = max(0, scopedTabCount)
+            }
             if isPaused {
                 out["paused"] = true
             }

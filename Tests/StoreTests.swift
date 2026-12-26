@@ -131,6 +131,7 @@ enum StoreTests {
             { gitLabProfileChangeKeepsNavigatedPages() },
             { stampsUseTheClock() },
             { visitsRememberTheirProfile() },
+            { deletedSpacesArchiveKeepsItsProfile() },
             { littleWindowArchiveKeepsItsProfile() },
             { reopenPassesOverALittleWindow() },
             { aLateTitleRetitlesTheVisit() },
@@ -3569,6 +3570,31 @@ enum StoreTests {
         expect(suggested(nil) == ["https://example.com/home-little", "https://example.com/old-little"], "Default's bar: \(suggested(nil))")
         let fresh = store.createProfile(name: "Fresh")
         expect(suggested(fresh.id) == ["https://example.com/old-little"], "a new profile gets none of the others' Little Window pages")
+    }
+
+    // promise: #2811
+    /// A deleted space's archived tabs keep the profile they were on, so Default's ⌘T doesn't suggest them and their own
+    /// profile's still does: those open as it goes, those closed in it before, and one archived before Cra kept the profile.
+    @MainActor
+    private static func deletedSpacesArchiveKeepsItsProfile() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let work = store.createProfile(name: "Work")
+        let space = store.createSpace(title: "Work", emoji: "").id
+        store.setProfile(work.id, forSpace: space)
+        let closed = store.createTab(url: "https://deleted.example/closed", in: space, select: false).id
+        store.archiveTab(closed, reason: .manual)
+        store.createTab(url: "https://deleted.example/open", in: space, select: false)
+        store.appendArchived(ArchivedItem(archivedAt: Date(timeIntervalSince1970: 1_700_000_000), reason: .manual, sourceSpaceID: space,
+                                          wasPinned: false, item: SidebarItem.tab("https://deleted.example/old", title: "Old", parent: nil)))
+        func suggested(_ profile: UUID?) -> Set<String> {
+            Set(store.archive.filter { CommandBarProfileScope.suggests($0, spaceProfile: { store.liveProfile(space: $0) }, on: profile) }
+                .compactMap { $0.item.tab?.url })
+        }
+        let all: Set = ["https://deleted.example/closed", "https://deleted.example/open", "https://deleted.example/old"]
+        store.deleteSpace(space)
+        expect(store.liveProfile(space: space) == nil, "a deleted space has no profile, not Default's")
+        expect(suggested(work.id) == all, "their own profile's bar: \(suggested(work.id))")
+        expect(suggested(nil).isDisjoint(with: all), "Default's bar has none: \(suggested(nil))")
     }
 
     /// Linear loads as "Linear" and puts the issue's title in after its load ended: the visit saved with

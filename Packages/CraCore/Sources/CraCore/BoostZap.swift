@@ -239,14 +239,15 @@ public enum BoostZap {
     public static func dimExpression(_ on: Bool) -> String { "window.__craZap&&window.__craZap.dim(\(on))" }
 
     /// The selectors `takeExpression` returned. The page answers this, so only plain selectors pass:
-    /// one that closes the rule or opens a block would put the page's own CSS into the boost.
+    /// one that closes the rule or opens a block would put the page's own CSS into the boost, and
+    /// `/*` would comment out later zapped selectors and user CSS.
     public static func parseTaken(_ json: String) -> [String] {
         guard !json.isEmpty, let a = try? JSONDecoder().decode([String].self, from: Data(json.utf8)) else { return [] }
         return a.filter(isPlainSelector)
     }
 
     public static func isPlainSelector(_ s: String) -> Bool {
-        !s.isEmpty && s.count <= 500 && !s.contains(where: { "{};@<\\".contains($0) || $0.isNewline })
+        !s.isEmpty && s.count <= 500 && !s.contains(where: { "{};@<\\".contains($0) || $0.isNewline }) && !s.contains("/*")
     }
 }
 

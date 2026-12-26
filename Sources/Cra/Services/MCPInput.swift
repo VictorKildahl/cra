@@ -1286,6 +1286,11 @@ final class MCPInput {
     /// picking them in the open panel would. No chooser within two seconds is refused.
     private func uploadThroughChooser(_ paths: [String]) async throws -> [String: Any] {
         guard let stageUploads else { throw Failure(message: "Upload staging is unavailable.") }
+        try check()
+        let files = try await stageUploads(paths) { [weak self] in self.map { (try? $0.check()) != nil } ?? false }
+        var stagedFilesToDiscard: [String]? = files
+        defer { if let stagedFilesToDiscard { discardUploads?(stagedFilesToDiscard) } }
+        try check()
         let id = ObjectIdentifier(browser)
         MCPPage.fileChoosers[id] = nil
         choosersIntercepted = true
@@ -1324,8 +1329,8 @@ final class MCPInput {
           this.addEventListener('change', this.craUploadListener, true);
         }
         """])
-        let files = try await stageUploads(paths) { [weak self] in self.map { (try? $0.check()) != nil } ?? false }
-        do { try check() } catch { discardUploads?(files); throw error }
+        try check()
+        stagedFilesToDiscard = nil
         // From here a cancellation can hide a successful selection; keep the staged files, as upload() does.
         _ = try await rawCall("DOM.setFileInputFiles", ["backendNodeId": chooser.node, "files": files])
         try check()

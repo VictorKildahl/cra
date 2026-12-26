@@ -3104,6 +3104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// A page's own input has the key, not one of Cra's fields.
     private func pageFieldHasKey(in window: NSWindow?) -> Bool {
+        // Safari's engine: WebKit gives its view an input context only while something editable has the focus.
+        if let web = window?.firstResponder as? CraWebView { return web.inputContext != nil }
         guard let view = window?.firstResponder as? NSView, NSStringFromClass(type(of: view)) == "RenderWidgetHostViewCocoa",
               view.responds(to: NSSelectorFromString("textInputType")) else { return false }
         return (view.value(forKey: "textInputType") as? Int ?? 0) != 0
@@ -3232,11 +3234,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } else if priority == .useBoth {
             takes = useBoth.beforePage(action.id, at: event.timestamp, isRepeat: event.isARepeat)
             if !takes, !event.isARepeat { watchUseBoth(action, pressedAt: event.timestamp, window: event.window) }
-        } else if action.id == "pasteAndGo" {
-            // A page's text field gets ⌥⌘V first: Google Sheets' Paste format only (#1217).
+        } else if ShortcutPriority.pageFieldFirst.contains(action.id) {
+            // A page's text field gets these first: ⌥⌘V is Google Sheets' Paste format only (#1217), ⇧⌘↑ selects to its start.
             let pageField = pageFieldHasKey(in: event.window ?? NSApp.keyWindow)
-            takes = PasteAndGo.takesBeforePage(priority, pageFieldHasKeys: pageField)
-            if !takes, pageField { CraLog.note("paste and go: the page's field gets it first") }
+            takes = priority.takesBeforePage(action.id, pageFieldHasKeys: pageField)
+            if !takes, pageField, action.id == "pasteAndGo" { CraLog.note("paste and go: the page's field gets it first") }
         } else {
             takes = priority.takesBeforePage()
         }

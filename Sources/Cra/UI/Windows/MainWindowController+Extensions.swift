@@ -777,6 +777,11 @@ extension MainWindowController {
             CraLog.note("url field slides: " + (sidebar?.debugTakeURLFieldSlides() ?? "none"))
             return
         }
+        if step == "magnifier" {
+            // #1492: "in|out <from>-<to>/<seconds>" per fade of the magnifier since the last readout, or "none".
+            CraLog.note("url field magnifier: " + (sidebar?.debugTakeURLFieldGlassFades() ?? "none"))
+            return
+        }
         if step == "look" {
             CraLog.note("url field look: " + (sidebar?.debugURLFieldLook ?? "none"))
             return

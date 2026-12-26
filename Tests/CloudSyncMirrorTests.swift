@@ -26,6 +26,7 @@ enum CloudSyncMirrorTests {
         try await aFinalSaveOverTheLimitSendsNothing()
         try await recordsLeftByAFailedRoundAreDeletedByTheNextUpload()
         try aRecordsPathAndHashAreEncrypted()
+        try theIPhoneAndTheMacReadEachOthersRecords()
         print("CloudKit sync mirror: \(checks) checks passed")
     }
 
@@ -396,5 +397,27 @@ enum CloudSyncMirrorTests {
         check(record[CloudSync.payloadField] is CKAsset, "the bytes stay an asset, which CloudKit encrypts")
         let read = CloudKitSyncTransport.payload(record)
         check(read?.record.path == path && read?.record.kind == .file && read?.data == Data("PNG".utf8), "and it reads back")
+    }
+
+    // promise: #2814
+    /// The iPhone app has its own few lines for CloudKit (iOS/Cra/Spaces/CloudSidebarZone.swift). It reads the record a Mac
+    /// fills, and a Mac reads its own, under the name the Macs would give it.
+    private static func theIPhoneAndTheMacReadEachOthersRecords() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cra-cloud-asset-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let data = Data("{}".utf8), hash = CloudSyncMirror.hash(Data("{}".utf8))
+        try data.write(to: file)
+        check(SidebarBundle.hash(data) == hash, "both hash alike")
+        let zone = CKRecordZone.ID(zoneName: CloudSync.zoneName, ownerName: CKCurrentUserDefaultName)
+        let macs = CKRecord(recordType: CloudSync.manifestRecordType, recordID: CKRecord.ID(recordName: CloudSync.manifestRecordName, zoneID: zone))
+        CloudKitSyncTransport.fill(macs, path: SettingsSync.manifestName, hash: hash, payload: file)
+        check(CloudKitSidebarZone.file(macs) == .init(path: SettingsSync.manifestName, hash: hash, data: data), "the phone reads the Mac's")
+        let pins = PhonePins.fileName(device: "phone")
+        let phones = CloudKitSidebarZone.record(.init(path: pins, hash: hash, data: data), name: CloudSync.recordName(path: pins, hash: SidebarBundle.hash),
+                                                zone: zone, payload: file)
+        check(phones[CloudSync.pathField] == nil && phones[CloudSync.hashField] == nil, "the phone's path and hash are encrypted too")
+        let read = CloudKitSyncTransport.payload(phones)
+        check(read?.record == CloudSyncRecord(kind: .file, path: pins, hash: hash, hashing: CloudSyncMirror.hash) && read?.data == data,
+              "the Mac reads the phone's")
     }
 }

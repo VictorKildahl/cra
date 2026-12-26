@@ -1,0 +1,4 @@
+#2810  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::macOS27NeedsItWhereCraDrawsTheShadow  00e59be36dd1
+#2810  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::onMacOS27AnotherAppComingForwardMayBeMissionControl  78f0fb7cc1fe
+#2810  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::onMacOS27TheFirstAsksComeAFrameApart  af068253dbff
+#2810  Tests/Scenarios/window-shadow-mission-control-macos27.scenario  2a3ef1dfa599

@@ -233,6 +233,11 @@ final class CloudSyncMirror {
                 state.archive = nil
                 try? FileManager.default.removeItem(at: remoteURL(archiveRecordName))
             }
+            // An iPhone's pins (PhonePins, #2814), a record of its own: no Mac's bundle lists it, so it is kept apart from
+            // the plans, beside the bundle, where the service reads the phones' files.
+            for p in changes.changed where p.record.kind == .file && PhonePins.isFileName(p.record.path) && Self.hash(p.data) == p.record.hash {
+                try write(p.data, to: bundleURL(p.record.path))
+            }
             var kept: [CloudSyncRecord] = []
             for p in changes.changed where Self.hash(p.data) == p.record.hash
                 && (p.record.kind == .manifest || CloudSync.isBundlePath(p.record.path)) {

@@ -1,0 +1,3 @@
+#2811  Packages/CraCore/Tests/CraCoreTests/CommandBarProfileScopeTests.swift::aDeletedSpacesArchivedTabStaysOnItsProfile  56ffdfc61ea5
+#2811  Tests/Scenarios/command-bar-deleted-space-profile.scenario  9521bbe9a540
+#2811  Tests/StoreTests.swift::deletedSpacesArchiveKeepsItsProfile  ee6af1088b6f

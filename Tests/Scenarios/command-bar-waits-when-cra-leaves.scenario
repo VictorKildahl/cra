@@ -5,8 +5,6 @@
 # as Cra left. Now Cra leaving puts it there, whatever became of its keys, and coming back brings it up again. The
 # copy is in front for real (requires screen); only its leaving is posted, so the panel keeps its keys, as it did
 # when the bar stayed over Discord.
-requires screen); only
-# its leaving is posted, so the panel keeps its keys as it did when the bar stayed over Discord.
 requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=900 stalls50=20
@@ -17,9 +15,10 @@ cra://debug?activate=1
 wait 0.5
 cra://action/newTab
 wait 1.5
-# Opened, the bar is a child of its window and goes with it. Once Cra has come back with it open, it floats.
+# Opened, the bar goes with its window, whatever level its panel names: it is drawn in the window (#1927). Once Cra has
+# come back with it open, it floats.
 cra://debug?commandBarKeys=open
-expect-log command bar keys open: open=1 .* level=0$
+expect-log command bar keys open: open=1 .* craActive=1
 cra://debug?appActivated=1
 wait 0.5
 cra://debug?commandBarKeys=back

@@ -31,6 +31,6 @@ public enum PasteAndGo {
     /// only (⌥⌘V) works (#1217). A page that leaves it hands it back, and Cra pastes there (`outcome`). Cra's
     /// own fields and a page with no field keep Paste and Go first, since a page doesn't hand ⌥⌘V back there.
     public static func takesBeforePage(_ priority: ShortcutPriority, pageFieldHasKeys: Bool) -> Bool {
-        priority.takesBeforePage() && !pageFieldHasKeys
+        priority.takesBeforePage("pasteAndGo", pageFieldHasKeys: pageFieldHasKeys)
     }
 }
