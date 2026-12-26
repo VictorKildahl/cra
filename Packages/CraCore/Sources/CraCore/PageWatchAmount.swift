@@ -32,6 +32,7 @@ public enum PageWatchAmount {
     }
 
     static let groupSeparators: Set<Character> = [" ", "'", "’", "\u{00A0}", "\u{202F}"]
+    static let whitespaceSeparators: Set<Character> = [" ", "\u{00A0}", "\u{202F}"]
 
     /// Every number in `text` that reads as an amount, in order.
     static func numbers(in text: String) -> [Double] {
@@ -43,21 +44,43 @@ public enum PageWatchAmount {
                 i += 1
                 continue
             }
-            var end = i
+            // Don't merge across whitespace after hyphen-joined digits ("2026-09-26 149.99").
+            let hyphenJoined = i >= 2 && minusSigns.contains(chars[i - 1]) && chars[i - 2].isNumber
+            var end = i, groupLen = 0, spaceSep: Character? = nil, hasMark = false, lastSpace: Int? = nil
             // Digits, and a separator only where a digit follows it: "1,299.00" is one number, "$5, then" is 5.
             while end < chars.count {
                 let c = chars[end]
                 if c.isASCII, c.isNumber {
+                    groupLen += 1
                     end += 1
                 } else if c == "," || c == "." || groupSeparators.contains(c), end + 1 < chars.count,
                           chars[end + 1].isASCII, chars[end + 1].isNumber {
+                    if whitespaceSeparators.contains(c) {
+                        var next = end + 1
+                        while next < chars.count, chars[next].isASCII, chars[next].isNumber { next += 1 }
+                        guard !hyphenJoined, !hasMark, next - end - 1 == 3,
+                              spaceSep == nil ? (1...3).contains(groupLen) : (spaceSep == c && groupLen == 3) else {
+                            break
+                        }
+                        spaceSep = c
+                        lastSpace = end
+                    } else {
+                        hasMark = true
+                    }
+                    groupLen = 0
                     end += 1
                 } else {
                     break
                 }
             }
-            if let value = read(String(chars[i..<end])) { result.append(isNegative(chars, before: i) ? -value : value) }
-            i = end
+            let match = read(String(chars[i..<end])).map { ($0, end) }
+                ?? lastSpace.flatMap { cut in read(String(chars[i..<cut])).map { ($0, cut) } }
+            if let (value, next) = match {
+                result.append(isNegative(chars, before: i) ? -value : value)
+                i = next
+            } else {
+                i = end
+            }
         }
         return result
     }
