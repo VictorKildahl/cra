@@ -16,15 +16,17 @@ cra://debug?boostFonts=1
 expect-log boost fonts: worst dx=-?0\.\d dy=-?0\.\d
 # Advanced color controls hang under their button in a light popover, as Arc's do. On 0.1.45 the
 # popover took Dark Mode's background under the editor's light controls.
-cra://debug?boostAdvanced=1&dark=1
+# The editor is lifted first: on a small screen the popover has no room below its button (GitHub's Macs).
+cra://debug?boostAdvanced=1&dark=1&lift=100
 expect-log boost advanced: NSAppearanceNameAqua below=true
 cra://debug?boostAdvanced=0
 # promise: #1045
 # The editor moves when dragged by its header or its background, as Arc's does, and opens in its
 # usual place again (Arc 1.176 doesn't keep where it was dragged). 0.1.60's didn't move.
-cra://debug?boostDrag=46,20
+# Between Done and the title: the title takes its own clicks 4 pt round the name.
+cra://debug?boostDrag=36,20
 wait 2
-expect-log boost drag 46,20: moved 40,30 reopened at 10,215$
+expect-log boost drag 36,20: moved 40,30 reopened at 10,215$
 cra://debug?boostDrag=90,582
 wait 2
 expect-log boost drag 90,582: moved 40,30 reopened at 10,215$
