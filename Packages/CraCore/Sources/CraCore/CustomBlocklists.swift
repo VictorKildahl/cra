@@ -211,15 +211,34 @@ public struct ParsedBlocklist: Equatable {
         return .unusable(adblock: true)
     }
 
+    private static let hidingMarkers: [[UInt8]] = [
+        Array("#@?#".utf8), Array("#@$#".utf8), Array("#@%#".utf8),
+        Array("#?#".utf8), Array("#$#".utf8), Array("#%#".utf8), Array("#@#".utf8),
+        Array("##".utf8),
+    ]
+
     /// An element-hiding rule ("##.ad", "site.example##.ad", "#@#", "#?#", …), told apart from
-    /// a hosts file's "## comment" and "#####" lines: a selector never starts with a space or "#".
+    /// a hosts file's "## comment", "#####" and inline "0.0.0.0 ads.example ## note" lines: a
+    /// selector never starts with a space or "#", and the domain list before a marker never has
+    /// whitespace or "/".
     static func isHidingRule(_ line: String) -> Bool {
-        guard line.utf8.contains(UInt8(ascii: "#")) else { return false }
-        let markers = ["##", "#@#", "#?#", "#$#", "#%#"]
-        guard line.hasPrefix("#") else { return markers.contains { line.contains($0) } }
-        if let marker = markers.dropFirst().first(where: { line.hasPrefix($0) }) { return line.count > marker.count }
-        guard line.hasPrefix("##"), let next = line.dropFirst(2).first else { return false }
-        return next != " " && next != "#" && next != "\t"
+        let utf8 = line.utf8
+        guard let firstHash = utf8.firstIndex(of: 0x23) else { return false }
+        let rest = utf8[firstHash...]
+        if firstHash > utf8.startIndex {
+            // Hosts, plain, wildcard and dnsmasq lines can carry inline comments containing "##" or "#@#".
+            // Keep malformed rules like "example.com##" or "example.com## .ad" unusable rather than blocking the host.
+            guard !utf8[..<firstHash].contains(where: { $0 == 0x20 || $0 == 0x09 || $0 == 0x2F }) else { return false }
+            return hidingMarkers.contains { rest.starts(with: $0) }
+        }
+        for marker in hidingMarkers.dropLast() where rest.starts(with: marker) {
+            return utf8.index(firstHash, offsetBy: marker.count, limitedBy: utf8.endIndex).map { $0 < utf8.endIndex } ?? false
+        }
+        guard let doubleHash = hidingMarkers.last, rest.starts(with: doubleHash),
+              let nextIndex = utf8.index(firstHash, offsetBy: 2, limitedBy: utf8.endIndex),
+              nextIndex < utf8.endIndex else { return false }
+        let next = utf8[nextIndex]
+        return next != 0x20 && next != 0x23 && next != 0x09
     }
 
     /// "||ads.example^" or "||ads.example^$third-party": the domain and its subdomains.

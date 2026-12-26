@@ -209,6 +209,126 @@ struct CustomBlocklistTests {
         #expect(MobileBlocklist.ruleLists(for: options, customLists: 2) == ["trackers", "cookie-banners"])
         #expect(MobileBlocklist.ruleLists(for: MobileSiteOptions()) == ["ads", "trackers", "cookie-banners"])
     }
+
+    @Test func inlineHashCommentsDoNotHideHostsPlainWildcardOrDnsmasqEntries() {
+        let list = ParsedBlocklist(text: """
+        0.0.0.0 tracker.example ## ad server
+        127.0.0.1 ads.example # ## note
+        0.0.0.0 a.example b.example ## multi
+        ::1 ipv6.example ## ipv6
+        0.0.0.0 nospace.example##comment
+        0.0.0.0\ttab.example\t## note
+        0.0.0.0 localhost ## local
+        0.0.0.0 exc.example # see #@#
+        0.0.0.0 proc.example # note #?#
+        0.0.0.0 snip.example # note #$#
+        0.0.0.0 scr.example # note #%#
+        0.0.0.0 header.example ### header
+        0.0.0.0 singlehash.example#comment
+        plain.example ## note
+        *.wild.example ## note
+        plain2.example# ## note
+        address=/dns.example/0.0.0.0 # ## comment
+        not a domain ## inline comment
+        """)
+        #expect(list.domains == [
+            "tracker.example", "ads.example", "a.example", "b.example", "ipv6.example",
+            "nospace.example", "tab.example", "exc.example", "proc.example", "snip.example",
+            "scr.example", "header.example", "singlehash.example",
+            "plain.example", "wild.example", "plain2.example", "dns.example",
+        ])
+        #expect(list.skippedRules == 1)
+    }
+
+    @Test func realCosmeticRulesAndLeadingHashCommentsStayClassifiedProperly() {
+        let cosmeticRules = [
+            "example.com##.ad",
+            "example.com###ad-id",
+            "example.com##.ad > .banner",
+            "example.com##a[href=\"https://a.example/x\"]",
+            "example.com## .ad",
+            "example.com##",
+            "a.example,b.example##.ad",
+            "~foo.example##.ad",
+            "##.banner",
+            "#@#.ad",
+            "example.com#@#.ad",
+            "#?#.ad",
+            "example.com#?#.ad",
+            "#$#.ad",
+            "example.com#$#.ad",
+            "#%#//scriptlet('set-constant', 'a', '1')",
+            "example.com#%#//scriptlet('set-constant', 'a', '1')",
+            "#@?#.ad",
+            "example.com#@?#.ad",
+            "#@$#scriptlet",
+            "example.com#@$#scriptlet",
+            "#@%#//scriptlet('x')",
+            "example.com#@%#//scriptlet('x')",
+            "domain.example##+js(nowoif)",
+        ]
+        let list = ParsedBlocklist(text: cosmeticRules.joined(separator: "\n"))
+        #expect(list.domains.isEmpty)
+        #expect(list.skippedRules == cosmeticRules.count)
+
+        let comments = [
+            "# comment",
+            "## comment",
+            "##\tcomment",
+            "#####",
+            "### section",
+            "###ad-id",
+            "##",
+            "#@#",
+            "#?#",
+            "#$#",
+            "#%#",
+        ]
+        let commentList = ParsedBlocklist(text: comments.joined(separator: "\n"))
+        #expect(commentList.domains.isEmpty)
+        #expect(commentList.skippedRules == 0)
+    }
+
+    @Test func desktopHidingRulesAndBlocklistRulesKeepHostsWithInlineHashComments() {
+        let hostsText = """
+        0.0.0.0 tracker.example ## ad server
+        127.0.0.1 ads.example # ## note
+        ::1 ipv6.example ## ipv6
+        0.0.0.0 exc.example # see #@#
+        0.0.0.0\ttab.example\t## note
+        plain.example ## note
+        *.wild.example ## note
+        address=/dns.example/0.0.0.0 # ## comment
+        """
+        let expectedDomains = [
+            "tracker.example", "ads.example", "ipv6.example", "exc.example",
+            "tab.example", "plain.example", "wild.example", "dns.example",
+        ]
+
+        let desktopPure = DesktopHidingRules.read(hostsText, address: "https://lists.example/hosts", fetched: .distantPast)
+        #expect(desktopPure.plainDomains == expectedDomains)
+        #expect(desktopPure.domains == expectedDomains)
+        #expect(desktopPure.skippedRules == 0)
+
+        let pure = BlocklistRules(text: hostsText)
+        #expect(!pure.hasFilterRules)
+        #expect(pure.domains == expectedDomains)
+        #expect(pure.skippedRules == 0)
+
+        let mixedText = hostsText + "\n##.ad-banner\nexample.com##.promo\n"
+        let desktopMixed = DesktopHidingRules.read(mixedText, address: "https://lists.example/mixed", fetched: .distantPast)
+        #expect(desktopMixed.plainDomains == expectedDomains)
+        #expect(desktopMixed.hidingRules == ["##.ad-banner", "example.com##.promo"])
+        #expect(desktopMixed.skippedRules == 0)
+
+        let mixed = BlocklistRules(text: mixedText)
+        #expect(mixed.hasFilterRules)
+        #expect(mixed.appliedRules == expectedDomains.count + 2)
+        #expect(mixed.skippedRules == 0)
+        for domain in expectedDomains {
+            #expect(mixed.filters.blocks(url: "https://\(domain)/x.js", onPage: "site.example"), "\(domain) should be blocked")
+        }
+    }
 }
 
 /// The iPhone's first page after launch waits for every rule list it should get (#507).
