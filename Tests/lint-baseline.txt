@@ -381,7 +381,6 @@ design-raw-radius	UI/Windows/SpaceStyleEditor.swift	5
 importer-without-fixture	Services/Import/FirefoxImporter.swift:Firefox	1
 lazy-view-is-hidden	UI/Sidebar/List/SidebarRowViews.swift	3
 lazy-view-is-hidden	UI/Sidebar/List/SpaceColumnView.swift	1
-lazy-view-is-hidden	UI/SiteControlCenter.swift	1
 mouse-moved-monitor	App/AppDelegate.swift	1
 mouse-moved-monitor	UI/PictureInPicture/PictureInPictureChrome.swift	2
 mouse-moved-monitor	UI/PointerHover.swift	1
