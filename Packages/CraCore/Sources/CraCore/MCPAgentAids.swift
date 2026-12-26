@@ -188,7 +188,13 @@ public enum MCPFieldValue {
             if hex.count == 6 { return "#" + hex.lowercased() }
             if hex.count == 3 { return "#" + hex.lowercased().map { "\($0)\($0)" }.joined() }
             return nil
-        case "range": return Double(value).map { _ in value }
+        case "range":
+            // HTML valid floating-point number (ASCII digits, no leading '+', no trailing '.')
+            // and finite IEEE 754 double, matching Blink's ParseToDoubleForNumberType.
+            guard value.range(of: #"\A-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z"#,
+                              options: .regularExpression) != nil,
+                  let number = Double(value), number.isFinite else { return nil }
+            return value
         default: return nil
         }
     }

@@ -164,6 +164,26 @@ struct MCPAgentAidsTests {
         #expect(MCPFieldValue.normalized(type: "date", value: "") == "")
     }
 
+    @Test func rangeAcceptsOnlyFiniteHTMLDecimals() {
+        for valid in ["0", "-3", "42.5", ".5", "-.5", "1e2", "1E-2", "1e+2", ".5e2", "00042", "-0", "1e-400", "1.7976931348623157e+308"] {
+            #expect(MCPFieldValue.normalized(type: "range", value: valid) == valid, "expected \(valid.debugDescription) to be accepted")
+        }
+        #expect(MCPFieldValue.normalized(type: "range", value: " 42.5 ") == "42.5")
+        #expect(MCPFieldValue.normalized(type: "range", value: "") == "")
+        #expect(MCPFieldValue.normalized(type: "range", value: "   ") == "")
+
+        for invalid in [
+            "+5", "+0", "5.", "5.e2",
+            "NaN", "nan", "Infinity", "-Infinity", "inf", "-inf",
+            "0x1p4", "0x1.8p2", "0X1.8p2", "0x10",
+            "1e400", "-1e400",
+            "1_000", "1e", "1e+", "1e-", ".", "-", "+", "-.", "+.",
+            "42\n", "\n42", "42\n0", "42 0", "٠١٢", "lots",
+        ] {
+            #expect(MCPFieldValue.normalized(type: "range", value: invalid) == nil, "expected \(invalid.debugDescription) to be rejected")
+        }
+    }
+
     @Test func siteKeys() {
         #expect(MCPSiteNotes.site("https://Mail.Google.com:443/u/0") == "mail.google.com")
         #expect(MCPSiteNotes.site("mail.google.com") == "mail.google.com")
