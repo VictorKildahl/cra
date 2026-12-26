@@ -831,4 +831,42 @@ struct MCPMockTests {
         #expect(clearedDelete["removed"] as? Int == 1)
         #expect(store.rules.map(\.method) == ["GET"])
     }
+
+    @Test func clearOwnerIsIdempotentAcrossStopAndEndSession() throws {
+        let tab = "http://localhost:3000/app"
+        let ownerA = UUID()
+        let ownerB = UUID()
+
+        // Solo owner: stopFromPill clears and disables Fetch; later endSession is a no-op.
+        var solo = MCPMockLifecycle()
+        var soloStore = solo.store
+        _ = try soloStore.set(arguments: ["url": "/api/a", "body": "a"], tabURL: tab, ownerID: ownerA).get()
+        let soloAttempt = solo.beginEnable()
+        #expect(solo.finishEnable(soloAttempt, nextStore: soloStore, attached: true, allowsScripts: true).committed)
+
+        let firstSolo = solo.clearOwner(ownerA, attached: true, browserClosed: false, allowsScripts: true)
+        if case .disable = firstSolo {} else { Issue.record("Expected .disable on first clearOwner") }
+        #expect(!solo.fetchEnabled && !solo.fetchMayBeEnabled && solo.store.rules.isEmpty)
+        let secondSolo = solo.clearOwner(ownerA, attached: true, browserClosed: false, allowsScripts: true)
+        if case .none = secondSolo {} else { Issue.record("Expected .none on second clearOwner") }
+
+        // Shared tab: stopFromPill restores ownerB's rules; later endSession leaves ownerB untouched.
+        var shared = MCPMockLifecycle()
+        var sharedStore = shared.store
+        _ = try sharedStore.set(arguments: ["url": "/api/a", "body": "a"], tabURL: tab, ownerID: ownerA).get()
+        _ = try sharedStore.set(arguments: ["url": "/api/b", "body": "b"], tabURL: tab, ownerID: ownerB).get()
+        let sharedAttempt = shared.beginEnable()
+        #expect(shared.finishEnable(sharedAttempt, nextStore: sharedStore, attached: true, allowsScripts: true).committed)
+
+        let firstShared = shared.clearOwner(ownerA, attached: true, browserClosed: false, allowsScripts: true)
+        if case .restoreEnable(let params) = firstShared {
+            let patterns = try #require(params["patterns"] as? [[String: String]])
+            #expect(patterns.map { $0["urlPattern"] } == ["http://localhost:3000/api/b"])
+        } else {
+            Issue.record("Expected .restoreEnable for remaining ownerB rule")
+        }
+        let secondShared = shared.clearOwner(ownerA, attached: true, browserClosed: false, allowsScripts: true)
+        if case .none = secondShared {} else { Issue.record("Expected .none on repeated clearOwner") }
+        #expect(shared.fetchEnabled && shared.store.rules.map(\.ownerID) == [ownerB])
+    }
 }

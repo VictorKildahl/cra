@@ -1035,6 +1035,12 @@ extension MCPServer {
         return true
     }
 
+    private func clearSessionOverrides(for owner: UUID) {
+        attachedTabsByOwner.removeValue(forKey: owner)
+        for page in pages.values { page.clearMocks(for: owner) }
+        BrowserHeadersService.shared.clearRules(for: owner)
+    }
+
     /// A session is over: its windowless pages close and its panes are no longer its own. When explicitly
     /// stopped (`explicitStop`), its pill, face, and card go at once; on natural disconnect (`!explicitStop`),
     /// regular sidebar tabs keep lingering until `linger.seconds` expires (#1833).
@@ -1054,9 +1060,7 @@ extension MCPServer {
             shownWindowlessTabs.removeValue(forKey: id)
             transfers.removeValue(forKey: id)?.close()
         }
-        attachedTabsByOwner.removeValue(forKey: owner)
-        for page in pages.values { page.clearMocks(for: owner) }
-        BrowserHeadersService.shared.clearRules(for: owner)
+        clearSessionOverrides(for: owner)
         var destroyedWindowless: Set<UUID> = []
         for (id, tab) in agentTabs where tab.owner == owner {
             destroyedWindowless.insert(id)
@@ -1218,8 +1222,7 @@ extension MCPServer {
             if connections[session]?.isEmpty == false { stoppedSessions.insert(session) }
             cancelReplRuns(forOwner: session, clearState: true, reason: "Agent access was revoked.")
             revokeHandoffs(for: session)
-            attachedTabsByOwner.removeValue(forKey: session)
-            BrowserHeadersService.shared.clearRules(for: session)
+            clearSessionOverrides(for: session)
             closedPills.remove(session)
             closedPillTabs = closedPillTabs.filter { $0.value.session != session }
             closedPillWindows = closedPillWindows.filter { $0.value.session != session }
@@ -2400,8 +2403,7 @@ extension MCPServer {
             CraLog.note("mcp: a session stopped from the pill")
             userActed("Take Over")
             stoppedSessions.insert(session)
-            attachedTabsByOwner.removeValue(forKey: session)
-            BrowserHeadersService.shared.clearRules(for: session)
+            clearSessionOverrides(for: session)
             let cleared = workingState.stopFromPill(session: session, tab: tab, agentID: agentID, isLive: { retainsAgentSession($0) })
             showWorking()
             for window in app?.mainWindows ?? [] {
