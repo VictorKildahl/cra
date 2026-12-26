@@ -18,10 +18,11 @@ archAny() { [ -n "${ARCH_CODE:-}" ] || archPath; }
 archPath() { has '^(engine/|Sources/CraEngine/|scripts/build\.sh|scripts/fetch-engine\.sh|scripts/fetch-sparkle\.sh|scripts/ci-changes\.sh|Package\.swift|Package\.resolved|\.github/workflows/ci\.yml)'; }
 echo "arch=$(yn archAny)"
 # On a pull request the build job also runs, without blocking, what a contributor often can't run on their Mac:
-#   mcp        the real-app MCP suites (Tests/mcp_*.py), for the MCP server, its pages, input, peer check and CLI
+#   mcp        the real-app MCP suites (Tests/mcp_*.py), for the MCP server, its pages, input, header rules, peer check
+#              and CLI
 #   scenarios  the scenarios the change adds or edits, then those Tests/scenario-paths.tsv maps to code it changes,
 #              by name, comma-separated, each once; only plain names, since the workflow puts them on a command line
-echo "mcp=$(yn has '^(Sources/Cra/Services/MCP|Packages/CraCore/Sources/CraCore/MCP|Sources/CraCLI/|Sources/CraPluginHost/|Tests/mcp_)')"
+echo "mcp=$(yn has '^(Sources/Cra/Services/(MCP|BrowserHeaders|ChromiumFilterLists\+HeaderBridge)|Packages/CraCore/Sources/CraCore/(MCP|BrowserHeaders)|Sources/CraCLI/|Sources/CraPluginHost/|Tests/mcp_)')"
 mapped() {
   local map pattern names
   map="$(dirname "$0")/../Tests/scenario-paths.tsv"
