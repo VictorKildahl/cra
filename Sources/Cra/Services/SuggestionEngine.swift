@@ -1214,7 +1214,7 @@ final class SuggestionEngine {
         }
         // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
         // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it), or by the row's own
-        // words, "pin to rel" (#1832; FolderMoveTarget.score). Group on cards.
+        // words, "pin to rel" (#1832), also with a slip in it (#2798; FolderMoveTarget.score). Group on cards.
         if currentTabID != nil {
             let kind = TabGroupEdits.containerName(cards: cards)
             let spaces = incognito ? [] : store.orderedSpaces
@@ -1222,7 +1222,8 @@ final class SuggestionEngine {
                 let m = target.score(query: q)
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID), 0))
+                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID,
+                                           loose: m < FolderMoveTarget.looseBelow), 0))
                 }
             }
         }

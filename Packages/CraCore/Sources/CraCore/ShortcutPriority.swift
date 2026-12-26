@@ -42,6 +42,15 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         }
     }
 
+    /// Shortcuts that are also a text field's own keys: a page's field gets them first, whatever prefers Cra elsewhere.
+    /// ⇧⌘↑ and ⇧⌘↓ select to a field's start and end; ⌥⌘V is Google Sheets' Paste format only (#1217, PasteAndGo).
+    public static let pageFieldFirst: Set<String> = ["addRightSplit", "addBottomSplit", "pasteAndGo"]
+
+    /// `takesBeforePage` for a press of `action`, `pageFieldHasKeys` saying whether a text field of the page has the keys.
+    public func takesBeforePage(_ action: String, pageFieldHasKeys: Bool) -> Bool {
+        takesBeforePage() && !(pageFieldHasKeys && Self.pageFieldFirst.contains(action))
+    }
+
     /// Does Cra take a press of `action` typed in DevTools before they see it? Only the shortcut that closes them, also
     /// with Use Both: DevTools are no website whose shortcut comes first, and ⇧⌘D is their "Restore last dock
     /// position", so the first press moved them and only the second closed them (#2414). The rest of a Use Both
@@ -82,6 +91,9 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         // ⌥⌘V: a page that has the keys never hands it back, so Cra takes it first (#610), except while
         // the page's own text field has them: the page gets it then (Sheets' Paste format only, #1217, PasteAndGo).
         "pasteAndGo",
+        // ⇧⌘↑ and ⇧⌘↓: YouTube Shorts keeps every press of an arrow, whatever is held with it, and nothing opened
+        // there (#2807). A page's own text field still gets them first (`pageFieldFirst`).
+        "addRightSplit", "addBottomSplit",
         // The focus moves between a split's panes while a page's field has the keys too; outside a split the page gets them.
         "focusPaneLeft", "focusPaneRight", "focusPaneUp", "focusPaneDown",
     ] + (1...9).flatMap { ["item\($0)", "space\($0)", "moveTabToSpace\($0)"] })

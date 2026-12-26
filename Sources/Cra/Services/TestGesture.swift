@@ -195,7 +195,9 @@ enum TestGesture {
     static func pageKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, in roots: [NSView], window: NSWindow?,
                         fromKeyboard: Bool = false, throughApp: Bool = false, throughQueue: Bool = false, label: String? = nil,
                         pressedAgo: Double = 0) {
-        func isPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)) == "RenderWidgetHostViewCocoa" }
+        /// CraWebView by its name (Cra.CraWebView): test harnesses compile this file without it.
+        func isSafariPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)).hasSuffix(".CraWebView") }
+        func isPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)) == "RenderWidgetHostViewCocoa" || isSafariPage(v) }
         func pageView(_ v: NSView) -> NSView? { isPage(v) ? v : v.subviews.lazy.compactMap(pageView).first }
         let focused = (window?.firstResponder as? NSView).flatMap { isPage($0) ? $0 : nil }
         guard let view = roots.lazy.compactMap(pageView).first ?? focused, let target = view.window else {
@@ -212,6 +214,10 @@ enum TestGesture {
                                            timestamp: ProcessInfo.processInfo.systemUptime - pressedAgo,
                                            windowNumber: target.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return }
+            // AppKit offers a ⌘ key to the views before it is a key press, and that is where a page in Safari's engine
+            // gets it; the window's sendEvent: alone skips that.
+            if isSafariPage(view), type == .keyDown, modifiers.contains(.command), !throughQueue, !throughApp,
+               target.performKeyEquivalent(with: asTyped(e, fromKeyboard: fromKeyboard)) { continue }
             // `throughQueue`: into the app's event queue, as a typed key comes, so the app's key monitors see it on the way (#1955).
             if throughQueue { NSApp.postEvent(asTyped(e, fromKeyboard: fromKeyboard), atStart: false) }
             else if throughApp { NSApp.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) } else { target.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) }

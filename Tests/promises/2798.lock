@@ -1,0 +1,4 @@
+#2798  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::aSlipStillFindsTheFolder  ea168a4d83b3
+#2798  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::otherWordsDoNot  9defa105e801
+#2798  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::pinToFindsAnyWordOfTheName  0739bb3a3e14
+#2798  Tests/Scenarios/command-bar-pin-to-fuzzy.scenario  93e7bd254f79

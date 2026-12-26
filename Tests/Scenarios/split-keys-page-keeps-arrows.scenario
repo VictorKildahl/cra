@@ -1,0 +1,75 @@
+# promise: #2807
+# Add Right Split (⇧⌘↑) and Add Bottom Split (⇧⌘↓) on a page that keeps the arrow keys whatever is held with them, as
+# YouTube Shorts does to go to the next video: the page had the press first and kept it, so nothing opened. Cra takes
+# them first now, except while a text field of the page has the keys: there they select to its start and end, in
+# Safari's engine too. The presses reach the page as the keyboard does (page=1).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "splitStacks": true}
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=shorts
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.kept=[];addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')){e.preventDefault();kept.push(e.key)}},true);document.body.insertAdjacentHTML('beforeend','<input id=note>');'page keeps arrows'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"page keeps arrows"
+
+# In the page's own text field the page gets both, and no pane opens.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('note').focus();'field focused'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"field focused"
+wait 0.5
+cra://debug?key=%EF%9C%80,126,1179648&page=1
+cra://debug?key=%EF%9C%81,125,1179648&page=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'in field: '+kept.join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"in field: ArrowUp,ArrowDown"
+cra://debug?split=field
+expect-log split field: panes=none 
+
+# With no field, ⇧⌘↑ opens a pane to the right and the page never sees the key.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.activeElement.blur();'field left'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"field left"
+wait 0.5
+cra://debug?key=%EF%9C%80,126,1179648&page=1
+wait 1
+cra://debug?paneFrames=right
+expect-log pane frames right: horizontal 0,0,(\d+)x(\d+) \| \d+,0,\1x\2 columns=
+cra://navigate?url=${PAGE}?n=beside
+expect-log GET /page\.html\?n=beside
+cra://dismiss
+wait 1
+
+# ⇧⌘↓ on a page that keeps it, in a tab of its own: a pane below.
+cra://open?url=${PAGE}?n=below
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.kept=[];addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')){e.preventDefault();kept.push(e.key)}},true);'second page keeps arrows'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"second page keeps arrows"
+cra://debug?key=%EF%9C%81,125,1179648&page=1
+wait 1
+cra://debug?paneFrames=down
+expect-log pane frames down: vertical 0,0,(\d+)x\d+ \| 0,\d+,\1x\d+ columns=
+cra://dismiss
+wait 1
+
+# Safari's engine: the same two answers.
+cra://open?url=${PAGE}?n=webkit
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?safariEngine=on
+expect-log moves to WebKit for 127\.0\.0\.1, as chosen
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.kept=[];addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')){e.preventDefault();kept.push(e.key)}},true);document.body.insertAdjacentHTML('beforeend','<input id=note>');document.getElementById('note').focus();'webkit field focused'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"webkit field focused"
+wait 0.5
+cra://debug?key=%EF%9C%80,126,1179648&page=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'webkit in field: '+kept.join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"webkit in field: ArrowUp"
+cra://debug?split=webkit-field
+expect-log split webkit-field: panes=none 
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.activeElement.blur();'webkit field left'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"webkit field left"
+wait 0.5
+cra://debug?key=%EF%9C%80,126,1179648&page=1
+wait 1
+cra://debug?paneFrames=webkit
+expect-log pane frames webkit: horizontal 0,0,(\d+)x(\d+) \| \d+,0,\1x\2 columns=
