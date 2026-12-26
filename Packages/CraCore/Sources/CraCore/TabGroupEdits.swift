@@ -401,10 +401,10 @@ public enum TabGroupEdits {
     }
 
     /// Duplicate on `group`: a copy of the group and of everything in it, in order, each made at `now`. A tab's copy is a
-    /// new tab on the same page, with the tab's name and site icon, read and never visited, as Duplicate leaves a tab's
-    /// copy, and back to `opener` when it closes; a split's copy holds a copy of each pane, in the split's orientation and
-    /// sizes; a group's copy has the group's name, icon and color, an icon picked with Change Icon… as a picture of its own
-    /// (`icons`), so a later pick on one group leaves the other's. Every group's copy is one a person made, so it stays
+    /// new tab on the same page, with the tab's name, site icon and container, read and never visited, as Duplicate leaves
+    /// a tab's copy, and back to `opener` when it closes; a split's copy holds a copy of each pane, in the split's
+    /// orientation, sizes and stacks; a group's copy has the group's name, icon and color, an icon picked with Change Icon…
+    /// as a picture of its own (`icons`), so a later pick on one group leaves the other's. Every group's copy is one a person made, so it stays
     /// until removed: a ⌘-click group's copy does not go at one tab, and a Tidy Tabs group's copy is a plain group, which
     /// Tidy never takes for its own. A live folder fills itself from its service, and is left out. Nil for anything but a
     /// group. The copy stops 64 levels down, as each walk of the sidebar does.
@@ -419,6 +419,7 @@ public enum TabGroupEdits {
                 c = .tab(t.url, title: t.savedTitle, parent: parent)
                 var data = TabData(url: t.url, title: t.savedTitle)
                 data.faviconKey = t.faviconKey
+                data.containerID = t.containerID
                 data.activeTabBeforeCreationID = opener
                 c.data = .tab(data)
             case .split:
@@ -454,6 +455,14 @@ public enum TabGroupEdits {
                 d.emoji = s.emoji
                 d.symbol = s.symbol
                 d.grid = s.grid
+                d.stacks = s.stacks.map { st in
+                    let pruned = st.pruned(to: original.children.filter { copies[$0] != nil })
+                    return SplitStacks(
+                        lines: pruned.lines.map { $0.compactMap { copies[$0] } },
+                        lineFactors: pruned.lineFactors,
+                        paneFactors: Dictionary(uniqueKeysWithValues: pruned.paneFactors.compactMap { k, v in copies[k].map { ($0, v) } })
+                    )
+                }
                 d.widthFactors = Dictionary(uniqueKeysWithValues: s.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
                 d.focusTabID = s.focusTabID.flatMap { copies[$0] } ?? c.children.first
                 c.data = .split(d)
