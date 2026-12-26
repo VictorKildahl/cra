@@ -27,7 +27,9 @@ extension TidyTabs.Plan {
             let given = names.indices.contains(index) ? names[index].flatMap(LinkGroupNames.name) : nil
             let name = given ?? group.name
             // Only a new name can match now: the first ones were tried when the plan was made.
-            if given != nil, let e = TidyTabs.match(name, existingGroups) {
+            // LinkGroupNames.name expects raw model text and strips trailing punctuation, so a trailing U+2026 scalar
+            // means it was cut to fit and only joins an exact name (Prepend characters can merge with "…" as one grapheme).
+            if given != nil, let e = TidyTabs.match(name, existingGroups, whole: name.unicodeScalars.last != "\u{2026}") {
                 joins[existingGroups[e].id, default: []].append(contentsOf: group.tabs)
             } else if let n = groups.firstIndex(where: { TidyTabs.key($0.name) == TidyTabs.key(name) }) {
                 groups[n].tabs.append(contentsOf: group.tabs)
