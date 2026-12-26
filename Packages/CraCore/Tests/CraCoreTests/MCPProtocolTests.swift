@@ -492,6 +492,43 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "status": true]) == "status must be a whole number.")
     }
 
+    @Test func mockMethodIsCaseInsensitiveWithoutRelaxingOtherEnums() {
+        let allowedError = "method must be one of " + MCPMock.allowedMethods.sorted().joined(separator: ", ") + "."
+        for method in ["get", "Post", "delete", "pUt", "patch", "Head", "options"] {
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "method": method]) == nil,
+                    "expected set to accept method \(method)")
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "url": "/a", "method": method]) == nil,
+                    "expected clear to accept method \(method)")
+        }
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "list", "method": "get"])
+                == "list does not take url, method, status, body, contentType, headers or error.")
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "method": "get"])
+                == "method in clear requires url.")
+
+        for invalid in ["fetch", "trace", "TRACE", ""] {
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "method": invalid]) == allowedError)
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "url": "/a", "method": invalid]) == allowedError)
+        }
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "list", "method": "TRACE"]) == allowedError)
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "method": "TRACE"]) == allowedError)
+
+        for nonString: Any in [123, true] {
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "method": nonString]) == "method must be a string.")
+        }
+
+        // Unrelated enum properties must stay case-sensitive.
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "SET", "url": "/a"]) == "action must be one of set, list, clear.")
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "error": "failed"])
+                == "error must be one of " + MCPMock.allowedErrorReasons.joined(separator: ", ") + ".")
+        #expect(MCPProtocol.problem(name: "page_click", arguments: ["tabId": "id", "selector": "a", "button": "LEFT"]) == "button must be one of left, right, middle.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "format": "PNG"]) == "format must be one of jpeg, png.")
+        #expect(MCPProtocol.problem(name: "page_dialog", arguments: ["tabId": "id", "action": "ACCEPT"]) == "action must be one of accept, dismiss.")
+        #expect(MCPProtocol.problem(name: "page_history", arguments: ["tabId": "id", "action": "BACK"]) == "action must be one of back, forward, reload.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "level": "ERROR"]) == "level must be one of all, warning, error.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "selector": "#go", "state": "VISIBLE"])
+                == "state must be one of visible, hidden, attached, detached, actionable.")
+    }
+
     @Test func pageSnapshotOffsetSchemaAndValidation() throws {
         let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
         let schema = try #require(tool["inputSchema"] as? [String: Any])
