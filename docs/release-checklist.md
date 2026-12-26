@@ -10,6 +10,13 @@ built release app with a test profile. Note anything that fails in the release's
 
 ## Manual checks
 
+### Locked spaces
+
+- **Discussion #929:** the `space-lock` scenario answers macOS's prompt itself, so the real one needs a person. Right-click a
+  space, Lock Space…, then Unlock: macOS asks for Touch ID. Cancel leaves it locked. Three wrong fingers, a Mac without
+  Touch ID and a closed lid each offer the Mac's password, and it opens the space. Quit Cra and open it again: the space
+  is locked, and Remove Lock… asks and takes the lock off.
+
 ### Themes and window chrome
 
 - **Clear glass favorites (Ideas #290):** on macOS 26, Settings ▸ Design ▸ Sidebar ▸ Liquid Glass sidebar controls with

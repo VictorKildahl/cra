@@ -48,6 +48,10 @@ profiles count: the others stay checked, and a profile made after that starts un
 **All Profiles** again keeps your selection for the next time you uncheck it. It is saved in
 `mcp.json` (`profiles`, absent for All profiles).
 
+A locked space (Discussion #929) is closed to agents while it is locked, whatever its profile: its tabs aren't in
+`tabs_list` or `tabs_search`, a tab ID from it is refused like a closed tab's, and naming it, or opening a tab with it in
+front and no space named, answers that the user can unlock it in Cra. `history_search` still returns pages visited there.
+
 An agent sees nothing of an unchecked profile: its tabs aren't in `tabs_list` or `tabs_search`,
 its spaces can't be named (a wrong name lists only the spaces it may use), and a tab ID from it is
 refused like a closed tab's, in a batch too. Tabs can't be moved into its spaces or gathered from
