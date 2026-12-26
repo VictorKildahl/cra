@@ -500,7 +500,7 @@ checks through its `pw` cookie.
 with nothing taking it, the way a drag out of the sidebar ends: outside every Cra window it opens
 in a new Blank Window (`&at=x,y` picks the point, from the screen's top left).
 `cra://debug?downloadMotion=<label>` logs how the download on the Library button last came or went (`last=landed glyph=down with it`,
-`last=tucked glyph=bounces`), whether it stands there or is in the open list, and whether the list is open (#1747).
+`last=tucked glyph=bounces`), whether it stands there or the list took its place, and whether the list is open (#1747).
 `cra://debug?downloadsDockWait=<label>` puts the hover checks' pointer on the Library button, then in the bar beside it, and logs
 whether the list is still open 0.3 s and 0.8 s later. `cra://debug?sidebarSlow=<n>` plays the sidebar's animations n times slower,
 for `windowPicture=` to catch what lies between two states.

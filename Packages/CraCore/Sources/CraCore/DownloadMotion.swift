@@ -134,7 +134,6 @@ public enum DownloadsTrayMotion {
     /// The tab list, the player and the banner come back once the rows have gone, never through them.
     public static func shadeDelay(opening: Bool) -> Double { opening ? 0 : 0.11 }
 
-    /// Whether the download stays on the button after the list that showed it closes: one still running goes back, a
-    /// finished, failed or cancelled one has been seen.
+    /// Whether the button keeps its download as the downloads list closes: only while one is running (#272).
     public static func returnsToButton(running: Bool) -> Bool { running }
 }
