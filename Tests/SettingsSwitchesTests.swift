@@ -28,11 +28,23 @@ struct SettingsSwitchesTests {
         setenv("CRA_COMMAND_FILE", "/dev/null", 1)
         _ = NSApplication.shared
         NSApp.finishLaunching()
+        settingsPageListFitsLocalizedNames()
         settingsSwitchesAreMacOSSwitches()
         settingsLabelsCountTheirLines()
         settingsRowsThatDontFitAreNamed()
         settingsPageOpensWithTheRowsInSight()
         settingsChangeBuildsOnlyItsRow()
+    }
+
+    @MainActor static func settingsPageListFitsLocalizedNames() {
+        let french = ["Icône de l’application", "Barre de commandes"]
+        let width = SettingsMetrics.listWidth(for: french)
+        for title in french {
+            let label = NSHostingView(rootView: Text(title).font(.system(size: 13)).fixedSize())
+            precondition(label.fittingSize.width <= width - 53, "French settings titles fit at their normal size")
+        }
+        precondition(SettingsMetrics.listWidth(for: ["App icon", "Command bar"]) == 179)
+        precondition(SettingsMetrics.listWidth(for: [String(repeating: "W", count: 60)]) == 204)
     }
 
     /// A window with `view` in it, laid out and drawn once.

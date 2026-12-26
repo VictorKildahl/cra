@@ -8,7 +8,17 @@ enum SettingsMetrics {
     /// Arc's 684 × 650, wider by the list of pages down the left of a tab that has them (and its hairline), so the
     /// page beside the list is Arc's width and every pane is laid out as in Arc's window (Pacct's mockups, 11 Dec 2026).
     static let pageWidth: CGFloat = 684
-    static let pageListWidth: CGFloat = 179
+    // Size once across all tabs so switching pages never moves the divider. Keep the original
+    // width for short names and let the existing text scaling handle exceptionally long ones.
+    static let pageListWidth = listWidth(for: SettingsPage.allCases.map(\.title))
+
+    static func listWidth(for titles: [String]) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 13)
+        let longest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        // Two 10 pt insets on each side, plus the chevron and its spacing.
+        return min(204, max(179, ceil(longest) + 60))
+    }
+
     /// The size it opens at, and the shortest it gets: it can be dragged taller, unlike Arc's (Discussion #2138).
     static let windowSize = CGSize(width: pageListWidth + 1 + pageWidth, height: 650)
     /// The tabs sit 32 pt down (under the title bar); the selected one's pill is 47 pt tall and the bar ends,

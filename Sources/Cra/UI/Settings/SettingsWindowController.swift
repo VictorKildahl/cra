@@ -463,7 +463,7 @@ private struct SettingsPageButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                // A longer name in another language (French "Barre de commandes") gets a little smaller, not cut off.
+                // Names longer than the widest allowed list can still shrink to fit.
                 Text(page.title).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(selected ? Color.primary : Color.secondary)
                 Spacer(minLength: 0)
