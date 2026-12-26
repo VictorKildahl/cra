@@ -13,8 +13,12 @@ extension AppDelegate {
         if let p = dict["boostPick"] { (BoostEditorController.shared.tools ?? main.boostTools).debugPick(p); return true }
         // boostType=<text>: the Code panel's editor clicked and typed into (#478).
         if let t = dict["boostType"] { BoostEditorController.shared.debugType(t); return true }
-        // boostAdvanced=1|0 (dark=1: in Dark Mode): the editor's Advanced color controls popover (#478).
-        if let a = dict["boostAdvanced"] { BoostEditorController.shared.debugAdvanced(a == "1", dark: dict["dark"] == "1"); return true }
+        // boostAdvanced=1|0 (dark=1: in Dark Mode; lift=<pt>: the editor moved up first): the editor's Advanced color
+        // controls popover (#478).
+        if let a = dict["boostAdvanced"] {
+            BoostEditorController.shared.debugAdvanced(a == "1", dark: dict["dark"] == "1", lift: CGFloat(Double(dict["lift"] ?? "") ?? 0))
+            return true
+        }
         // boostDrag=x,y: the editor dragged from x,y in it, then closed and opened again (#1045).
         if let g = dict["boostDrag"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
             BoostEditorController.shared.debugDrag(x: g[0], y: g[1]); return true

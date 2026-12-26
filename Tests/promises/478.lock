@@ -7,5 +7,5 @@
 #478   Packages/CraCore/Tests/CraCoreTests/BoostWheelTests.swift::untintedHandlesRestAtThreeOClock  1372e31c2305
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::thePointerStepsThroughCandidatesInEqualSlices  82616c3903f1
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theScriptIsASlider  48f22c8e433f
-#478   Tests/Scenarios/boost-editor.scenario  f4ea8f9b33d1
+#478   Tests/Scenarios/boost-editor.scenario  ee73829daf72
 #478   Tests/Scenarios/zap-related.scenario  50571144aa8b

@@ -1,0 +1,41 @@
+# A sideways swipe can lose its last event. Closing the last tab then leaves the sidebar out
+# with the Favorites visible, but the strip ignores every click.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://debug?windowSize=1280x800
+cra://debug?sidebarWidth=180
+cra://open?url=${PAGE}?n=favorite
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+until-log cra://debug?hitAt=40,110 hit at 40,110: FavoriteTileView
+
+# A fraction of a point past the last space, with no lift. The first click opens the Favorite.
+cra://debug?newSpacePull=0.6
+expect-log new space plus: 0\.6 pt out
+cra://action/closeTab
+until-log cra://debug?selectedTab=closed selected tab closed: none
+cra://debug?floatingSidebar=release
+cra://debug?sidebarShown=empty
+expect-log sidebar shown empty: visible=0 .* presentation=heldOpen
+cra://debug?hitAt=41,110
+expect-log hit at 41,110: FlippedView
+cra://debug?clickAt=40,110
+until-log cra://debug?selectedTab=reopened selected tab reopened: \S*\?n=favorite$
+
+# Far enough out that the tile is no longer under the pointer. A press outside the sidebar
+# leaves the pull alone. A press inside brings the tile back without opening it or New Space.
+cra://action/closeTab
+until-log cra://debug?selectedTab=closedAgain selected tab closedAgain: none
+until-log cra://debug?hitAt=148,110 hit at 148,110: FavoriteTileView
+cra://debug?newSpacePull=60
+cra://debug?clickAt=900,400
+cra://debug?hitAt=149,110
+expect-log hit at 149,110: FlippedView
+cra://debug?clickAt=150,110
+until-log cra://debug?hitAt=151,110 hit at 151,110: FavoriteTileView
+cra://debug?selectedTab=returned
+expect-log selected tab returned: none
+reject-log space creation opens
+cra://debug?checkStore=1

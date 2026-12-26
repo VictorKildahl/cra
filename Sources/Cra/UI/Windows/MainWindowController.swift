@@ -55,6 +55,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var scrollMonitor: Any?
     var childClickMonitor: Any?
     var middleClickMonitor: Any?
+    /// The middle button's last press only ended an interrupted space swipe (pressEndsSpaceSwipe).
+    var middlePressDropped = false
     enum SwipeAxis { case undecided, horizontal, vertical }
     var swipeAxis = SwipeAxis.vertical
     /// A space or Library swipe is under the fingers: begun, its release not yet seen.
