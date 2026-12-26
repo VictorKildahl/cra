@@ -539,4 +539,107 @@ struct MCPCommandLineCompactTests {
         #expect(!giantTailOut.contains("TAIL_MARKER"))
         #expect(giantTailOut.contains("pass offset=\(giantCluster.utf16.count), maxChars=20000"))
     }
+
+    @Test func pageSnapshotFormatsExtendedAXStatesInFullCompactRowsAndDeltas() throws {
+        // Full snapshot (dict rows): canonical stateKeys order, bool/string/null/false/number shapes, and quiet defaults.
+        let full: [String: Any] = [
+            "url": "https://example.com/form",
+            "elements": [
+                ["role": "button", "name": "Plain", "ref": "e-0"],
+                [
+                    "role": "textbox",
+                    "name": "Email",
+                    "ref": "e-1",
+                    "required": true,
+                    "readonly": true,
+                    "invalid": "true",
+                    "pressed": NSNull(),
+                    "multiselectable": NSNull(),
+                ],
+                ["role": "textbox", "name": "Grammar", "ref": "e-2", "invalid": "grammar"],
+                ["role": "textbox", "name": "Spelling", "ref": "e-3", "invalid": "spelling"],
+                ["role": "button", "name": "Bold", "ref": "e-4", "pressed": "true"],
+                ["role": "button", "name": "Italic", "ref": "e-5", "pressed": "false"],
+                ["role": "button", "name": "Align", "ref": "e-6", "pressed": "mixed"],
+                ["role": "listbox", "name": "Tags", "ref": "e-7", "multiselectable": true, "level": 2, "frame": 1],
+                [
+                    "role": "textbox",
+                    "name": "Synthetic",
+                    "ref": "e-8",
+                    "readonly": false,
+                    "multiselectable": false,
+                    "invalid": NSNumber(value: 0),
+                    "pressed": NSNumber(value: 1),
+                ],
+            ],
+        ]
+        let fullRaw = String(decoding: try JSONSerialization.data(withJSONObject: full), as: UTF8.self)
+        let fullOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: fullRaw)
+        let expectedFull = [
+            "https://example.com/form",
+            #"- button "Plain" [e-0]"#,
+            #"- textbox "Email" [e-1] required readonly invalid=true"#,
+            #"- textbox "Grammar" [e-2] invalid=grammar"#,
+            #"- textbox "Spelling" [e-3] invalid=spelling"#,
+            #"- button "Bold" [e-4] pressed=true"#,
+            #"- button "Italic" [e-5] pressed=false"#,
+            #"- button "Align" [e-6] pressed=mixed"#,
+            #"- listbox "Tags" [e-7] multiselectable l2 f1"#,
+            #"- textbox "Synthetic" [e-8] readonly=false invalid=0 pressed=1 multiselectable=false"#,
+        ].joined(separator: "\n")
+        #expect(fullOut == expectedFull)
+
+        // compact=true row arrays unpack attrs through the same stateKeys formatter.
+        let compactRows: [String: Any] = [
+            "url": "https://example.com/compact",
+            "columns": MCPSnapshotCompact.columns,
+            "elements": [
+                ["textbox", "Code", "e-c1", ["readonly": true, "invalid": "spelling"]],
+                ["button", "Mute", "e-c2", ["pressed": "mixed"]],
+                ["listbox", "Roles", "e-c3", ["multiselectable": true]],
+            ],
+        ]
+        let compactRaw = String(decoding: try JSONSerialization.data(withJSONObject: compactRows), as: UTF8.self)
+        let compactOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: compactRaw)
+        let expectedCompact = [
+            "https://example.com/compact",
+            #"- textbox "Code" [e-c1] readonly invalid=spelling"#,
+            #"- button "Mute" [e-c2] pressed=mixed"#,
+            #"- listbox "Roles" [e-c3] multiselectable"#,
+        ].joined(separator: "\n")
+        #expect(compactOut == expectedCompact)
+
+        // since= deltas preserve new AX states alongside (was ...) previous values.
+        let delta: [String: Any] = [
+            "snapshotId": "s-ax-2",
+            "since": "s-ax-1",
+            "url": "https://example.com/form",
+            "added": [
+                ["role": "button", "name": "Mixed", "ref": "e-add", "pressed": "mixed"],
+            ],
+            "changed": [
+                ["role": "button", "name": "Bold", "ref": "e-prs", "pressed": "true", "previous": ["pressed": "false"]],
+                ["role": "textbox", "name": "Code", "ref": "e-inv", "invalid": "spelling", "previous": ["invalid": NSNull()]],
+                ["role": "textbox", "name": "Email", "ref": "e-ro", "readonly": true, "previous": ["readonly": NSNull()]],
+                ["role": "listbox", "name": "Tags", "ref": "e-ms", "multiselectable": true, "previous": ["multiselectable": NSNull()]],
+                ["role": "textbox", "name": "Editable", "ref": "e-clr", "previous": ["readonly": true]],
+            ],
+            "removed": [
+                ["role": "listbox", "name": "Old", "ref": "e-rm", "multiselectable": true, "invalid": "true"],
+            ],
+        ]
+        let deltaRaw = String(decoding: try JSONSerialization.data(withJSONObject: delta), as: UTF8.self)
+        let deltaOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: deltaRaw)
+        let expectedDelta = [
+            "https://example.com/form [s-ax-2]",
+            #"+ button "Mixed" [e-add] pressed=mixed"#,
+            #"~ button "Bold" [e-prs] pressed=true (was pressed=false)"#,
+            #"~ textbox "Code" [e-inv] invalid=spelling (was invalid=null)"#,
+            #"~ textbox "Email" [e-ro] readonly (was readonly=null)"#,
+            #"~ listbox "Tags" [e-ms] multiselectable (was multiselectable=null)"#,
+            #"~ textbox "Editable" [e-clr] (was readonly=true)"#,
+            #"- listbox "Old" [e-rm] invalid=true multiselectable"#,
+        ].joined(separator: "\n")
+        #expect(deltaOut == expectedDelta)
+    }
 }
