@@ -10,6 +10,9 @@
 "Cra manages this extension. Remove it, or choose its profiles, in Cra's Settings ▸ Extensions." = "Cra gère cette extension. Pour la supprimer ou choisir ses profils, ouvrez Réglages ▸ Extensions.";
 
 // Sources/Cra/App/AppDelegate.swift
+"Restore your sidebar?" = "Restaurer votre barre latérale ?";
+"Cra couldn’t read your spaces and tabs. You can restore the previous backup or start fresh. The backup will be kept either way." = "Cra n’a pas pu lire vos espaces et vos onglets. Vous pouvez restaurer la sauvegarde précédente ou repartir de zéro. Dans les deux cas, la sauvegarde sera conservée.";
+"Start Fresh" = "Repartir de zéro";
 "Downloads in progress" = "Téléchargements en cours";
 "There are downloads in progress. Closing the application will cancel them." = "Quitter Cra annulera les téléchargements en cours.";
 "Close Cra" = "Fermer Cra";
