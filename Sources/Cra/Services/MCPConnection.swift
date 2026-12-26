@@ -120,6 +120,30 @@ enum MCPConnection {
         return false
     }
 
+    /// Reads at most `limit + 1` bytes from `fd` so oversized stdin fails fast without draining unbounded input.
+    static func readStdin(fd: Int32 = STDIN_FILENO, limit: Int = limit) -> MCPCommandLine.StdinInput {
+        let safeLimit = max(0, limit)
+        let cap = safeLimit == Int.max ? Int.max : safeLimit + 1
+        var data = Data()
+        let chunkCap = min(cap, 65_536)
+        data.reserveCapacity(chunkCap)
+        var buffer = [UInt8](repeating: 0, count: chunkCap)
+        while data.count < cap {
+            let remaining = cap - data.count
+            let n = buffer.withUnsafeMutableBytes { raw in
+                Darwin.read(fd, raw.baseAddress!, min(raw.count, remaining))
+            }
+            if n < 0 {
+                let code = errno
+                if code == EINTR { continue }
+                return .readError(code)
+            }
+            if n == 0 { break }
+            data.append(contentsOf: buffer.prefix(n))
+        }
+        return MCPCommandLine.StdinInput.decode(data, limit: safeLimit)
+    }
+
     /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
     /// failed. Runs before AppKit/Chromium initialization, like the bridge. `path` is lazy so local-only commands
     /// (help, doctor, open) never create the data folder on disk.
@@ -146,11 +170,7 @@ enum MCPConnection {
             exit(status.rawValue)
         }
         let invocation: MCPCommandLine.Invocation
-        let stdin = { () -> String? in
-            let data = FileHandle.standardInput.readDataToEndOfFile()
-            return String(data: data, encoding: .utf8)
-        }
-        switch MCPCommandLine.invocation(words, environment: environment, stdin: stdin) {
+        switch MCPCommandLine.invocation(words, environment: environment, stdinInput: { readStdin() }) {
         case .failure(let failure): finish([.text(failure.message)], .usage, json: failure.json)
         case .success(let parsed): invocation = parsed
         }
