@@ -77,6 +77,11 @@ enum NativeMessagingHosts {
         }
     }
 
+    /// Whether `host`'s app is on this Mac: its helper is there to run.
+    static func helperInstalled(_ host: KnownNativeHosts.Host) -> Bool {
+        host.paths.contains { FileManager.default.isExecutableFile(atPath: ($0 as NSString).expandingTildeInPath) }
+    }
+
     /// Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra changed (MCPServer): links again off the main thread, which
     /// never waits on disk (docs/reviewing.md), one change after another, so what the last change left is what stays
     /// linked. Then the helpers of a host whose manifest went end. Turned off, the second look 2 s later waits on `clock`

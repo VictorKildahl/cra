@@ -1,0 +1,5 @@
+#2817  Packages/CraCore/Tests/CraCoreTests/OnePasswordHintTests.swift::itIsSaidAsTheExtensionComesIn  4fee632a1356
+#2817  Packages/CraCore/Tests/CraCoreTests/OnePasswordHintTests.swift::itIsSaidOnce  1d0915207641
+#2817  Packages/CraCore/Tests/CraCoreTests/OnePasswordHintTests.swift::nothingIsSaidWithoutTheAppOrForAnotherExtension  cfb90c12b808
+#2817  Packages/CraCore/Tests/CraCoreTests/OnePasswordHintTests.swift::theButtonOpensTheStepsOnTheHelpSite  c884a4f3c7be
+#2817  Tests/Scenarios/one-password-hint.scenario  2ff56a11eefe

@@ -21,6 +21,8 @@ public enum SiteLinks {
         case helpMenu = "help-menu"
         /// "Learn more" on the site control center's protected-media card.
         case protectedMedia = "protected-media"
+        /// Show How on the 1Password toast (OnePasswordHint, #2817).
+        case onePassword = "1password-hint"
         /// "Learn more" under onboarding's sharing row and in Settings ▸ Privacy.
         case privacy
         /// "here" on the command bar's search-suggestions banner (#314).
