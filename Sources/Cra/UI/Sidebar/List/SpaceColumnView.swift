@@ -1537,6 +1537,9 @@ final class FavoritesGridView: NSView {
                 b.cornerRadius = 10
                 b.iconRowHeight = PinnedExtensionGrid.cellHeight
                 b.action = { [weak self] in self?.actions.runExtension(id) }
+                b.pinIdentity = { [weak self] in
+                    self.map { .init(id: id, profile: $0.store.profileDirectoryName(space: $0.spaceID)) }
+                }
                 // Arc's menu for the pinned extension (#695).
                 b.menuProvider = { [weak self] in
                     guard let self else { return nil }

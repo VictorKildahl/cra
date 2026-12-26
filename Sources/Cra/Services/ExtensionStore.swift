@@ -1025,6 +1025,10 @@ extension ExtensionStore {
         if pinned != before { savePinned() }
     }
 
+    func movePinned(_ id: String, onto target: String, inProfile profile: String) {
+        if pinned.move(id, onto: target, inProfile: profile) { savePinned() }
+    }
+
     private func savePinned() {
         try? JSONEncoder().encode(pinned).write(to: Self.pinnedFile, options: .atomic)
         NotificationCenter.default.post(name: .craPinnedExtensionsChanged, object: self)

@@ -50,6 +50,16 @@ public struct PinnedExtensions: Codable, Equatable, Sendable {
         profiles[profile] = list
     }
 
+    /// Move to another pin's slot, not its index among the currently visible extensions.
+    /// A profile can have pins that do not appear in the current toolbar.
+    @discardableResult
+    public mutating func move(_ id: String, onto target: String, inProfile profile: String) -> Bool {
+        let list = ids(inProfile: profile)
+        guard id != target, list.contains(id), let index = list.firstIndex(of: target) else { return false }
+        move(id, to: index, inProfile: profile)
+        return true
+    }
+
     /// A new profile's pins from the browser it was imported from (GitHub #131); a profile that
     /// already has a list of its own keeps it.
     public mutating func seed(_ ids: [String], inProfile profile: String) {

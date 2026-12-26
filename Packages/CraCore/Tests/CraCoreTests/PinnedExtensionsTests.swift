@@ -43,6 +43,42 @@ struct PinnedExtensionsTests {
         #expect(pins.ids(inProfile: "Profile 2") == ["a", "b", "c"])
     }
 
+    @Test func droppingOnAnotherPinMovesInEitherDirection() throws {
+        var pins = PinnedExtensions(shared: ["a", "b", "c", "d"])
+        let moved1 = pins.move("a", onto: "c", inProfile: "Default")
+        #expect(moved1)
+        #expect(pins.ids(inProfile: "Default") == ["b", "c", "a", "d"])
+        let moved2 = pins.move("d", onto: "b", inProfile: "Default")
+        #expect(moved2)
+        #expect(pins.ids(inProfile: "Default") == ["d", "b", "c", "a"])
+        #expect(pins.ids(inProfile: "Profile 1") == ["a", "b", "c", "d"])
+        let restored = try JSONDecoder().decode(PinnedExtensions.self, from: JSONEncoder().encode(pins))
+        #expect(restored == pins)
+    }
+
+    @Test func droppingOnMissingOrSamePinDoesNotChangeTheProfile() {
+        var pins = PinnedExtensions(shared: ["a", "b", "c"], profiles: ["Profile 1": ["x", "y"]])
+        let moved3 = pins.move("a", onto: "a", inProfile: "Default")
+        #expect(!moved3)
+        let moved4 = pins.move("a", onto: "missing", inProfile: "Default")
+        #expect(!moved4)
+        let moved5 = pins.move("missing", onto: "b", inProfile: "Default")
+        #expect(!moved5)
+        let moved6 = pins.move("a", onto: "x", inProfile: "Profile 1")
+        #expect(!moved6)
+        #expect(pins == PinnedExtensions(shared: ["a", "b", "c"], profiles: ["Profile 1": ["x", "y"]]))
+    }
+
+    @Test func droppingOnAVisiblePinKeepsHiddenPinsInTheirRelativeOrder() {
+        var pins = PinnedExtensions(shared: ["a", "hidden1", "b", "hidden2", "c"])
+        let moved7 = pins.move("c", onto: "a", inProfile: "Default")
+        #expect(moved7)
+        #expect(pins.ids(inProfile: "Default") == ["c", "a", "hidden1", "b", "hidden2"])
+        let moved8 = pins.move("a", onto: "b", inProfile: "Default")
+        #expect(moved8)
+        #expect(pins.ids(inProfile: "Default") == ["c", "hidden1", "b", "a", "hidden2"])
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/107"))
     func removedExtensionsLeaveEveryList() {
         var pins = PinnedExtensions(shared: ["a", "b"], profiles: ["Profile 1": ["b", "c"]])
