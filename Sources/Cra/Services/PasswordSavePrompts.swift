@@ -15,7 +15,7 @@ final class PasswordSavePrompts {
     @discardableResult
     func offer(_ prompt: PasswordSavePrompt, over window: NSWindow,
                answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> AppDialog? {
-        guard window.attachedSheet == nil else { return nil }
+        guard DialogPanel.host(for: window).attachedSheet == nil else { return nil }
         let dialog = Self.sheet(for: prompt)
         shown = (dialog, prompt)
         dialog.present(over: window) { [weak self] response in
