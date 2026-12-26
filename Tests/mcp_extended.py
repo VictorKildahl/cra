@@ -841,7 +841,7 @@ try:
     check('cancelled partial files removed', not any(p.name.endswith('.crdownload') for p in (profile/'mcp-transfers').rglob('*')))
     big=value(client.tool('page_download',{'tabId':agent,'url':url+'/download/oversize'}))
     big=terminal(client,agent,big['downloadId'])
-    check('oversize download refused',big['status'] in ['cancelled','failed'] and 'path' not in big)
+    check('oversize download refused and says why',big['status']=='failed' and '64 MiB' in big.get('error','') and 'path' not in big,big)
     settled(client,agent,big['downloadId'])
     canonical=value(client.tool('page_download',{'tabId':agent,'url':url.replace('http:','HTTP:')+'/download/auth.txt'}))
     canonical=terminal(client,agent,canonical['downloadId'])

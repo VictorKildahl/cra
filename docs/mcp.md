@@ -682,7 +682,8 @@ refused. Pass `nativeResolution=true` to opt into full native backing pixels (de
 and eight a page. The site's file name never chooses the path: files go into new 0700 folders
 under `mcp-transfers` as 0600 files. Cancelling or disconnecting removes partial files; finished
 ones stay for you or the agent. A download still running after 60 seconds closes its page;
-`download_status` then says `timed_out` and how to recover. If a windowless tab with a completed
+`download_status` then says `timed_out` and how to recover. A download that `failed` has an
+`error` saying why, such as a file over the limit. If a windowless tab with a completed
 download is later closed because it sat idle, under memory pressure, or for exceeding the runaway
 memory limit, `download_status` returns `tab_unavailable` with the corresponding `reclaimed_*`
 reason, while the downloaded file remains on disk.

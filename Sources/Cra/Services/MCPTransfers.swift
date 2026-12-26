@@ -12,18 +12,41 @@ final class MCPTransfers {
     /// Writes every upload copy out, as for a file on another disk (`cra://debug?mcpUploadsWrite=1`, for tests).
     static var writesUploads = false
     private var closed = false
+    private var helperExpired = false
     private var downloads: [UUID: Download] = [:]
     private weak var browser: CraBrowser?
     private var ownedDownloadBrowser: CraBrowser?
     private var downloadBrowser: CraBrowser? { ownedDownloadBrowser ?? browser }
-    var hasDownloadBrowser: Bool { downloadBrowser?.isAgent == true && downloadBrowser?.isClosed == false }
+    /// Schedules the 60-second download timeout and returns a cancel handle; tests substitute a manual queue.
+    var scheduleTimeout: (@MainActor @escaping () -> Void) -> (() -> Void) = { action in
+        let task = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(MCPDownloadLimits.timeoutSeconds))
+                guard !Task.isCancelled else { return }
+                action()
+            } catch {}
+        }
+        return { task.cancel() }
+    }
+    var hasDownloadBrowser: Bool {
+        if ownedDownloadBrowser != nil && helperExpired { return false }
+        return downloadBrowser?.isAgent == true && downloadBrowser?.isClosed == false
+    }
     init(_ browser: CraBrowser, downloadBrowser: CraBrowser? = nil) {
         self.browser = browser
         self.ownedDownloadBrowser = downloadBrowser
     }
 
     func attachDownloadBrowser(_ helper: CraBrowser) {
-        if let previous = ownedDownloadBrowser, previous !== helper { previous.close() }
+        if let previous = ownedDownloadBrowser, previous !== helper {
+            for download in downloads.values where download.browser === previous {
+                download.stopTimeout()
+            }
+            previous.close()
+            helperExpired = false
+        } else if ownedDownloadBrowser == nil {
+            helperExpired = false
+        }
         ownedDownloadBrowser = helper
     }
 
@@ -31,9 +54,10 @@ final class MCPTransfers {
         closed = true
         for copying in staging.values { copying.cancel() }
         downloadBrowser?.cancelAgentDownload()
-        for download in downloads.values { download.cancel(); download.timeout?.cancel(); download.timeout = nil }
+        for download in downloads.values { download.cancel(); download.stopTimeout() }
         ownedDownloadBrowser?.close()
         ownedDownloadBrowser = nil
+        helperExpired = false
         for folder in uploads.keys { try? FileManager.default.removeItem(at: folder) }
         uploads.removeAll(); uploadBytes = 0
     }
@@ -114,28 +138,71 @@ final class MCPTransfers {
 
     func run(_ name: String, arguments: [String: Any]) throws -> [String: Any] {
         guard let downloadBrowser, downloadBrowser.isAgent else { throw failure("Download tools require a windowless tab opened by this connection.", code: .tabUnavailable) }
+        let usesOwnedHelper = ownedDownloadBrowser != nil
         if name == "page_download" {
-            guard downloads.count < 8, !downloads.values.contains(where: { $0.state == "in_progress" }) else {
+            guard downloads.count < MCPDownloadLimits.maxPerTab, !downloads.values.contains(where: { $0.state == "in_progress" }) else {
                 throw failure("One download at a time and eight downloads per agent tab are supported.")
             }
-            guard downloadBrowser.agentDownloadReady else { throw failure("Previous download cancellation is still settling. Poll download_status or close this agent tab and open another. A 60-second timeout closes a stalled tab.") }
+            guard downloadBrowser.agentDownloadReady else {
+                throw failure(MCPDownloadState.settlingRejectionMessage(usesOwnedHelper: usesOwnedHelper))
+            }
             guard let text = arguments["url"] as? String, MCPProtocol.navigable(text),
                   var components = URLComponents(string: text) else { throw failure("Download requires an HTTP(S) URL.", code: .invalidArgument) }
             components.fragment = nil
             guard let url = components.url?.absoluteString else { throw failure("Invalid download URL.", code: .invalidArgument) }
-            let download = Download(folder: try Self.directory(kind: "download"), browser: downloadBrowser)
+            let download = Download(
+                folder: try Self.directory(kind: "download"),
+                browser: downloadBrowser,
+                usesOwnedHelper: usesOwnedHelper,
+                onExpire: { [weak self] expiredBrowser in
+                    guard let self, let expiredBrowser, expiredBrowser === self.ownedDownloadBrowser else { return }
+                    self.helperExpired = true
+                }
+            )
             downloads[download.id] = download
             guard downloadBrowser.startAgentDownload(url, path: download.file.path, update: { [weak download] info in
                 download?.update(info)
             }) else { downloads.removeValue(forKey: download.id); download.cancel(); throw failure("Download could not start.") }
-            download.startTimeout()
-            return try MCPCDP.content(download.result)
+            download.startTimeout(using: scheduleTimeout)
+            return try MCPCDP.content(result(for: download))
         }
         guard let id = (arguments["downloadId"] as? String).flatMap(UUID.init(uuidString:)), let download = downloads[id] else {
             throw failure("Download ID does not belong to this tab.", code: .invalidArgument)
         }
         if name == "download_cancel" { download.cancel() }
-        return try MCPCDP.content(download.result)
+        return try MCPCDP.content(result(for: download))
+    }
+
+    private func result(for download: Download) -> [String: Any] {
+        let currentBrowser = downloadBrowser
+        let context = MCPDownloadStatusContext(
+            status: download.state,
+            usesOwnedHelper: download.usesOwnedHelper,
+            failure: download.failure,
+            transferClosed: closed,
+            hostBrowserClosed: browser?.isClosed != false,
+            downloadsCount: downloads.count,
+            hasRunningDownloads: hasRunningDownloads,
+            helperExpired: helperExpired,
+            downloadBrowserIsCurrent: download.browser != nil && download.browser === currentBrowser,
+            downloadBrowserClosed: download.browser?.isClosed != false,
+            downloadBrowserReady: download.browser?.agentDownloadReady == true,
+            currentDownloadBrowserClosed: currentBrowser?.isClosed != false,
+            currentDownloadBrowserReady: currentBrowser?.agentDownloadReady == true
+        )
+        let presentation = MCPDownloadState.presentation(for: context)
+        var result: [String: Any] = [
+            "downloadId": download.id.uuidString,
+            "status": download.state,
+            "canStartNext": presentation.canStartNext,
+            "receivedBytes": download.bytes,
+            "totalBytes": download.total,
+            "suggestedName": download.suggestedName,
+        ]
+        if download.state == "completed" { result["path"] = download.file.path }
+        if let error = presentation.error { result["error"] = error }
+        if let recovery = presentation.recovery { result["recovery"] = recovery }
+        return result
     }
 
     nonisolated static func directory(kind: String) throws -> URL {
@@ -174,20 +241,29 @@ final class MCPTransfers {
         let folder: URL
         var file: URL { folder.appendingPathComponent("download") }
         weak var browser: CraBrowser?
+        let usesOwnedHelper: Bool
+        private let onExpire: (CraBrowser?) -> Void
         var state = "in_progress", suggestedName = ""
+        var failure: MCPDownloadFailure?
         var bytes: Int64 = 0, total: Int64 = -1
-        var timeout: Task<Void, Never>?
-        init(folder: URL, browser: CraBrowser) { self.folder = folder; self.browser = browser }
-        func startTimeout() {
-            timeout = Task { @MainActor [weak self] in
-                do {
-                    try await Task.sleep(for: .seconds(60))
-                    guard let self else { return }
-                    self.timeout = nil
-                    if self.state == "in_progress" || self.state == "cancelled" && self.browser?.agentDownloadReady == false {
-                        self.cancel(expired: true)
-                    }
-                } catch {}
+        private var cancelTimeout: (() -> Void)?
+        init(folder: URL, browser: CraBrowser, usesOwnedHelper: Bool, onExpire: @escaping (CraBrowser?) -> Void) {
+            self.folder = folder
+            self.browser = browser
+            self.usesOwnedHelper = usesOwnedHelper
+            self.onExpire = onExpire
+        }
+        func stopTimeout() {
+            cancelTimeout?()
+            cancelTimeout = nil
+        }
+        func startTimeout(using schedule: (@MainActor @escaping () -> Void) -> (() -> Void)) {
+            cancelTimeout = schedule { [weak self] in
+                guard let self else { return }
+                self.cancelTimeout = nil
+                if self.state == "in_progress" || self.state == "cancelled" && self.browser?.agentDownloadReady == false {
+                    self.cancel(expired: true)
+                }
             }
         }
         func update(_ info: CraDownloadInfo) {
@@ -197,33 +273,45 @@ final class MCPTransfers {
             case .complete:
                 let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
                 var metadata = stat()
-                if fd >= 0, fstat(fd, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
-                   metadata.st_size <= 64 * 1024 * 1024, fchmod(fd, 0o600) == 0 { state = "completed" }
-                else { state = "failed" }
+                let statted = fd >= 0 && fstat(fd, &metadata) == 0
+                let isRegular = statted && (metadata.st_mode & S_IFMT == S_IFREG)
+                let size = statted ? Int64(metadata.st_size) : -1
+                if let reason = MCPDownloadState.validateCompletedFile(opened: fd >= 0, statted: statted, isRegularFile: isRegular, size: size) {
+                    state = "failed"
+                    failure = reason
+                } else if fchmod(fd, 0o600) == 0 {
+                    state = "completed"
+                    failure = nil
+                } else {
+                    state = "failed"
+                    failure = .chmodFailed
+                }
                 if fd >= 0 { Darwin.close(fd) }
-            case .cancelled: state = "cancelled"
-            case .interrupted: state = "failed"
+            case .cancelled:
+                let mapped = MCPDownloadState.terminalStateForCancelled(receivedBytes: info.receivedBytes, totalBytes: info.totalBytes)
+                state = mapped.status
+                failure = mapped.failure
+            case .interrupted:
+                state = "failed"
+                failure = .interrupted
             default: break
             }
-            if state != "in_progress" { timeout?.cancel(); timeout = nil }
+            if state != "in_progress" { stopTimeout() }
             if state == "cancelled" || state == "failed" { try? FileManager.default.removeItem(at: folder) }
         }
         func cancel(expired: Bool = false) {
             guard state == "in_progress" || expired && state == "cancelled" else { return }
             state = expired ? "timed_out" : "cancelled"
+            if expired { failure = nil }
             browser?.cancelAgentDownload()
             // StartDownload has no cancellable item before response headers arrive. Closing
             // the owned windowless browser bounds that otherwise unabortable request.
-            if expired { browser?.close() }
-            if expired || browser?.agentDownloadReady == true { timeout?.cancel(); timeout = nil }
+            if expired {
+                browser?.close()
+                onExpire(browser)
+            }
+            if expired || browser?.agentDownloadReady == true { stopTimeout() }
             try? FileManager.default.removeItem(at: folder)
-        }
-        var result: [String: Any] {
-            var result: [String: Any] = ["downloadId": id.uuidString, "status": state, "canStartNext": browser?.isClosed == false && browser?.agentDownloadReady == true, "receivedBytes": bytes, "totalBytes": total, "suggestedName": suggestedName]
-            if state == "completed" { result["path"] = file.path }
-            if state == "timed_out" { result["recovery"] = "This agent tab timed out. Call tab_close on this tabId to release its slot, then open a new windowless tab." }
-            else if state == "cancelled", browser?.agentDownloadReady == false { result["recovery"] = "Cancellation is settling. Poll canStartNext or close this tab and open another." }
-            return result
         }
     }
 }
