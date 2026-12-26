@@ -336,8 +336,10 @@ final class WebKitContentBlocking {
             var compiled = 0
             let started = Date()
             for (i, id) in ids.enumerated() {
-                if let list = try? await store.contentRuleList(forIdentifier: id) {
-                    found.append(list)
+                let existing = try? await store.contentRuleList(forIdentifier: id)
+                guard self?.generation == current else { return }
+                if let existing {
+                    found.append(existing)
                     continue
                 }
                 guard let sources, i < sources.count else { continue }
@@ -357,7 +359,7 @@ final class WebKitContentBlocking {
             CraLog.note("webkit content rules: \(found.count) \(found.count == 1 ? "list" : "lists") in use"
                 + (sources != nil && found.count == ids.count ? " (\(ruleCount ?? 0) rules)" : sources == nil ? " (kept from the last run)" : "")
                 + (compiled > 0 ? ", \(compiled) compiled in \(String(format: "%.1f", Date().timeIntervalSince(started))) s" : ""))
-            if sources != nil { keep(ids, in: store) }
+            if sources != nil { keep(found.map(\.identifier), in: store, generation: current) }
             pagesChanged()
             if sources != nil || !found.isEmpty {
                 hasLoadedOnce = true
@@ -367,9 +369,14 @@ final class WebKitContentBlocking {
     }
 
     /// Remembers the lists for the next launch and drops the ones no selection names any more.
-    private func keep(_ ids: [String], in store: WKContentRuleListStore) {
-        if let data = try? JSONEncoder().encode(ids) { try? data.write(to: Self.keptURL, options: .atomic) }
-        store.getAvailableContentRuleListIdentifiers { available in
+    private func keep(_ ids: [String], in store: WKContentRuleListStore, generation expected: Int) {
+        if ids.isEmpty {
+            removeKeptIfPresent()
+        } else if let data = try? JSONEncoder().encode(ids) {
+            try? data.write(to: Self.keptURL, options: .atomic)
+        }
+        store.getAvailableContentRuleListIdentifiers { [weak self] available in
+            guard let self, self.generation == expected else { return }
             for old in available ?? [] where old.hasPrefix("cra-") && !ids.contains(old) {
                 store.removeContentRuleList(forIdentifier: old) { _ in }
             }

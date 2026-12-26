@@ -1,6 +1,7 @@
 import CraCore
 import CraEngine
 import Foundation
+import ObjectiveC.runtime
 import WebKit
 
 /// Stubs for BlockLists and WebKitContentBlocking so both production services run in a fresh process.
@@ -445,7 +446,256 @@ enum WebKitContentBlockingTests {
         blockLists.set(addresses: [], clock: LiveScheduler.shared)
         wait { WebKitContentBlocking.shared.lists.isEmpty }
 
+        // 15. Stale async keep() callback from a superseded load must not remove freshly compiled lists.
+        checkStaleKeepAndPartialCompile(keptURL: keptURL)
+
         _ = data
-        print("WebKit content blocking and BlockLists: 14 checks passed")
+        print("WebKit content blocking and BlockLists: 18 checks passed")
+    }
+
+    private static func readKeptIDs(_ url: URL) -> [String] {
+        guard let data = try? Data(contentsOf: url),
+              let ids = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+        return ids
+    }
+
+    private static func availableIDs(in store: WKContentRuleListStore) -> [String] {
+        var result: [String]?
+        store.getAvailableContentRuleListIdentifiers { ids in result = ids ?? [] }
+        wait { result != nil }
+        return result ?? []
+    }
+
+    /// Defers `WKContentRuleListStore` calls via a scoped ObjC swizzle restored on exit.
+    @MainActor
+    private final class StoreMethodDeferrer {
+        typealias IDsBlock = @convention(block) (NSArray?) -> Void
+        typealias ListBlock = @convention(block) (WKContentRuleList?, NSError?) -> Void
+        typealias GetAvailable = @convention(c) (AnyObject, Selector, IDsBlock?) -> Void
+        typealias LookUp = @convention(c) (AnyObject, Selector, NSString, ListBlock?) -> Void
+
+        private let method: Method
+        private let originalIMP: IMP
+        private let replacementIMP: IMP
+        private var restored = false
+
+        private init(method: Method, originalIMP: IMP, replacementIMP: IMP) {
+            self.method = method
+            self.originalIMP = originalIMP
+            self.replacementIMP = replacementIMP
+            method_setImplementation(method, replacementIMP)
+        }
+
+        func restore() {
+            guard !restored else { return }
+            restored = true
+            method_setImplementation(method, originalIMP)
+            imp_removeBlock(replacementIMP)
+        }
+
+        static func deferGetAvailable(count: Int,
+                                      onCaptured: @escaping () -> Void,
+                                      onCompleted: @escaping () -> Void,
+                                      enqueue: @escaping (@escaping () -> Void) -> Void) -> StoreMethodDeferrer {
+            let selector = NSSelectorFromString("getAvailableContentRuleListIdentifiers:")
+            guard let method = class_getInstanceMethod(WKContentRuleListStore.self, selector) else {
+                fail("WKContentRuleListStore missing getAvailableContentRuleListIdentifiers:")
+            }
+            let originalIMP = method_getImplementation(method)
+            let original = unsafeBitCast(originalIMP, to: GetAvailable.self)
+            var remaining = count
+            let block: @convention(block) (AnyObject, IDsBlock?) -> Void = { me, handler in
+                if remaining > 0 {
+                    remaining -= 1
+                    let wrapped: IDsBlock = { ids in
+                        handler?(ids)
+                        onCompleted()
+                    }
+                    enqueue { original(me, selector, wrapped) }
+                    onCaptured()
+                } else {
+                    original(me, selector, handler)
+                }
+            }
+            return StoreMethodDeferrer(method: method, originalIMP: originalIMP, replacementIMP: imp_implementationWithBlock(block))
+        }
+
+        static func deferLookUp(matching identifier: String,
+                                onCompleted: @escaping () -> Void,
+                                enqueue: @escaping (@escaping () -> Void) -> Void) -> StoreMethodDeferrer {
+            let selector = NSSelectorFromString("lookUpContentRuleListForIdentifier:completionHandler:")
+            guard let method = class_getInstanceMethod(WKContentRuleListStore.self, selector) else {
+                fail("WKContentRuleListStore missing lookUpContentRuleListForIdentifier:completionHandler:")
+            }
+            let originalIMP = method_getImplementation(method)
+            let original = unsafeBitCast(originalIMP, to: LookUp.self)
+            var armed = true
+            let block: @convention(block) (AnyObject, NSString, ListBlock?) -> Void = { me, id, handler in
+                if armed && (id as String) == identifier {
+                    armed = false
+                    let wrapped: ListBlock = { list, error in
+                        handler?(list, error)
+                        onCompleted()
+                    }
+                    enqueue { original(me, selector, id, wrapped) }
+                } else {
+                    original(me, selector, id, handler)
+                }
+            }
+            return StoreMethodDeferrer(method: method, originalIMP: originalIMP, replacementIMP: imp_implementationWithBlock(block))
+        }
+    }
+
+    private static func removeAllCraLists(in store: WKContentRuleListStore) {
+        let existing = availableIDs(in: store).filter { $0.hasPrefix("cra-") }
+        var remaining = existing.count
+        for id in existing {
+            store.removeContentRuleList(forIdentifier: id) { _ in remaining -= 1 }
+        }
+        wait { remaining == 0 }
+    }
+
+    private static func checkStaleKeepAndPartialCompile(keptURL: URL) {
+        let realStore = WKContentRuleListStore(url: WebKitContentBlocking.folder)!
+        let built1 = WebKitContentRules.build(from: DesktopNetworkRules.compile(domains: ["stale-one.example"], lines: []))
+        let built2 = WebKitContentRules.build(from: DesktopNetworkRules.compile(domains: ["fresh-two.example"], lines: []))
+        let built3 = WebKitContentRules.build(from: DesktopNetworkRules.compile(domains: ["obsolete-three.example"], lines: []))
+        removeAllCraLists(in: realStore)
+
+        // 15. Stale keep() callback from superseded load(ids1) must not delete freshly compiled ids2.
+        var deferred: [() -> Void] = []
+        var captured = 0
+        var staleCompleted = 0
+        let keepDeferrer = StoreMethodDeferrer.deferGetAvailable(
+            count: 1,
+            onCaptured: { captured += 1 },
+            onCompleted: { staleCompleted += 1 },
+            enqueue: { deferred.append($0) }
+        )
+        defer { keepDeferrer.restore() }
+
+        let race = WebKitContentBlocking()
+        let racePage = WebKitBrowser()
+        race.register(racePage)
+        race.set(built1.lists, rules: built1.rules)
+        wait { captured == 1 && race.lists.count == 1 && !readKeptIDs(keptURL).isEmpty }
+        let id1 = readKeptIDs(keptURL)[0]
+
+        race.set(built2.lists, rules: built2.rules)
+        wait { race.lists.count == 1 && readKeptIDs(keptURL).first != id1 && !readKeptIDs(keptURL).isEmpty }
+        let id2 = readKeptIDs(keptURL)[0]
+        wait { !availableIDs(in: realStore).contains(id1) && availableIDs(in: realStore).contains(id2) }
+
+        deferred.removeFirst()()
+        wait { staleCompleted == 1 }
+        // Round-trip on the store so any queued removeContentRuleList completes before asserting.
+        let idsAfterStaleKeep = availableIDs(in: realStore)
+        check(idsAfterStaleKeep.contains(id2), "stale keep() callback must not remove freshly compiled \(id2); store has \(idsAfterStaleKeep)")
+        let restoredAfterRace = WebKitContentBlocking()
+        var restoreAfterRaceDone = false
+        restoredAfterRace.restore()
+        restoredAfterRace.register(WebKitBrowser())
+        restoredAfterRace.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) { restoreAfterRaceDone = true }
+        wait { restoreAfterRaceDone }
+        check(restoredAfterRace.lists.count == 1 && restoredAfterRace.lists.first?.identifier == id2,
+              "fresh restore after stale keep() callback must load \(id2); got \(restoredAfterRace.lists.map(\.identifier))")
+        keepDeferrer.restore()
+
+        // 16. Deallocated WebKitContentBlocking's delayed keep() callback must not remove a newer owner's list.
+        var deferredDead: [() -> Void] = []
+        var capturedDead = 0
+        var deadCompleted = 0
+        let deadDeferrer = StoreMethodDeferrer.deferGetAvailable(
+            count: 1,
+            onCaptured: { capturedDead += 1 },
+            onCompleted: { deadCompleted += 1 },
+            enqueue: { deferredDead.append($0) }
+        )
+        defer { deadDeferrer.restore() }
+
+        var shortLived: WebKitContentBlocking? = WebKitContentBlocking()
+        shortLived?.register(WebKitBrowser())
+        shortLived?.set(built1.lists, rules: built1.rules)
+        wait { capturedDead == 1 && shortLived?.lists.count == 1 && readKeptIDs(keptURL).first == id1 }
+        weak var weakShortLived = shortLived
+        shortLived = nil
+        check(weakShortLived == nil, "short-lived instance must release before delayed keep() runs")
+
+        let newer = WebKitContentBlocking()
+        newer.register(WebKitBrowser())
+        newer.set(built2.lists, rules: built2.rules)
+        wait { newer.lists.count == 1 && readKeptIDs(keptURL).first == id2 }
+        wait { !availableIDs(in: realStore).contains(id1) && availableIDs(in: realStore).contains(id2) }
+
+        deferredDead.removeFirst()()
+        wait { deadCompleted == 1 }
+        let idsAfterDeadKeep = availableIDs(in: realStore)
+        check(idsAfterDeadKeep.contains(id2), "deallocated instance's stale keep() must not remove \(id2); store has \(idsAfterDeadKeep)")
+        deadDeferrer.restore()
+
+        // 17. Partial compile failure persists only compiled IDs; total failure removes lists.json and prunes old lists.
+        let partial = WebKitContentBlocking()
+        partial.register(WebKitBrowser())
+        CraLog.notes.removeAll()
+        partial.set([built2.lists[0], "not-valid-json"], rules: built2.rules)
+        wait { partial.lists.count == 1 && CraLog.notes.contains(where: { $0.contains("not compiled") }) }
+        let partialKept = readKeptIDs(keptURL)
+        check(partialKept == [id2], "partial compile failure must persist only compiled IDs [\(id2)]; got \(partialKept)")
+        let restoredPartial = WebKitContentBlocking()
+        var restorePartialDone = false
+        restoredPartial.restore()
+        restoredPartial.register(WebKitBrowser())
+        restoredPartial.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) { restorePartialDone = true }
+        wait { restorePartialDone }
+        check(restoredPartial.lists.count == 1 && restoredPartial.lists.first?.identifier == id2,
+              "restore after partial compile failure must load \(id2); got \(restoredPartial.lists.map(\.identifier))")
+
+        CraLog.notes.removeAll()
+        partial.set(["not-valid-json"], rules: 1)
+        wait {
+            partial.lists.isEmpty
+                && CraLog.notes.contains("webkit content rules: 0 lists in use")
+                && CraLog.notes.contains(where: { $0.contains("not compiled") })
+        }
+        wait { !availableIDs(in: realStore).contains(id2) }
+        check(!FileManager.default.fileExists(atPath: keptURL.path),
+              "total compile failure must remove lists.json instead of persisting failed IDs or []")
+        check(!availableIDs(in: realStore).contains(id2),
+              "total compile failure must still prune previous compiled list \(id2)")
+
+        // 18. Superseded lookup must stop immediately instead of compiling obsolete lists.
+        let prewarm = WebKitContentBlocking()
+        prewarm.register(WebKitBrowser())
+        prewarm.set(built1.lists, rules: built1.rules)
+        wait { prewarm.lists.count == 1 && readKeptIDs(keptURL).first == id1 }
+
+        var deferredLookUp: [() -> Void] = []
+        var lookUpCompleted = false
+        let lookUpDeferrer = StoreMethodDeferrer.deferLookUp(
+            matching: id1,
+            onCompleted: { lookUpCompleted = true },
+            enqueue: { deferredLookUp.append($0) }
+        )
+        defer { lookUpDeferrer.restore() }
+
+        let lookupRace = WebKitContentBlocking()
+        lookupRace.register(WebKitBrowser())
+        lookupRace.set([built1.lists[0], built3.lists[0]], rules: built1.rules + built3.rules)
+        wait { deferredLookUp.count == 1 }
+
+        lookupRace.set(built2.lists, rules: built2.rules)
+        wait { lookupRace.lists.count == 1 && readKeptIDs(keptURL).first == id2 }
+        wait { !availableIDs(in: realStore).contains(id1) && availableIDs(in: realStore).contains(id2) }
+
+        deferredLookUp.removeFirst()()
+        wait { lookUpCompleted }
+        // Let the resumed Task run on @MainActor before probing the store queue.
+        var resumed = false
+        Task { @MainActor in resumed = true }
+        wait { resumed }
+        let idsAfterStaleLookUp = availableIDs(in: realStore)
+        check(idsAfterStaleLookUp == [id2],
+              "superseded lookup must not compile obsolete lists; expected [\(id2)], got \(idsAfterStaleLookUp)")
+        lookUpDeferrer.restore()
     }
 }
