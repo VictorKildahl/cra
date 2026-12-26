@@ -2155,6 +2155,144 @@ struct MCPReplTests {
             #expect(reaped.wait(timeout: .now() + Self.patience) == .success)
         }
     }
+
+    @Test func processPreservesLogsOnInvalidStateAndInvalidResult() throws {
+        struct InvalidResultCase {
+            let name: String
+            let payloadJSON: String
+            let expectedCode: String
+            let expectedLogs: [MCPReplLogEntry]
+            let expectedTruncated: Bool
+            let sleepAfterEmit: Bool
+        }
+
+        let deepState = String(repeating: #"{"a":"#, count: 33) + "1" + String(repeating: "}", count: 33)
+        let oversizedState = "{\"pad\":\"" + String(repeating: "s", count: MCPReplLimits.maxStateBytes + 100) + "\"}"
+        let deepValue = String(repeating: "[", count: 33) + "1" + String(repeating: "]", count: 33)
+        let sampleLogs = [
+            MCPReplLogEntry(level: "log", text: "before failure"),
+            MCPReplLogEntry(level: "warn", text: "almost done"),
+        ]
+        let sampleLogsJSON = #"[{"level":"log","text":"before failure"},{"level":"warn","text":"almost done"}]"#
+        let manyLogsJSON = "[" + (0..<(MCPReplLimits.maxLogEntries + 2))
+            .map { "{\"level\":\"log\",\"text\":\"entry-\($0)\"}" }
+            .joined(separator: ",") + "]"
+        let expectedCappedLogs = (0..<MCPReplLimits.maxLogEntries)
+            .map { MCPReplLogEntry(level: "log", text: "entry-\($0)") }
+
+        let cases: [InvalidResultCase] = [
+            InvalidResultCase(
+                name: "deep state preserves logs and false logsTruncated and reaps hanging helper",
+                payloadJSON: #"{"type":"result","hasValue":true,"value":1,"state":"# + deepState
+                    + #","logs":"# + sampleLogsJSON + #","logsTruncated":false}"#,
+                expectedCode: "invalid_state",
+                expectedLogs: sampleLogs,
+                expectedTruncated: false,
+                sleepAfterEmit: true
+            ),
+            InvalidResultCase(
+                name: "oversized state preserves logs and true logsTruncated",
+                payloadJSON: #"{"type":"result","hasValue":false,"state":"# + oversizedState
+                    + #","logs":"# + sampleLogsJSON + #","logsTruncated":true}"#,
+                expectedCode: "invalid_state",
+                expectedLogs: sampleLogs,
+                expectedTruncated: true,
+                sleepAfterEmit: false
+            ),
+            InvalidResultCase(
+                name: "deep value preserves logs and false logsTruncated",
+                payloadJSON: #"{"type":"result","hasValue":true,"state":{},"value":"# + deepValue
+                    + #","logs":"# + sampleLogsJSON + #","logsTruncated":false}"#,
+                expectedCode: "invalid_result",
+                expectedLogs: sampleLogs,
+                expectedTruncated: false,
+                sleepAfterEmit: false
+            ),
+            InvalidResultCase(
+                name: "deep value caps oversized log array and marks logsTruncated",
+                payloadJSON: #"{"type":"result","hasValue":true,"state":{},"value":"# + deepValue
+                    + #","logs":"# + manyLogsJSON + #","logsTruncated":false}"#,
+                expectedCode: "invalid_result",
+                expectedLogs: expectedCappedLogs,
+                expectedTruncated: true,
+                sleepAfterEmit: false
+            ),
+        ]
+
+        for testCase in cases {
+            let tail = testCase.sleepAfterEmit ? "\nimport time\ntime.sleep(30)" : ""
+            let body = """
+            import sys
+            _ = sys.stdin.readline()
+            sys.stdout.write(\(String(reflecting: testCase.payloadJSON)) + "\\n")
+            sys.stdout.flush()\(tail)
+            """
+            let (dir, script) = try Self.writeFakeHelperScript(body)
+            defer { try? FileManager.default.removeItem(at: dir) }
+
+            let terminalSem = DispatchSemaphore(value: 0)
+            let reapedSem = DispatchSemaphore(value: 0)
+            let outcomesBox = LockedBox<[MCPReplRunOutcome]>([])
+            let proc = MCPReplProcess(
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
+                onSubcall: { _, _ in },
+                onTerminal: { o in
+                    outcomesBox.withLock { $0.append(o) }
+                    terminalSem.signal()
+                },
+                onReaped: { reapedSem.signal() }
+            )
+
+            try proc.start()
+            #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success, "\(testCase.name)")
+            #expect(reapedSem.wait(timeout: .now() + Self.patience) == .success, "\(testCase.name)")
+            let outcomes = outcomesBox.withLock { $0 }
+            #expect(outcomes.count == 1, "\(testCase.name): expected single onTerminal")
+            let outcome = try #require(outcomes.first)
+            if case .scriptError(let code, let message) = outcome.reason {
+                #expect(code == testCase.expectedCode, "\(testCase.name)")
+                #expect(!message.isEmpty, "\(testCase.name)")
+            } else {
+                Issue.record("\(testCase.name): expected scriptError, got \(outcome.reason)")
+            }
+            #expect(outcome.logs == testCase.expectedLogs, "\(testCase.name)")
+            #expect(outcome.logsTruncated == testCase.expectedTruncated, "\(testCase.name)")
+        }
+
+        // Missing plain-object state still triggers protocolError with empty logs.
+        do {
+            let body = """
+            import sys
+            _ = sys.stdin.readline()
+            sys.stdout.write('{"type":"result","hasValue":true,"value":1,"logs":[{"level":"log","text":"ignored"}]}\\n')
+            sys.stdout.flush()
+            """
+            let (dir, script) = try Self.writeFakeHelperScript(body)
+            defer { try? FileManager.default.removeItem(at: dir) }
+
+            let terminalSem = DispatchSemaphore(value: 0)
+            let reapedSem = DispatchSemaphore(value: 0)
+            let outcomeBox = LockedBox<MCPReplRunOutcome?>(nil)
+            let proc = MCPReplProcess(
+                configuration: MCPReplStartConfiguration(executable: script, code: "", timeoutMs: Int(Self.patience) * 1000),
+                onSubcall: { _, _ in },
+                onTerminal: { o in outcomeBox.withLock { $0 = o }; terminalSem.signal() },
+                onReaped: { reapedSem.signal() }
+            )
+
+            try proc.start()
+            #expect(terminalSem.wait(timeout: .now() + Self.patience) == .success)
+            #expect(reapedSem.wait(timeout: .now() + Self.patience) == .success)
+            let outcome = try #require(outcomeBox.withLock { $0 })
+            if case .protocolError = outcome.reason {
+                // expected
+            } else {
+                Issue.record("expected protocolError, got \(outcome.reason)")
+            }
+            #expect(outcome.logs.isEmpty)
+            #expect(!outcome.logsTruncated)
+        }
+    }
     #endif
 
     // MARK: - 10. MCPReplSubcallError (Allowlist Validation, Normalization, Anti-Spoofing)
