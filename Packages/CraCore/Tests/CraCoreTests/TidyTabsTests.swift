@@ -472,4 +472,53 @@ struct TidyGroupNamingTests {
         #expect(LinkGroupNames.language(preferred: ["da-DK", "en-DK"]) == "Danish")
         #expect(LinkGroupNames.language(preferred: []) == "English")
     }
+
+    /// A name cut to 32 characters with "…" is not the model's full wording, so it joins only an exact match.
+    @Test func aClippedNameJoinsOnlyAnExactGroup() {
+        let rust = TidyTabs.ExistingGroup(id: UUID(), name: "Rust")
+        let tutor = TidyTabs.ExistingGroup(id: UUID(), name: "Tutor")
+        let raw = "Rust Programming Language Tutorial"
+        let clipped = "Rust Programming Language Tutor…"
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Code", tabs: [0, 1]),
+                                             .init(name: "Docs", tabs: [2, 3])], joins: [:])
+        // Must not loose-match a whole-word subset ("Rust") or a mid-word clipped prefix ("Tutor").
+        let againstRust = plan.named([raw, nil], existingGroups: [rust])
+        #expect(againstRust.joins.isEmpty)
+        #expect(againstRust.newGroups == [.init(name: clipped, tabs: [0, 1]), .init(name: "Docs", tabs: [2, 3])])
+        let againstTutor = plan.named([raw, nil], existingGroups: [tutor])
+        #expect(againstTutor.joins.isEmpty)
+        #expect(againstTutor.newGroups == [.init(name: clipped, tabs: [0, 1]), .init(name: "Docs", tabs: [2, 3])])
+        // Exact match for the clipped name still joins.
+        let exact = TidyTabs.ExistingGroup(id: UUID(), name: "rust programming language tutor…")
+        let joined = plan.named([raw, nil], existingGroups: [rust, tutor, exact])
+        #expect(joined.joins == [exact.id: [0, 1]])
+        #expect(joined.newGroups == [.init(name: "Docs", tabs: [2, 3])])
+        // A Unicode Prepend scalar right before the clip ellipsis merges into one grapheme cluster (hasSuffix is false),
+        // so clipping must be detected by trailing scalar.
+        let prependRaw = "Rust " + String(repeating: "x", count: 25) + "\u{0600}\u{200B}extra"
+        let prependClipped = "Rust " + String(repeating: "x", count: 25) + "\u{0600}\u{2026}"
+        #expect(!prependClipped.hasSuffix("…"))
+        #expect(prependClipped.unicodeScalars.last == "\u{2026}")
+        let againstPrepend = plan.named([prependRaw, nil], existingGroups: [rust])
+        #expect(againstPrepend.joins.isEmpty)
+        #expect(againstPrepend.newGroups == [.init(name: prependClipped, tabs: [0, 1]), .init(name: "Docs", tabs: [2, 3])])
+    }
+
+    /// An unclipped name (including one whose trailing "…" or "..." was stripped) still loose-matches.
+    @Test func anUnclippedNameStillLooseMatches() {
+        let rustProgramming = TidyTabs.ExistingGroup(id: UUID(), name: "Rust Programming")
+        let rust = TidyTabs.ExistingGroup(id: UUID(), name: "Rust")
+        let plan = TidyTabs.Plan(newGroups: [.init(name: "Code", tabs: [0, 1])], joins: [:])
+        for raw in ["Rust…", "Rust..."] {
+            let named = plan.named([raw], existingGroups: [rustProgramming])
+            #expect(named.joins == [rustProgramming.id: [0, 1]])
+            #expect(named.newGroups.isEmpty)
+        }
+        // Exactly 32 characters is not clipped, so loose-matching stays enabled.
+        let thirtyTwo = "Rust Programming Language Guides"
+        #expect(thirtyTwo.count == 32)
+        let exactBound = plan.named([thirtyTwo], existingGroups: [rust])
+        #expect(exactBound.joins == [rust.id: [0, 1]])
+        #expect(exactBound.newGroups.isEmpty)
+    }
 }
