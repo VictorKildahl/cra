@@ -139,16 +139,16 @@ enum SafeStorage {
         return found
     }
 
-    /// Re-encrypts every mock-keychain value in every profile and the import's staged
-    /// rows. All databases commit together or none does. Each one notes it in its meta
-    /// table in the same transaction, so a later run never encrypts a value twice (a
-    /// wrong key "decrypts" about once in 256, which tells nothing).
     private static func rollbackAll(_ open: [OpaquePointer]) {
         for db in open where sqlite3_get_autocommit(db) == 0 {
             sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
         }
     }
 
+    /// Re-encrypts every mock-keychain value in every profile and the import's staged
+    /// rows. All databases commit together or none does. Each one notes it in its meta
+    /// table in the same transaction, so a later run never encrypts a value twice (a
+    /// wrong key "decrypts" about once in 256, which tells nothing).
     static func migrate(to newKey: Data, in root: URL = AppPaths.chromiumCache) -> Bool {
         let fm = FileManager.default
         let entries: [String]
