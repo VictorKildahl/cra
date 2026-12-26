@@ -271,6 +271,57 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     piped = subprocess.run([binary, "--cli-at", path, "page_fill", "-"], input='{"tabId": "A", "text": "two\\nlines"}', capture_output=True, timeout=15, text=True)
     assert piped.returncode == 0 and json.loads(piped.stdout)["arguments"] == {"tabId": "A", "text": "two\nlines"}, piped
 
+    # Padded/formatted single-arg JSON parses cleanly instead of falling through to name=value.
+    padded_json = cli("tabs_search", "\r\n\t {\n  \"query\": \"a=b\",\n  \"limit\": 3\n} \r\n")
+    assert padded_json.returncode == 0 and json.loads(padded_json.stdout)["arguments"] == {"query": "a=b", "limit": 3}, padded_json
+    padded_bad_json = cli("tabs_search", "  {not json")
+    assert padded_bad_json.returncode == 2 and padded_bad_json.stderr == "The arguments aren't a JSON object.\n", padded_bad_json
+
+    # Stdin empty, whitespace-only, invalid UTF-8, and bounded size limit (> 1 MiB fails fast without draining).
+    LIMIT = 1_048_576
+    empty_stdin = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"", capture_output=True, timeout=15)
+    assert empty_stdin.returncode == 2 and b"No arguments on stdin." in empty_stdin.stderr, empty_stdin
+    ws_stdin = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"  \t\r\n  ", capture_output=True, timeout=15)
+    assert ws_stdin.returncode == 2 and b"No arguments on stdin." in ws_stdin.stderr, ws_stdin
+
+    bad_utf8 = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"\xff\xfe", capture_output=True, timeout=15)
+    assert bad_utf8.returncode == 2 and b"valid UTF-8" in bad_utf8.stderr and b"No arguments on stdin" not in bad_utf8.stderr, bad_utf8
+
+    over_ws = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b" " * (LIMIT + 1), capture_output=True, timeout=15)
+    assert over_ws.returncode == 2 and b"over 1 MB" in over_ws.stderr and b"No arguments on stdin" not in over_ws.stderr, over_ws
+
+    over_utf8 = subprocess.run([binary, "--cli-at", path, "page_read", "-"], input=b"\xff" * (LIMIT + 1), capture_output=True, timeout=15)
+    assert over_utf8.returncode == 2 and b"over 1 MB" in over_utf8.stderr and b"valid UTF-8" not in over_utf8.stderr, over_utf8
+
+    over_json = subprocess.run([binary, "--cli-at", path, "--json", "page_read", "-"], input=b" " * (LIMIT + 1), capture_output=True, timeout=15)
+    over_payload = json.loads(over_json.stdout.decode())
+    assert over_json.returncode == 2 and over_payload["ok"] is False and over_payload["code"] == "usage" and "over 1 MB" in over_payload["error"], over_json
+
+    exact_ws_plus_json = b" " * (LIMIT - len(b'{"query":"ok"}')) + b'{"query":"ok"}'
+    assert len(exact_ws_plus_json) == LIMIT
+    exact_ok = subprocess.run([binary, "--cli-at", path, "tabs_search", "-"], input=exact_ws_plus_json, capture_output=True, timeout=15)
+    assert exact_ok.returncode == 0 and json.loads(exact_ok.stdout.decode())["arguments"] == {"query": "ok"}, exact_ok
+
+    # Streaming > 1 MiB into a pipe stops early (writer sees BrokenPipeError well before 8 MiB).
+    proc = subprocess.Popen([binary, "--cli-at", path, "page_fill", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    chunk = b"a" * 65536
+    written = 0
+    saw_broken_pipe = False
+    try:
+        while written < 8 * LIMIT:
+            proc.stdin.write(chunk)
+            written += len(chunk)
+    except BrokenPipeError:
+        saw_broken_pipe = True
+    finally:
+        try:
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+    _, err_bytes = proc.communicate(timeout=15)
+    assert proc.returncode == 2 and b"over 1 MB" in err_bytes, (proc.returncode, err_bytes)
+    assert saw_broken_pipe and written < 8 * LIMIT, (saw_broken_pipe, written)
+
     # A Cra that doesn't answer: --timeout ends the command, and the tool may have run. Well before cli()'s 15 s cap,
     # with room for starting the binary under the thread sanitizer, which took it past 2.5 s on the Nightly (9 Dec 2026).
     started = time.monotonic()
