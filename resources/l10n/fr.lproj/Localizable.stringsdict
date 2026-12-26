@@ -29,9 +29,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Envoyer le rapport de plantage pour aider à corriger le problème ? Il indique ce que Cra faisait au moment du plantage. Il ne contient ni les sites que vous consultez ni de données permettant de vous identifier ou d’identifier ce Mac.</string>
+			<string>Envoyer le rapport de plantage pour aider à corriger le problème ? Il indique ce que Cra faisait au moment du plantage. Il ne contient ni les sites que vous consultez ni de données permettant de vous identifier ou d’identifier ce Mac.</string>
 			<key>other</key>
-			<string>Envoyer les %lld rapports de plantage pour aider à corriger le problème ? Ils indiquent ce que Cra faisait au moment des plantages. Ils ne contiennent ni les sites que vous consultez ni de données permettant de vous identifier ou d’identifier ce Mac.</string>
+			<string>Envoyer les %lld rapports de plantage pour aider à corriger le problème ? Ils indiquent ce que Cra faisait au moment des plantages. Ils ne contiennent ni les sites que vous consultez ni de données permettant de vous identifier ou d’identifier ce Mac.</string>
 		</dict>
 	</dict>
 	<key>%lld spaces</key>
