@@ -64,6 +64,7 @@ enum StoreTests {
             { try arcImportWithoutRankingFile() },
             { try ardiaImport() },
             { try phiImport() },
+            { try phiImporterGuardsFolderCycles() },
             { try crestImport() },
             { try arcImportReport() },
             { try arcSpacesOnOneProfileCountTheirFavoritesOnce() },
@@ -1957,6 +1958,115 @@ enum StoreTests {
         let spaces = result.spaceIDs.compactMap { store.space($0) }
         expect(spaces[0].profileID == nil && spaces[1].profileID != nil && spaces[2].profileID == nil,
                "Work goes on a Cra profile of its own, Home and Reading stay on Default")
+        expect(store.integrityProblems().isEmpty, "the imported sidebar is sound")
+        for id in result.spaceIDs { store.deleteSpace(id) }
+    }
+
+    /// A corrupted Phi bookmark tree with folder parent cycles must not stack overflow,
+    /// while preserving non-cyclic sibling folders and bookmarks and keeping sidebar integrity sound.
+    @MainActor
+    private static func phiImporterGuardsFolderCycles() throws {
+        func makeStore(name: String, primaryKey: Bool = true, tabRows: String, bookmarkRoot: String = "1") throws -> URL {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-phi-cycle-\(name)-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let url = dir.appendingPathComponent("LocalStore.sqlite")
+            var db: OpaquePointer?
+            guard sqlite3_open(url.path, &db) == SQLITE_OK else {
+                sqlite3_close(db)
+                throw ImportError.unreadableSpaces("Phi")
+            }
+            defer { sqlite3_close(db) }
+            let pk = primaryKey ? "INTEGER PRIMARY KEY" : "INTEGER"
+            let sql = """
+                CREATE TABLE ZSPACEMODEL (Z_PK INTEGER PRIMARY KEY, ZSORTORDER INTEGER, ZBOOKMARKROOT INTEGER, ZCOLORHEX VARCHAR, ZICONNAME VARCHAR, ZNAME VARCHAR, ZPROFILEID VARCHAR, ZSPACEID VARCHAR);
+                CREATE TABLE ZTABDATAMODEL (Z_PK \(pk), ZINDEX INTEGER, ZTYPE INTEGER, ZPARENT INTEGER, ZISPINNEDTABDORMANT INTEGER, ZCREATEDDATE TIMESTAMP, ZOVERRIDETITLE VARCHAR, ZPROFILEID VARCHAR, ZSECONDARYTITLE VARCHAR, ZSECONDARYURL VARCHAR, ZSPACEID VARCHAR, ZSPLITEXTRAPANES VARCHAR, ZTITLE VARCHAR, ZURL VARCHAR);
+                INSERT INTO ZSPACEMODEL (Z_PK, ZSORTORDER, ZBOOKMARKROOT, ZCOLORHEX, ZICONNAME, ZNAME, ZPROFILEID, ZSPACEID) VALUES (1, 0, \(bookmarkRoot), '#3A6FF8', '', 'Cycles', 'Default', 'space-1');
+                \(tabRows)
+                """
+            let rc = sqlite3_exec(db, sql, nil, nil, nil)
+            let msg = rc == SQLITE_OK ? "" : String(cString: sqlite3_errmsg(db))
+            expect(rc == SQLITE_OK, "fixture \(name) SQL succeeds: \(msg)")
+            return url
+        }
+
+        func folderTitlesAndURLs(_ items: [ImportedItem]) -> [String] {
+            items.map { item in
+                if item.isFolder {
+                    return "folder \(item.pageTitle)[\(folderTitlesAndURLs(item.children).joined(separator: ","))]"
+                }
+                return item.url ?? ""
+            }
+        }
+
+        // 1. root -> root (with valid sibling bookmark and nested folder)
+        let rootSelf = try makeStore(name: "root-self", tabRows: """
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (1, 0, 3, 1, 'space-1', 'Root');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (2, 1, 2, 1, 'space-1', 'OK', 'https://ok.example/');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (3, 2, 3, 1, 'space-1', 'Good');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (4, 0, 2, 3, 'space-1', 'Good Page', 'https://good.example/');
+            """)
+        defer { try? FileManager.default.removeItem(at: rootSelf.deletingLastPathComponent()) }
+        let rootSelfPlan = try PhiImporter.plan(store: rootSelf)
+        expect(rootSelfPlan.spaces.count == 1, "root -> root keeps the space")
+        expect(folderTitlesAndURLs(rootSelfPlan.spaces[0].pinned) == ["https://ok.example/", "folder Good[https://good.example/]"],
+               "root -> root skips re-entering root and keeps valid siblings: \(folderTitlesAndURLs(rootSelfPlan.spaces[0].pinned))")
+
+        // 2. root -> A -> root (with bookmark inside A and sibling under root)
+        let rootCycle = try makeStore(name: "root-a-root", tabRows: """
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (1, 0, 3, 2, 'space-1', 'Root');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (2, 0, 3, 1, 'space-1', 'A');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (3, 1, 2, 2, 'space-1', 'Inside A', 'https://inside-a.example/');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (4, 1, 2, 1, 'space-1', 'Sibling', 'https://sibling.example/');
+            """)
+        defer { try? FileManager.default.removeItem(at: rootCycle.deletingLastPathComponent()) }
+        let rootCyclePlan = try PhiImporter.plan(store: rootCycle)
+        expect(folderTitlesAndURLs(rootCyclePlan.spaces[0].pinned) == ["folder A[https://inside-a.example/]", "https://sibling.example/"],
+               "root -> A -> root breaks the cycle without re-entering root: \(folderTitlesAndURLs(rootCyclePlan.spaces[0].pinned))")
+
+        // 3. root -> A -> B -> A via root = A (valid schema: B.parent = A, A.parent = B)
+        let mutualRoot = try makeStore(name: "mutual-root", tabRows: """
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (2, 0, 3, 3, 'space-1', 'A');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (3, 0, 3, 2, 'space-1', 'B');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (4, 1, 2, 3, 'space-1', 'Inside B', 'https://inside-b.example/');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (5, 1, 2, 2, 'space-1', 'Sibling', 'https://sibling.example/');
+            """, bookmarkRoot: "2")
+        defer { try? FileManager.default.removeItem(at: mutualRoot.deletingLastPathComponent()) }
+        let mutualRootPlan = try PhiImporter.plan(store: mutualRoot)
+        expect(folderTitlesAndURLs(mutualRootPlan.spaces[0].pinned) == ["folder B[https://inside-b.example/]", "https://sibling.example/"],
+               "mutual cycle through root breaks cleanly: \(folderTitlesAndURLs(mutualRootPlan.spaces[0].pinned))")
+
+        // 4. root -> A -> A (self-parent cycle under a separate root in a damaged table with duplicate Z_PK)
+        let selfNested = try makeStore(name: "root-a-a", primaryKey: false, tabRows: """
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (1, 0, 3, NULL, 'space-1', 'Root');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (2, 0, 3, 1, 'space-1', 'A');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (2, 0, 3, 2, 'space-1', 'A');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (3, 1, 2, 2, 'space-1', 'Inside A', 'https://inside-a.example/');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (4, 1, 2, 1, 'space-1', 'Sibling', 'https://sibling.example/');
+            """)
+        defer { try? FileManager.default.removeItem(at: selfNested.deletingLastPathComponent()) }
+        let selfNestedPlan = try PhiImporter.plan(store: selfNested)
+        expect(folderTitlesAndURLs(selfNestedPlan.spaces[0].pinned) == ["folder A[https://inside-a.example/]", "https://sibling.example/"],
+               "root -> A -> A stops on repeated folder id and keeps bookmarks: \(folderTitlesAndURLs(selfNestedPlan.spaces[0].pinned))")
+
+        // 5. root -> A -> B -> A (mutual cycle under a separate root in a damaged table with duplicate Z_PK)
+        let mutualNested = try makeStore(name: "root-a-b-a", primaryKey: false, tabRows: """
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (1, 0, 3, NULL, 'space-1', 'Root');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (2, 0, 3, 1, 'space-1', 'A');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (3, 0, 3, 2, 'space-1', 'B');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE) VALUES (2, 0, 3, 3, 'space-1', 'A');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (4, 1, 2, 2, 'space-1', 'Inside A', 'https://inside-a.example/');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (5, 1, 2, 3, 'space-1', 'Inside B', 'https://inside-b.example/');
+            INSERT INTO ZTABDATAMODEL (Z_PK, ZINDEX, ZTYPE, ZPARENT, ZSPACEID, ZTITLE, ZURL) VALUES (6, 1, 2, 1, 'space-1', 'Sibling', 'https://sibling.example/');
+            """)
+        defer { try? FileManager.default.removeItem(at: mutualNested.deletingLastPathComponent()) }
+        let mutualNestedPlan = try PhiImporter.plan(store: mutualNested)
+        expect(folderTitlesAndURLs(mutualNestedPlan.spaces[0].pinned) == ["folder A[folder B[https://inside-b.example/],https://inside-a.example/]", "https://sibling.example/"],
+               "root -> A -> B -> A breaks the cycle and keeps non-cyclic items: \(folderTitlesAndURLs(mutualNestedPlan.spaces[0].pinned))")
+
+        // Verify applying the imported plan preserves sidebar integrity.
+        let store = AppComposition(clock: ManualScheduler()).store
+        let result = store.apply(mutualNestedPlan, includeArchive: false, includeSettings: false)
+        expect(result.spaces == 1 && result.folders == 2, "applying cyclic-guarded plan imports space and two folders")
         expect(store.integrityProblems().isEmpty, "the imported sidebar is sound")
         for id in result.spaceIDs { store.deleteSpace(id) }
     }
