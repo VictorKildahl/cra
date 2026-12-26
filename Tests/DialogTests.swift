@@ -106,6 +106,7 @@ enum DialogTests {
         checkShareWarning(over: parent)
         checkExtensionInstallSheet(over: parent)
         checkPasswordSaveSheet(over: parent)
+        checkPasswordSaveSheetOnChildPanel(over: parent)
 
         let confirmation = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel])
         RunLoop.current.perform(inModes: [.modalPanel]) {
@@ -529,6 +530,34 @@ enum DialogTests {
         _ = prompts.offer(PasswordSavePrompt(host: "a.test"), over: other) { answers.append($0) }
         other.close()
         expect(answers == [.save, .notNow, .never, .dismissed, .dismissed], "closing the window under the sheet is no answer, once")
+    }
+
+    @MainActor
+    private static func checkPasswordSaveSheetOnChildPanel(over host: NSWindow) {
+        let child = NSPanel(contentRect: NSRect(x: -9900, y: -9900, width: 420, height: 320),
+                            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        child.isReleasedWhenClosed = false
+        host.addChildWindow(child, ordered: .above)
+        defer { host.removeChildWindow(child); child.close() }
+        let prompts = PasswordSavePrompts()
+        var firstAnswers: [PasswordSavePrompt.Answer] = [], childAnswers: [PasswordSavePrompt.Answer] = []
+        guard let first = prompts.offer(PasswordSavePrompt(host: "first.test"), over: host, answer: { firstAnswers.append($0) }) else {
+            fatalError("a save prompt on the host shows Cra's sheet")
+        }
+        let firstSheet = sheet(over: host)
+        expect(child.attachedSheet == nil && DialogPanel.host(for: child) === host, "a child panel has no sheet of its own")
+        expect(prompts.offer(PasswordSavePrompt(host: "second.test"), over: child, answer: { childAnswers.append($0) }) == nil,
+               "a child panel leaves the prompt to Chromium when its host already has a sheet")
+        expect(childAnswers.isEmpty && prompts.readout().contains("first.test") && host.attachedSheet === firstSheet,
+               "declining a child panel prompt neither answers it nor clobbers the host's sheet")
+        first.close()
+        expect(firstAnswers == [.dismissed] && host.attachedSheet == nil, "the host's sheet still closes once")
+        guard let overChild = prompts.offer(PasswordSavePrompt(host: "child.test"), over: child, answer: { childAnswers.append($0) }) else {
+            fatalError("a child panel whose host has no sheet can present a save prompt")
+        }
+        expect(sheet(over: host).sheetParent === host, "the child panel's prompt hangs on its host")
+        overChild.close()
+        expect(childAnswers == [.dismissed] && host.attachedSheet == nil, "closing it answers once")
     }
 
     // promise: #2320
