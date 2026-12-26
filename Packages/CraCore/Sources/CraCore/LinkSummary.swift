@@ -235,7 +235,7 @@ public enum LinkSummaryContent {
         var body = rawBody
         // Prefer the article when the page marks one: navigation and footers say little.
         for tag in [articleTag, mainTag] {
-            if let slice = extractElement(named: tag, from: body) {
+            if let slice = extractElements(named: tag, from: body) {
                 body = slice
                 break
             }
@@ -456,6 +456,8 @@ public enum LinkSummaryContent {
         var out: [UInt8] = []
         out.reserveCapacity(source.count)
         var headEnd: Int?
+        // Once a title has no end, no later one has: looking again for each would be quadratic.
+        var titlesClose = true
         var i = bytes.startIndex
         while i < bytes.endIndex {
             let b = bytes[i]
@@ -503,9 +505,11 @@ public enum LinkSummaryContent {
             } else if equalsASCII(name, templateTag) {
                 out.append(space)
                 i = skipNestedElement(bytes, from: tagEnd, name: templateTag)
-            } else if equalsASCII(name, titleTag), let close = findRawTextClose(bytes, from: tagEnd, name: titleTag) {
-                out.append(contentsOf: bytes[i..<close.end])
-                i = close.end
+            } else if titlesClose, equalsASCII(name, titleTag) {
+                let end = findRawTextClose(bytes, from: tagEnd, name: titleTag)?.end
+                titlesClose = end != nil
+                out.append(contentsOf: bytes[i..<(end ?? tagEnd)])
+                i = end ?? tagEnd
             } else {
                 out.append(contentsOf: bytes[i..<tagEnd])
                 i = tagEnd
@@ -531,7 +535,8 @@ public enum LinkSummaryContent {
             }
             let (name, nameEnd) = readTagName(head, from: i + 1)
             guard let tagEnd = scanTag(head, from: nameEnd).end else { return nil }
-            if equalsASCII(name, titleTag), let close = findRawTextClose(head, from: tagEnd, name: titleTag) {
+            if equalsASCII(name, titleTag) {
+                guard let close = findRawTextClose(head, from: tagEnd, name: titleTag) else { return nil }
                 let clean = cleanHTMLText(String(decoding: head[tagEnd..<close.start], as: UTF8.self))
                 return clean.isEmpty ? nil : clean
             }
@@ -570,35 +575,30 @@ public enum LinkSummaryContent {
         names.lazy.compactMap { found[$0] }.first { !$0.isEmpty }
     }
 
-    private static func extractElement(named target: [UInt8], from bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {
+    /// From the first `target` element's start to the last one's end: a front page or a feed marks every card
+    /// as an article, and only the first would say little about the page.
+    private static func extractElements(named target: [UInt8], from bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {
         var i = bytes.startIndex
         var start: Int?
-        var depth = 0
+        var lastEnd: Int?
         while i < bytes.endIndex {
-            guard bytes[i] == lessThan else { i += 1; continue }
-            if i + 1 < bytes.endIndex, bytes[i + 1] == slash {
-                let (name, nameEnd) = readTagName(bytes, from: i + 2)
-                guard let end = scanTag(bytes, from: nameEnd).end else { return nil }
-                if equalsASCII(name, target), depth > 0 {
-                    depth -= 1
-                    if depth == 0, let start {
-                        return bytes[start..<end]
-                    }
-                }
-                i = end
-                continue
-            }
-            guard i + 1 < bytes.endIndex, isASCIIAlpha(bytes[i + 1]) else { i += 1; continue }
-            let (name, nameEnd) = readTagName(bytes, from: i + 1)
+            guard bytes[i] == lessThan, i + 1 < bytes.endIndex else { i += 1; continue }
+            let closing = bytes[i + 1] == slash
+            guard closing || isASCIIAlpha(bytes[i + 1]) else { i += 1; continue }
+            let (name, nameEnd) = readTagName(bytes, from: i + (closing ? 2 : 1))
             let tag = scanTag(bytes, from: nameEnd)
-            guard let tagEnd = tag.end else { return nil }
-            if equalsASCII(name, target), !tag.selfClosing {
-                if depth == 0 { start = i }
-                depth += 1
+            guard let tagEnd = tag.end else { break }
+            if equalsASCII(name, target) {
+                if closing {
+                    if start != nil { lastEnd = tagEnd }
+                } else if start == nil, !tag.selfClosing {
+                    start = i
+                }
             }
             i = tagEnd
         }
-        return nil
+        guard let start, let lastEnd else { return nil }
+        return bytes[start..<lastEnd]
     }
 
     private static func stripTags(_ bytes: ArraySlice<UInt8>) -> String {

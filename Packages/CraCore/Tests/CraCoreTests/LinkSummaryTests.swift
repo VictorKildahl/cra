@@ -273,8 +273,6 @@ struct LinkSummaryTests {
         let nestedArticle = "<body><article>Outer <article>Inner</article> Tail.</article><footer>Footer</footer></body>"
         #expect(LinkSummaryContent.extractText(from: nestedArticle).bodyText == "Outer Inner Tail.")
 
-        let siblingArticles = "<body><article>First.</article><footer>Skip footer.</footer><article>Second.</article></body>"
-        #expect(LinkSummaryContent.extractText(from: siblingArticles).bodyText == "First.")
 
         #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><script>unclosed secret").bodyText == "Before.")
         #expect(LinkSummaryContent.extractText(from: "<body><p>Before.</p><!-- unclosed comment").bodyText == "Before.")
@@ -299,6 +297,25 @@ struct LinkSummaryTests {
 
         let doctypeAndLessThan = "<!DOCTYPE html><body><p>2 < 3</p></body>"
         #expect(LinkSummaryContent.extractText(from: doctypeAndLessThan).bodyText == "2 < 3")
+    }
+
+    /// A front page or a feed marks every card as an article: the text runs from the first to the last, not only the first card.
+    @Test func aPageOfSeveralArticlesKeepsThemAll() {
+        let feed = "<body><nav>Nav</nav><article>First.</article><h2>More</h2><article>Second.</article><footer>Footer</footer><script>\"</article>\"</script></body>"
+        #expect(LinkSummaryContent.extractText(from: feed).bodyText == "First. More Second.")
+
+        let lastUnclosed = "<body><article>First.</article><article>Second.</article><footer>Footer</footer><article>Cut off"
+        #expect(LinkSummaryContent.extractText(from: lastUnclosed).bodyText == "First. Second.")
+
+        let innerUnclosed = "<body><article>Outer <article>Inner</article><footer>Footer</footer></body>"
+        #expect(LinkSummaryContent.extractText(from: innerUnclosed).bodyText == "Outer Inner")
+    }
+
+    /// Looking for each title's end again made a page of unclosed titles take seconds.
+    @Test(.timeLimit(.minutes(1))) func unclosedTitlesTakeOnePass() {
+        let titles = String(repeating: "<title>", count: 57_000)
+        #expect(LinkSummaryContent.extractText(from: titles).title == nil)
+        #expect(LinkSummaryContent.extractText(from: "<head>" + titles + "</head><body>Body.</body>").bodyText == "Body.")
     }
 
     @Test func extractTextHandlesAdversarialLargeHTMLQuickly() {
