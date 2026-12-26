@@ -2253,6 +2253,19 @@ try:
     for spawned_id in bg_spawned:
         value(client.tool("tab_close", tabId=spawned_id))
     value(client.tool("tab_close", tabId=bg_popup))
+
+    # A windowless tab the setting shows in the sidebar may download, and still may after it slept and woke.
+    set_shows_work("behind")
+    shown_download = value(client.tool("tab_open", url=url + "/index.html?shown-download", windowless=True))["tabId"]
+    def shown_download_ends():
+        started = value(client.tool("page_download", tabId=shown_download, url=url + "/api/binary"))["downloadId"]
+        return eventually(lambda: next((s for s in [value(client.tool("download_status", tabId=shown_download, downloadId=started))["status"]]
+                                        if s != "in_progress"), None))
+    check("a windowless tab shown in the sidebar downloads", shown_download_ends() == "completed")
+    value(client.tool("tab_update", tabId=shown_download, sleep=True))
+    check("the shown tab is asleep", not next(t for t in value(client.tool("tabs_list")) if t["id"] == shown_download)["loaded"])
+    check("it downloads again after it slept", shown_download_ends() == "completed")
+    value(client.tool("tab_close", tabId=shown_download))
     set_shows_work("off")
 
     before = activations()

@@ -1421,7 +1421,10 @@ extension MCPServer {
                                 guard transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached. Close an existing transfer tab first.") }
                             }
                             let helper = CraBrowser(agentURL: "about:blank", profilePath: browser.profilePath)
-                            guard await self.waitUntil({ helper.isCreated }, whileActive: { !helper.isClosed && canContinue() }),
+                            // Its own blank page first: a download started before that commits loses its page, so its end
+                            // was reported to the user's page and the agent's download never finished.
+                            guard await self.waitUntil({ helper.isCreated && helper.hasCommittedLoad && !helper.isLoading },
+                                                       whileActive: { !helper.isClosed && canContinue() }),
                                   helper.isCreated, !helper.isClosed, canContinue() else {
                                 helper.close()
                                 throw MCPCDP.Failure(message: "The download helper page didn't start in time. Try again.", code: .timedOut)
@@ -2741,7 +2744,6 @@ extension MCPServer {
                 ?? app.mainWindows.first { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }
             if sleep {
                 transfers.removeValue(forKey: id)?.close()
-                shownWindowlessTabs.removeValue(forKey: id)
                 if let page = pages.removeValue(forKey: id) { page.detach() }
                 window?.browsers.unload(id); detachTabForHeaders(id); done.append("asleep")
             } else {
