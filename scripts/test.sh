@@ -163,6 +163,7 @@ if [ "${1:-}" != core ]; then
   suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
+  suite "MCP agent installer" scripts/test-mcp-agent-installer.sh
   suite "MCP REPL host" scripts/test-mcp-repl-host.sh
   suite "MCP handoff service" scripts/test-mcp-handoff.sh
   suite "Agent cursor leaves with its tab (#2213)" scripts/test-agent-cursor.sh
