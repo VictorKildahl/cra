@@ -47,3 +47,4 @@
 ^Packages/CraCore/Sources/CraCore/HeadlessLaunch\.swift	headless-launch,no-first-run-skips-onboarding
 ^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks
 ^(Sources/Cra/UI/Settings/Settings(Kit|WindowController)|Packages/CraCore/Sources/CraCore/SettingsTab)\.swift	settings-window,settings-layout
+^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
