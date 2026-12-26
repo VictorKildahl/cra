@@ -39,6 +39,22 @@ struct BoostZapTests {
                 "the page answers: nothing that closes the rule or opens a block gets into the boost")
     }
 
+    @Test func rejectsCSSCommentOpenersFromThePage() {
+        #expect(BoostZap.parseTaken(##"["#a","#ad/*","/*","/* comment */ .x","a[title=\"x/*y\"]",".b"]"##) == ["#a", ".b"],
+                "an unclosed /* would comment out later zapped selectors and user CSS")
+        #expect(BoostZap.parseTaken(##"["a[href=\"/foo\"]","div > *","a[href=\"https://example.com\"]"]"##) ==
+                ["a[href=\"/foo\"]", "div > *", "a[href=\"https://example.com\"]"])
+        #expect(!BoostZap.isPlainSelector("#ad/*"))
+        #expect(BoostZap.isPlainSelector("a[href=\"/foo\"]"))
+        #expect(BoostZap.isPlainSelector("div > *"))
+
+        var b = Boost(host: "example.com")
+        b.css = "body { color: red }"
+        for s in BoostZap.parseTaken(##"["#ad/*",".promo"]"##) { b.zap(s) }
+        #expect(b.stylesheet == ".promo { display: none !important; }\nbody { color: red }",
+                "an unclosed comment from the page must not swallow later zapped selectors or user CSS")
+    }
+
     @Test func thePopoverSaysWhatArcSays() {
         #expect([BoostZap.zapThis, BoostZap.zapRelated, BoostZap.cancel] == ["Zap this", "Zap all related elements", "Cancel"])
         #expect(BoostZap.script.contains("Zap this") && BoostZap.script.contains("Zap all related elements"))
