@@ -1,0 +1,73 @@
+# promise: #2809
+# A key a page in Safari's engine hears but doesn't cancel, as Netflix's player does with Space: WebKit hands it back,
+# and it went on to the window, where nothing takes it and macOS plays its alert sound. The page keeps hearing every
+# key once, and none ends in the sound, as on a Chromium page.
+budget rss=1200 stalls50=60
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "peekInEveryTab": true}
+cra://open?url=${WEBKIT}/page.html?n=keys
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.heard=[];addEventListener('keydown',e=>heard.push(e.code));document.body.style.overflow='hidden';'page listens'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"page listens"
+cra://debug?unusedKeys=start
+expect-log unused keys start: 0
+
+# Space, twice in a row, then a letter.
+cra://debug?key=%20,49,0&page=1&app=1
+cra://debug?key=%20,49,0&page=1&app=1
+cra://debug?key=k,40,0&page=1&app=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'heard '+heard.join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"heard Space,Space,KeyK"
+cra://debug?unusedKeys=plain
+expect-log unused keys plain: 0
+
+# A down arrow and ⌃⌥⌘K, which AppKit offers around as shortcuts first.
+cra://debug?key=%EF%9C%81,125,10485760&page=1&app=1
+cra://debug?key=k,40,1835008&page=1&app=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'then '+heard.join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"then Space,Space,KeyK,ArrowDown,KeyK"
+cra://debug?unusedKeys=shortcuts
+expect-log unused keys shortcuts: 0
+
+# Typing in a field of the page still types.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.body.insertAdjacentHTML('beforeend','<input id=note>');document.getElementById('note').focus();'field focused'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"field focused"
+cra://debug?key=h,4,0&page=1&app=1
+cra://debug?key=%20,49,0&page=1&app=1
+cra://debug?key=i,34,0&page=1&app=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'typed ['+document.getElementById('note').value+']'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"typed \[h i\]"
+
+# Esc.
+cra://debug?key=%1B,53,0&page=1&app=1
+wait 1
+cra://debug?unusedKeys=esc
+expect-log unused keys esc: 0
+
+# Esc that a Peek's page left alone closes the Peek, as a Chromium page's does: it never got back to Cra.
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${WEBKIT}/page.html?n=peek'))","userGesture":true}
+expect-log peek: from
+expect-log GET /page\.html\?n=peek
+until-log cra://debug?littleWindows=open little windows open: listed=1
+wait 1
+cra://debug?key=%1B,53,0&page=1&target=little&app=1
+until-log cra://debug?littleWindows=closed little windows closed: listed=0
+cra://debug?unusedKeys=peek
+expect-log unused keys peek: 0
+
+# With the Library open and the page holding the keys, Esc is the page's and the Library stays, as beside a Chromium
+# page and in Arc: the press handed back used to go on to the window, which closed it.
+cra://open?url=${WEBKIT}/page.html?n=library
+expect-log GET /page\.html\?n=library
+wait 1
+cra://action/viewDownloads
+until-log cra://debug?libraryShown=open library shown open: downloads
+cra://debug?key=%1B,53,0&page=1&app=1
+wait 2
+reject-log library escape on downloads

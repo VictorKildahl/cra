@@ -1,0 +1,28 @@
+# promise: #2809
+# A video in WebKit's own full screen keeps macOS's way out: Esc that the page left alone goes on to WebKit's window,
+# which leaves full screen, while every other key the page left alone ends at Cra without the alert sound
+# (webkit-unused-keys-silent has a page in its tab). The decision is ReturnedPageKeyTests.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/media.html?n=esc
+expect-log loaded localhost \(HTTP 200\)
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.heard=[],addEventListener('keydown',e=>heard.push(e.code)),document.getElementById('player').requestFullscreen(),'enter')"}
+until-log cra://debug?webkitFullscreenBar=in webkit fullscreen bar in: own window=1 fullscreen=1
+cra://debug?unusedKeys=start
+expect-log unused keys start: 0
+cra://debug?key=k,40,0&page=1&app=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'heard '+heard.join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"heard KeyK"
+cra://debug?unusedKeys=fullscreen
+expect-log unused keys fullscreen: 0
+
+cra://debug?key=%1B,53,0&page=1&app=1
+until-log cra://debug?webkitFullscreenBar=out webkit fullscreen bar out: own window=0 fullscreen=0
+reject-log fault:
