@@ -666,10 +666,17 @@ try:
                                          "params": {"name": name, "arguments": arguments}}).encode() + b"\n")
         cli.proc.stdin.flush()
         return req_id
+    early = bytearray()
     def read_one_reply(cli, timeout=15):
-        assert select.select([cli.proc.stdout], [], [], timeout)[0], "MCP response timeout"
-        line = cli.proc.stdout.readline()
-        assert line, "MCP connection closed"
+        # Replies to calls sent together can arrive together. A buffered readline would keep the second one, and select
+        # would then wait for a reply that is already here (#2768's CI run), so what comes after the first line is kept.
+        while b"\n" not in early:
+            assert select.select([cli.proc.stdout], [], [], timeout)[0], "MCP response timeout"
+            data = os.read(cli.proc.stdout.fileno(), 65536)
+            assert data, "MCP connection closed"
+            early.extend(data)
+        line, _, rest = bytes(early).partition(b"\n")
+        early[:] = rest
         return json.loads(line)
     in_flight_batch_id = send_tool_async(client, "page_batch", {"tabId": handoff_batch_tab, "steps": [
         {"tool": "page_evaluate", "arguments": {"expression": "fetch('/batch-hold').then(r => r.text())"}},
