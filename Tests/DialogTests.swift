@@ -23,6 +23,7 @@ enum DialogTests {
         if let directory = ProcessInfo.processInfo.environment["CRA_DIALOG_SNAPSHOTS"] { try snapshots(in: directory) }
         checkEaselDeletion()
         checkArchiveClearing()
+        checkLocalizedButtonRow()
         checkKeyBadges()
         checkReturnGlyphAtEveryScale()
         checkLightSheet()
@@ -212,6 +213,17 @@ enum DialogTests {
             expect(window.handleKey?(key(code, window: window)) == true, "Easel deletion handles Return, Escape and keypad Enter")
             expect(window.isDismissing, "a keyboard choice closes the dialog")
         }
+    }
+
+    @MainActor
+    private static func checkLocalizedButtonRow() {
+        let dialog = AppDialog(title: "Quitter Cra ?", actions: [
+            DialogAction("Quitter"), DialogAction("Annuler", role: .cancel),
+            DialogAction("Quitter et ne plus demander", role: .secondary)
+        ], icon: .application, buttonSpacing: 45.5)
+        let window = dialog.prepareWindow()
+        defer { window.close() }
+        expect((window.contentView?.bounds.width ?? 0) > dialog.width, "the French quit buttons widen the card to keep their margins")
     }
 
     // promise: #876

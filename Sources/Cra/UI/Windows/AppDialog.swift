@@ -295,7 +295,7 @@ private struct AppDialogView: View {
         .padding(.horizontal, dialog.inset)
         .padding(.top, dialog.top)
         .padding(.bottom, 28)
-        .frame(width: dialog.width)
+        .frame(minWidth: dialog.width, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .modifier(DialogSurface(cornerRadius: 16))
         .environment(\.dialogPalette, dialog.palette)
