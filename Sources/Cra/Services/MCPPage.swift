@@ -1732,7 +1732,6 @@ final class MCPPage {
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
     private static let skippedRoles: Set<String> = ["InlineTextBox", "generic", "none"]
     private static let skippedChildRoles: Set<String> = ["InlineTextBox", "generic", "none", "RootWebArea"]
-    private static let keptProperties: Set<String> = ["checked", "selected", "expanded", "disabled", "focused", "required", "level"]
     private static let nonRefRoles: Set<String> = ["StaticText", "LineBreak"]
 
     private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false, since: String? = nil) async throws -> [String: Any] {
@@ -2002,8 +2001,11 @@ final class MCPPage {
                         var row: [String: Any] = ["role": role, "name": label]
                         if depth > 0 { row["frame"] = depth }
                         for property in node["properties"] as? [[String: Any]] ?? [] {
-                            if let key = property["name"] as? String, Self.keptProperties.contains(key),
-                               let value = (property["value"] as? [String: Any])?["value"] { row[key] = value }
+                            if let key = property["name"] as? String,
+                               let rawValue = (property["value"] as? [String: Any])?["value"],
+                               let normalized = MCPSnapshotProperties.normalizedValue(forProperty: key, rawValue: rawValue) {
+                                row[key] = normalized
+                            }
                         }
                         if !Self.nonRefRoles.contains(role), let backend, let ref = references.reference(node: backend, document: document) {
                             row["ref"] = ref
@@ -2085,8 +2087,7 @@ final class MCPPage {
     static func elements(_ rows: [[String: Any]]) -> [MCPChanges.Element] {
         rows.compactMap { row in
             guard let ref = row["ref"] as? String, let role = row["role"] as? String, role != "RootWebArea" else { return nil }
-            let state = ["checked", "selected", "expanded", "disabled", "focused", "required"].compactMap { key in
-                row[key].map { "\(key)=\($0)" } }.joined(separator: ", ")
+            let state = MCPSnapshotProperties.stateString(for: row)
             return MCPChanges.Element(ref: ref, role: role, name: row["name"] as? String ?? "", state: state)
         }
     }
