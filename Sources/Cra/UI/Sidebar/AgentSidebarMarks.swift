@@ -369,6 +369,8 @@ final class AgentCardView: NSView, NowPlayingCard {
     // so a click there opened nothing, and an untaken press could drag the window instead (Victor, 5 Dec).
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
     override var mouseDownCanMoveWindow: Bool { false }
+    // A scenario's click: its copy stays behind the other apps' windows, where a first click only activates.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event.map(TestGesture.posted) == true }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
