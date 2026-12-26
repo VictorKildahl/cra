@@ -52,8 +52,18 @@ final class LiveFolderManager {
         var groups: [String]
     }
 
+    @MainActor
+    private final class RefreshState {
+        var waiters: [UUID: SidebarStore.LiveRequestContext]
+        var abortedByStaleWaiters = false
+
+        init(id: UUID, context: SidebarStore.LiveRequestContext) {
+            waiters = [id: context]
+        }
+    }
+
     /// Deduplicates concurrent refreshes for folders sharing the same plugin, profile, settings, filters and state.
-    @ObservationIgnored private var inFlightRefreshes: [RefreshKey: Task<LiveFolderPluginSnapshot, Error>] = [:]
+    @ObservationIgnored private var inFlightRefreshes: [RefreshKey: (state: RefreshState, task: Task<LiveFolderPluginSnapshot, Error>)] = [:]
 
     /// Consecutive unchanged retry count per folder for exponential backoff on persistent SSO/error retries.
     @ObservationIgnored private var consecutiveRetries: [UUID: Int] = [:]
@@ -333,33 +343,64 @@ extension LiveFolderManager {
                         current.plugin?.detailLabel = metadata.detailLabel
                     }
                 }
+                let refreshState: RefreshState
                 let snapshotTask: Task<LiveFolderPluginSnapshot, Error>
-                if !force, let existing = inFlightRefreshes[key] {
-                    snapshotTask = existing
+                if !force, let existing = inFlightRefreshes[key], !existing.state.abortedByStaleWaiters {
+                    existing.state.waiters[id] = context
+                    refreshState = existing.state
+                    snapshotTask = existing.task
                 } else {
-                    let task = Task<LiveFolderPluginSnapshot, Error> {
+                    let created = RefreshState(id: id, context: context)
+                    let task = Task<LiveFolderPluginSnapshot, Error> { [weak manager = self] in
+                        defer {
+                            if let manager, manager.inFlightRefreshes[key]?.state === created {
+                                manager.inFlightRefreshes[key] = nil
+                            }
+                        }
                         var input = try JSONSerialization.jsonObject(with: JSONEncoder().encode(configuration)) as! [String: Any]
                         input["groups"] = groups
                         let data = try await LiveFolderPluginStore.shared.invoke(entry.package, method: "refresh",
                             input: JSONSerialization.data(withJSONObject: input),
                             origins: LiveFolderPluginStore.shared.origins(configuration, entry.package), profile: profile,
-                            isCurrent: { store.liveRequestContext(id) == context })
+                            isCurrent: { [weak manager] in
+                                guard let manager else {
+                                    created.abortedByStaleWaiters = true
+                                    return false
+                                }
+                                let current = created.waiters.contains { waiterID, waiterContext in
+                                    manager.waiterIsCurrent(waiterID, context: waiterContext)
+                                }
+                                if !current {
+                                    created.abortedByStaleWaiters = true
+                                    if manager.inFlightRefreshes[key]?.state === created {
+                                        manager.inFlightRefreshes[key] = nil
+                                    }
+                                }
+                                return current
+                            })
                         let decoder = JSONDecoder()
                         decoder.dateDecodingStrategy = .secondsSince1970
                         let decoded = try decoder.decode(LiveFolderPluginSnapshot.self, from: data)
                         try decoded.validate()
                         return decoded
                     }
-                    inFlightRefreshes[key] = task
+                    inFlightRefreshes[key] = (created, task)
+                    refreshState = created
                     snapshotTask = task
                 }
                 let snapshot: LiveFolderPluginSnapshot
                 do {
                     snapshot = try await snapshotTask.value
-                    if inFlightRefreshes[key] == snapshotTask { inFlightRefreshes[key] = nil }
                 } catch {
-                    if inFlightRefreshes[key] == snapshotTask { inFlightRefreshes[key] = nil }
+                    if refreshState.abortedByStaleWaiters {
+                        handleAbortedRefresh(id, context: context)
+                        return
+                    }
                     throw error
+                }
+                if refreshState.abortedByStaleWaiters {
+                    handleAbortedRefresh(id, context: context)
+                    return
                 }
                 guard acceptsResponse(id, context: context) else { return }
                 repositories[id] = store.liveRepositories(id, fetched: snapshot.items.compactMap(\.group))
@@ -415,6 +456,23 @@ extension LiveFolderManager {
         let message = error.localizedDescription
         diagnostics[folder] = message
         CraLog.note("live folder \(folder.uuidString.prefix(8)): \(message)")
+    }
+
+    private func waiterIsCurrent(_ id: UUID, context: SidebarStore.LiveRequestContext) -> Bool {
+        guard let current = store?.liveRequestContext(id), current == context else { return false }
+        if let plugin = current.plugin,
+           !LiveFolderPluginStore.shared.isEnabled(plugin.id) || LiveFolderPluginStore.shared.entries[plugin.id] == nil {
+            return false
+        }
+        return true
+    }
+
+    private func handleAbortedRefresh(_ id: UUID, context: SidebarStore.LiveRequestContext) {
+        if waiterIsCurrent(id, context: context) {
+            pendingRefresh.insert(id)
+        } else {
+            _ = acceptsResponse(id, context: context)
+        }
     }
 
     private func acceptsResponse(_ id: UUID, context: SidebarStore.LiveRequestContext) -> Bool {
