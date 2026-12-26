@@ -423,7 +423,9 @@ extension MainWindowController {
             if selectedTab?.isEmptyTab == true, selectedTabID.flatMap({ store.splitContaining($0) }) != nil {
                 if store.restoreArchived(id, select: false) != nil { showPickedTab(id) }
             } else {
-                store.restoreArchived(id)
+                // Air Traffic Control names the place, as for the Library's Restore and a typed address (#2320).
+                let route = isStandalone ? (space: nil, opened: false) : app.routeArchived(id)
+                if !route.opened { store.restoreArchived(id, into: route.space) }
             }
         case .navigate:
             let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query,
