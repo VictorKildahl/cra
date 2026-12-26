@@ -220,66 +220,411 @@ public enum LinkSummaryContent {
 
     /// Title, meta description and visible text, from a page's HTML.
     public static func extractText(from html: String) -> Extracted {
-        let source = String(html.prefix(maxHTMLLength))
-        let headEnd = source.range(of: "</head>", options: [.caseInsensitive])
-        let head = headEnd.map { String(source[..<$0.lowerBound]) } ?? String(source.prefix(64_000))
+        let source = Array(html.prefix(maxHTMLLength).utf8)
+        // Strip comments and non-content elements in one left-to-right pass before splitting
+        // <head> or selecting <article>/<main>, so fake </head>, <meta>, <article>, or </article>
+        // inside comments/scripts/styles/templates/noscript/svg cannot distort extraction.
+        let (head, rawBody) = stripNonContentAndSplitHead(source)
 
-        var title: String?
-        if let r = head.range(of: "(?is)<title[^>]*>(.*?)</title>", options: .regularExpression) {
-            let tag = head[r]
-            if let open = tag.firstIndex(of: ">"), let close = tag.range(of: "</", options: .backwards) {
-                let clean = cleanHTMLText(String(tag[tag.index(after: open)..<close.lowerBound]))
-                if !clean.isEmpty { title = clean }
-            }
-        }
-        if title == nil { title = metaContent(in: head, names: ["og:title", "twitter:title"]) }
-        let description = metaContent(in: head, names: ["description", "og:description", "twitter:description"])
-        let image = metaContent(in: head, names: ["og:image", "og:image:url", "og:image:secure_url", "twitter:image"])
+        var title = extractTitle(in: head)
+        let meta = metaValues(in: head)
+        if title == nil { title = firstMeta(in: meta, names: ["og:title", "twitter:title"]) }
+        let description = firstMeta(in: meta, names: ["description", "og:description", "twitter:description"])
+        let image = firstMeta(in: meta, names: ["og:image", "og:image:url", "og:image:secure_url", "twitter:image"])
 
-        var body = headEnd.map { String(source[$0.upperBound...]) } ?? source
+        var body = rawBody
         // Prefer the article when the page marks one: navigation and footers say little.
-        for tag in ["article", "main"] {
-            if let r = body.range(of: "(?is)<\(tag)[\\s>].*</\(tag)>", options: .regularExpression) {
-                body = String(body[r])
+        for tag in [articleTag, mainTag] {
+            if let slice = extractElements(named: tag, from: body) {
+                body = slice
                 break
             }
         }
-        for pattern in ["(?is)<script[^>]*>.*?</script>", "(?is)<style[^>]*>.*?</style>", "(?is)<svg[^>]*>.*?</svg>",
-                        "(?is)<noscript[^>]*>.*?</noscript>", "(?is)<template[^>]*>.*?</template>", "(?s)<!--.*?-->"] {
-            body = body.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
-        }
-        body = body.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-        var text = cleanHTMLText(body)
+        var text = cleanHTMLText(stripTags(body))
         if text.count > maxContentLength { text = String(text.prefix(maxContentLength)) }
         return Extracted(title: title, description: description, bodyText: text, image: image)
     }
 
-    /// The content of the first `<meta>` whose name or property is one of `names`, in that order.
-    static func metaContent(in head: String, names: [String]) -> String? {
-        var found: [String: String] = [:]
-        var rest = head[...]
-        while let r = rest.range(of: "(?is)<meta\\b[^>]*>", options: .regularExpression) {
-            let tag = String(rest[r])
-            rest = rest[r.upperBound...]
-            guard let key = attribute("name", in: tag) ?? attribute("property", in: tag),
-                  let content = attribute("content", in: tag) else { continue }
-            let k = key.lowercased()
-            if found[k] == nil { found[k] = cleanHTMLText(content) }
-        }
-        return names.lazy.compactMap { found[$0] }.first { !$0.isEmpty }
+    private static let lessThan = UInt8(ascii: "<")
+    private static let greaterThan = UInt8(ascii: ">")
+    private static let slash = UInt8(ascii: "/")
+    private static let equals = UInt8(ascii: "=")
+    private static let doubleQuote = UInt8(ascii: "\"")
+    private static let singleQuote = UInt8(ascii: "'")
+    private static let space = UInt8(ascii: " ")
+    private static let bang = UInt8(ascii: "!")
+    private static let commentOpen = Array("<!--".utf8)
+    private static let commentClose = Array("-->".utf8)
+    private static let headTag = Array("head".utf8)
+    private static let titleTag = Array("title".utf8)
+    private static let scriptTag = Array("script".utf8)
+    private static let styleTag = Array("style".utf8)
+    private static let svgTag = Array("svg".utf8)
+    private static let noscriptTag = Array("noscript".utf8)
+    private static let templateTag = Array("template".utf8)
+    private static let metaTag = Array("meta".utf8)
+    private static let articleTag = Array("article".utf8)
+    private static let mainTag = Array("main".utf8)
+
+    private static func isASCIIWhitespace(_ b: UInt8) -> Bool {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x0C
     }
 
-    /// An attribute's value, quoted with " or ' (the other quote may appear inside it).
-    static func attribute(_ name: String, in tag: String) -> String? {
-        for q in ["\"", "'"] {
-            let pattern = "(?i)\\s\(name)\\s*=\\s*\(q)([^\(q)]*)\(q)"
-            if let r = tag.range(of: pattern, options: .regularExpression) {
-                let m = tag[r]
-                guard let open = m.firstIndex(of: Character(q)) else { continue }
-                return String(m[m.index(after: open)..<m.index(before: m.endIndex)])
+    private static func isASCIIAlpha(_ b: UInt8) -> Bool {
+        (0x41...0x5A).contains(b) || (0x61...0x7A).contains(b)
+    }
+
+    private static func asciiLower(_ b: UInt8) -> UInt8 {
+        (0x41...0x5A).contains(b) ? b + 32 : b
+    }
+
+    private static func asciiLowercased(_ s: String) -> String {
+        String(decoding: s.utf8.map(asciiLower), as: UTF8.self)
+    }
+
+    private static func isTagNameChar(_ b: UInt8) -> Bool {
+        isASCIIAlpha(b) || (0x30...0x39).contains(b) || b == UInt8(ascii: "-") || b == UInt8(ascii: "_") || b == UInt8(ascii: ":")
+    }
+
+    private static func isTagBoundary(_ b: UInt8) -> Bool {
+        isASCIIWhitespace(b) || b == greaterThan || b == slash
+    }
+
+    private static func readTagName(_ bytes: ArraySlice<UInt8>, from start: Int) -> (name: ArraySlice<UInt8>, end: Int) {
+        var i = start
+        while i < bytes.endIndex && isTagNameChar(bytes[i]) { i += 1 }
+        return (bytes[start..<i], i)
+    }
+
+    private static func equalsASCII(_ slice: ArraySlice<UInt8>, _ lowerLiteral: [UInt8]) -> Bool {
+        guard slice.count == lowerLiteral.count else { return false }
+        var i = slice.startIndex
+        for target in lowerLiteral {
+            if asciiLower(slice[i]) != target { return false }
+            i += 1
+        }
+        return true
+    }
+
+    private static func matchesASCII(_ bytes: ArraySlice<UInt8>, at start: Int, _ lowerLiteral: [UInt8]) -> Bool {
+        guard start + lowerLiteral.count <= bytes.endIndex else { return false }
+        for offset in 0..<lowerLiteral.count {
+            if asciiLower(bytes[start + offset]) != lowerLiteral[offset] { return false }
+        }
+        return true
+    }
+
+    private static func matchesExact(_ bytes: ArraySlice<UInt8>, at start: Int, _ literal: [UInt8]) -> Bool {
+        guard start + literal.count <= bytes.endIndex else { return false }
+        for offset in 0..<literal.count {
+            if bytes[start + offset] != literal[offset] { return false }
+        }
+        return true
+    }
+
+    private struct TagScan {
+        var end: Int?
+        var selfClosing = false
+        var attributes: [String: String] = [:]
+    }
+
+    /// Scans an opening or closing tag's attributes left-to-right until `>` outside quotes (or EOF).
+    /// Handles `"..."`, `'...'`, unquoted values, whitespace around `=`, boolean attributes,
+    /// `/` right after the tag name or before `>`, ASCII case-insensitivity, and first-wins.
+    /// Pass `collect: false` to skip `String` and dictionary allocations when only the end offset matters.
+    private static func scanTag(_ bytes: ArraySlice<UInt8>, from start: Int, collect: Bool = false) -> TagScan {
+        var attrs: [String: String] = [:]
+        var i = start
+        var selfClosing = false
+        while i < bytes.endIndex {
+            let b = bytes[i]
+            if isASCIIWhitespace(b) { i += 1; continue }
+            if b == slash { selfClosing = true; i += 1; continue }
+            if b == greaterThan { return TagScan(end: i + 1, selfClosing: selfClosing, attributes: attrs) }
+            selfClosing = false
+            let nameStart = i
+            while i < bytes.endIndex {
+                let c = bytes[i]
+                if isASCIIWhitespace(c) || c == equals || c == slash || c == greaterThan { break }
+                i += 1
+            }
+            let nameEnd = i
+            while i < bytes.endIndex && isASCIIWhitespace(bytes[i]) { i += 1 }
+            var value = ""
+            if i < bytes.endIndex, bytes[i] == equals {
+                i += 1
+                while i < bytes.endIndex && isASCIIWhitespace(bytes[i]) { i += 1 }
+                guard i < bytes.endIndex else { return TagScan(end: nil, selfClosing: selfClosing, attributes: attrs) }
+                let q = bytes[i]
+                if q == doubleQuote || q == singleQuote {
+                    i += 1
+                    let valStart = i
+                    while i < bytes.endIndex && bytes[i] != q { i += 1 }
+                    guard i < bytes.endIndex else { return TagScan(end: nil, selfClosing: selfClosing, attributes: attrs) }
+                    if collect { value = String(decoding: bytes[valStart..<i], as: UTF8.self) }
+                    i += 1
+                } else {
+                    let valStart = i
+                    while i < bytes.endIndex && !isASCIIWhitespace(bytes[i]) && bytes[i] != greaterThan { i += 1 }
+                    if collect { value = String(decoding: bytes[valStart..<i], as: UTF8.self) }
+                }
+            }
+            if collect, nameEnd > nameStart {
+                let name = String(decoding: bytes[nameStart..<nameEnd].map(asciiLower), as: UTF8.self)
+                if attrs[name] == nil { attrs[name] = value }
             }
         }
+        return TagScan(end: nil, selfClosing: selfClosing, attributes: attrs)
+    }
+
+    private static func skipComment(_ bytes: ArraySlice<UInt8>, from start: Int) -> Int {
+        var i = start + commentOpen.count
+        while i + commentClose.count <= bytes.endIndex {
+            if matchesExact(bytes, at: i, commentClose) {
+                return i + commentClose.count
+            }
+            i += 1
+        }
+        return bytes.endIndex
+    }
+
+    private static func findRawTextClose(_ bytes: ArraySlice<UInt8>, from start: Int, name: [UInt8]) -> (start: Int, end: Int)? {
+        var i = start
+        while i < bytes.endIndex {
+            guard bytes[i] == lessThan, i + 1 < bytes.endIndex, bytes[i + 1] == slash,
+                  matchesASCII(bytes, at: i + 2, name) else {
+                i += 1
+                continue
+            }
+            let afterName = i + 2 + name.count
+            guard afterName < bytes.endIndex, isTagBoundary(bytes[afterName]) else {
+                i += 1
+                continue
+            }
+            var j = afterName
+            while j < bytes.endIndex && bytes[j] != greaterThan { j += 1 }
+            return (i, j < bytes.endIndex ? j + 1 : bytes.endIndex)
+        }
         return nil
+    }
+
+    private static func skipNestedElement(_ bytes: ArraySlice<UInt8>, from start: Int, name: [UInt8]) -> Int {
+        let isSVG = name == svgTag
+        var i = start
+        var depth = 1
+        while i < bytes.endIndex {
+            guard bytes[i] == lessThan else { i += 1; continue }
+            if matchesExact(bytes, at: i, commentOpen) {
+                i = skipComment(bytes, from: i)
+                continue
+            }
+            if i + 1 < bytes.endIndex, bytes[i + 1] == slash {
+                let (tagName, nameEnd) = readTagName(bytes, from: i + 2)
+                guard let end = scanTag(bytes, from: nameEnd).end else { return bytes.endIndex }
+                if equalsASCII(tagName, name) {
+                    depth -= 1
+                    if depth == 0 { return end }
+                }
+                i = end
+                continue
+            }
+            guard i + 1 < bytes.endIndex, isASCIIAlpha(bytes[i + 1]) else { i += 1; continue }
+            let (tagName, nameEnd) = readTagName(bytes, from: i + 1)
+            let tag = scanTag(bytes, from: nameEnd)
+            guard let tagEnd = tag.end else { return bytes.endIndex }
+            // Treat nested <script>/<style> as raw text so strings like "</template>" or unclosed
+            // quotes inside JS/CSS cannot close the outer element early or swallow past </script>.
+            if equalsASCII(tagName, scriptTag) {
+                i = findRawTextClose(bytes, from: tagEnd, name: scriptTag)?.end ?? bytes.endIndex
+            } else if equalsASCII(tagName, styleTag) {
+                i = findRawTextClose(bytes, from: tagEnd, name: styleTag)?.end ?? bytes.endIndex
+            } else {
+                if equalsASCII(tagName, name) && !(isSVG && tag.selfClosing) {
+                    depth += 1
+                }
+                i = tagEnd
+            }
+        }
+        return bytes.endIndex
+    }
+
+    /// Single linear pass over UTF-8 bytes stripping comments and non-content elements while
+    /// locating the first top-level `</head>`. `<title>` is copied verbatim as RCDATA so literal
+    /// `<!--` or `<script>` inside a title cannot swallow the rest of the head.
+    private static func stripNonContentAndSplitHead(_ source: [UInt8]) -> (head: ArraySlice<UInt8>, body: ArraySlice<UInt8>) {
+        let bytes = source[...]
+        var out: [UInt8] = []
+        out.reserveCapacity(source.count)
+        var headEnd: Int?
+        // Once a title has no end, no later one has: looking again for each would be quadratic.
+        var titlesClose = true
+        var i = bytes.startIndex
+        while i < bytes.endIndex {
+            let b = bytes[i]
+            guard b == lessThan else {
+                out.append(b)
+                i += 1
+                continue
+            }
+            if matchesExact(bytes, at: i, commentOpen) {
+                out.append(space)
+                i = skipComment(bytes, from: i)
+                continue
+            }
+            if i + 1 < bytes.endIndex, bytes[i + 1] == slash {
+                let (name, nameEnd) = readTagName(bytes, from: i + 2)
+                guard let end = scanTag(bytes, from: nameEnd).end else { break }
+                if headEnd == nil, equalsASCII(name, headTag) {
+                    headEnd = out.count
+                } else {
+                    out.append(contentsOf: bytes[i..<end])
+                }
+                i = end
+                continue
+            }
+            guard i + 1 < bytes.endIndex, isASCIIAlpha(bytes[i + 1]) else {
+                out.append(b)
+                i += 1
+                continue
+            }
+            let (name, nameEnd) = readTagName(bytes, from: i + 1)
+            let tag = scanTag(bytes, from: nameEnd)
+            guard let tagEnd = tag.end else { break }
+            if equalsASCII(name, scriptTag) {
+                out.append(space)
+                i = findRawTextClose(bytes, from: tagEnd, name: scriptTag)?.end ?? bytes.endIndex
+            } else if equalsASCII(name, styleTag) {
+                out.append(space)
+                i = findRawTextClose(bytes, from: tagEnd, name: styleTag)?.end ?? bytes.endIndex
+            } else if equalsASCII(name, svgTag) {
+                out.append(space)
+                i = tag.selfClosing ? tagEnd : skipNestedElement(bytes, from: tagEnd, name: svgTag)
+            } else if equalsASCII(name, noscriptTag) {
+                out.append(space)
+                i = skipNestedElement(bytes, from: tagEnd, name: noscriptTag)
+            } else if equalsASCII(name, templateTag) {
+                out.append(space)
+                i = skipNestedElement(bytes, from: tagEnd, name: templateTag)
+            } else if titlesClose, equalsASCII(name, titleTag) {
+                let end = findRawTextClose(bytes, from: tagEnd, name: titleTag)?.end
+                titlesClose = end != nil
+                out.append(contentsOf: bytes[i..<(end ?? tagEnd)])
+                i = end ?? tagEnd
+            } else {
+                out.append(contentsOf: bytes[i..<tagEnd])
+                i = tagEnd
+            }
+        }
+        if let headEnd {
+            return (out[..<headEnd], out[headEnd...])
+        }
+        var fallbackEnd = min(out.count, 64_000)
+        // Avoid splitting a multi-byte UTF-8 sequence at the 64 KB head fallback cap.
+        while fallbackEnd > 0 && fallbackEnd < out.count && (out[fallbackEnd] & 0xC0) == 0x80 {
+            fallbackEnd -= 1
+        }
+        return (out[..<fallbackEnd], out[...])
+    }
+
+    private static func extractTitle(in head: ArraySlice<UInt8>) -> String? {
+        var i = head.startIndex
+        while i < head.endIndex {
+            guard head[i] == lessThan, i + 1 < head.endIndex, isASCIIAlpha(head[i + 1]) else {
+                i += 1
+                continue
+            }
+            let (name, nameEnd) = readTagName(head, from: i + 1)
+            guard let tagEnd = scanTag(head, from: nameEnd).end else { return nil }
+            if equalsASCII(name, titleTag) {
+                guard let close = findRawTextClose(head, from: tagEnd, name: titleTag) else { return nil }
+                let clean = cleanHTMLText(String(decoding: head[tagEnd..<close.start], as: UTF8.self))
+                return clean.isEmpty ? nil : clean
+            }
+            i = tagEnd
+        }
+        return nil
+    }
+
+    private static func metaValues(in head: ArraySlice<UInt8>) -> [String: String] {
+        var found: [String: String] = [:]
+        var i = head.startIndex
+        while i < head.endIndex {
+            guard head[i] == lessThan, i + 1 < head.endIndex, isASCIIAlpha(head[i + 1]) else {
+                i += 1
+                continue
+            }
+            let (name, nameEnd) = readTagName(head, from: i + 1)
+            if equalsASCII(name, metaTag) {
+                let tag = scanTag(head, from: nameEnd, collect: true)
+                if let key = tag.attributes["name"] ?? tag.attributes["property"],
+                   let content = tag.attributes["content"] {
+                    let k = asciiLowercased(key)
+                    if found[k] == nil { found[k] = cleanHTMLText(content) }
+                }
+                guard let end = tag.end else { break }
+                i = end
+            } else {
+                guard let end = scanTag(head, from: nameEnd).end else { break }
+                i = end
+            }
+        }
+        return found
+    }
+
+    private static func firstMeta(in found: [String: String], names: [String]) -> String? {
+        names.lazy.compactMap { found[$0] }.first { !$0.isEmpty }
+    }
+
+    /// From the first `target` element's start to the last one's end: a front page or a feed marks every card
+    /// as an article, and only the first would say little about the page.
+    private static func extractElements(named target: [UInt8], from bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8>? {
+        var i = bytes.startIndex
+        var start: Int?
+        var lastEnd: Int?
+        while i < bytes.endIndex {
+            guard bytes[i] == lessThan, i + 1 < bytes.endIndex else { i += 1; continue }
+            let closing = bytes[i + 1] == slash
+            guard closing || isASCIIAlpha(bytes[i + 1]) else { i += 1; continue }
+            let (name, nameEnd) = readTagName(bytes, from: i + (closing ? 2 : 1))
+            let tag = scanTag(bytes, from: nameEnd)
+            guard let tagEnd = tag.end else { break }
+            if equalsASCII(name, target) {
+                if closing {
+                    if start != nil { lastEnd = tagEnd }
+                } else if start == nil, !tag.selfClosing {
+                    start = i
+                }
+            }
+            i = tagEnd
+        }
+        guard let start, let lastEnd else { return nil }
+        return bytes[start..<lastEnd]
+    }
+
+    private static func stripTags(_ bytes: ArraySlice<UInt8>) -> String {
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var i = bytes.startIndex
+        while i < bytes.endIndex {
+            let b = bytes[i]
+            guard b == lessThan, i + 1 < bytes.endIndex else {
+                out.append(b)
+                i += 1
+                continue
+            }
+            let next = bytes[i + 1]
+            let isTag = isASCIIAlpha(next) || next == slash || (next == bang && i + 2 < bytes.endIndex && isASCIIAlpha(bytes[i + 2]))
+            guard isTag else {
+                out.append(b)
+                i += 1
+                continue
+            }
+            out.append(space)
+            let (_, nameEnd) = readTagName(bytes, from: i + (next == slash || next == bang ? 2 : 1))
+            guard let end = scanTag(bytes, from: nameEnd).end else { break }
+            i = end
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// Decodes the common entities (named and numeric) and folds whitespace.
