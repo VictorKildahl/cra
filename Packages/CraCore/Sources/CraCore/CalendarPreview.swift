@@ -22,6 +22,10 @@ public enum CalendarPreview {
         public init(title: String, start: Date, end: Date, allDay: Bool = false, meetingURL: String? = nil, link: String? = nil) {
             (self.title, self.start, self.end, self.allDay, self.meetingURL, self.link) = (title, start, end, allDay, meetingURL, link)
         }
+
+        /// An all-day event, or a timed one of 24 hours or more, which Google Calendar's own views put with them: a
+        /// reminder that runs for days, never a meeting that is on now (#2819).
+        var runsAllDay: Bool { allDay || end.timeIntervalSince(start) >= 86400 }
     }
 
     public enum Fetch: Equatable, Sendable {
@@ -214,14 +218,21 @@ public enum CalendarPreview {
     /// hasn't ended, skipping ones the person dismissed.
     public static func meetingToJoin(in events: [Event], now: Date, timing: LinkTiming, dismissed: Set<String> = []) -> Event? {
         guard let lead = timing.lead else { return nil }
-        return events.filter { $0.meetingURL != nil && !$0.allDay && !dismissed.contains(key($0)) }
+        return events.filter { $0.meetingURL != nil && !$0.runsAllDay && !dismissed.contains(key($0)) }
             .filter { now.isAtOrAfter($0.start.addingTimeInterval(-lead)) && now < $0.end }
             .min { $0.start < $1.start }
     }
 
-    /// For the Join command: the call that is on now, else the next one today.
+    /// For the Join command: the call that is on now, else the next one today. An event that runs for days gives its
+    /// call only when there is no other.
     public static func nextCall(in events: [Event], now: Date, calendar: Calendar = .current) -> Event? {
-        let calls = events.filter { $0.meetingURL != nil && !$0.allDay && $0.end > now }
+        let timed = events.filter { !$0.allDay }
+        return call(in: timed.filter { !$0.runsAllDay }, now: now, calendar: calendar)
+            ?? call(in: timed.filter(\.runsAllDay), now: now, calendar: calendar)
+    }
+
+    private static func call(in events: [Event], now: Date, calendar: Calendar) -> Event? {
+        let calls = events.filter { $0.meetingURL != nil && $0.end > now }
         if let current = calls.filter({ $0.start.isAtOrBefore(now) }).min(by: { $0.start < $1.start }) { return current }
         return calls.filter { calendar.isDate($0.start, inSameDayAs: now) }.min { $0.start < $1.start }
     }
@@ -229,7 +240,7 @@ public enum CalendarPreview {
     /// Show Time to Next Meeting: the tile's countdown to the next timed event within the hour
     /// ("12m", "Now" while it runs), nil when none is near.
     public static func timeToNext(in events: [Event], now: Date) -> String? {
-        let timed = events.filter { !$0.allDay && $0.end > now }
+        let timed = events.filter { !$0.runsAllDay && $0.end > now }
         if timed.contains(where: { $0.start.isAtOrBefore(now) && $0.meetingURL != nil }) { return L10n.tr("Now") }
         guard let next = timed.filter({ $0.start > now }).min(by: { $0.start < $1.start }) else { return nil }
         let minutes = Int(ceil(next.start.timeIntervalSince(now) / 60))
