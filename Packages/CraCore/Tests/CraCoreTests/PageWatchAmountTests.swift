@@ -1,4 +1,4 @@
-import CraCore
+@testable import CraCore
 import Foundation
 import Testing
 
@@ -64,5 +64,82 @@ struct PageWatchAmountTests {
         #expect(PageWatchAmount.found("-6", in: ["High 6, low -6"])?.value == -6)
         #expect(PageWatchAmount.found("6", in: ["High 6, low -6"])?.value == 6, "the same value first")
         #expect(PageWatchAmount.found("7", in: ["Now: -6°C"]) == nil)
+    }
+
+    // MARK: Numbers separated by spaces
+
+    @Test(arguments: [
+        ("Qty 2 19.99 EUR", [2.0, 19.99]),
+        ("Save 20 49.99", [20.0, 49.99]),
+        ("2026 19.99", [2026.0, 19.99]),
+        ("Release 15.2.0 49.99", [49.99]),
+        ("Release 15.2.0 1 299.00", [1299.0]),
+        ("2026-09-26 149.99", [2026.0, 9.0, 26.0, 149.99]),
+        ("2026-09-26\u{00A0}149.99", [2026.0, 9.0, 26.0, 149.99]),
+        ("2026-09-26\u{202F}149.99", [2026.0, 9.0, 26.0, 149.99]),
+        ("2026\u{2212}09\u{2212}26 149.99", [2026.0, 9.0, 26.0, 149.99]),
+        ("2026-09-26 1 299.00", [2026.0, 9.0, 26.0, 1299.0]),
+        ("1 299 49.99", [1299.0, 49.99]),
+        ("Qty 2 1 299.00", [2.0, 1299.0]),
+        ("Qty 1 299,000.00", [1.0, 299000.0]),
+        ("1 299.00.00", [1.0]),
+        ("1,29,000 49.99", [49.99]),
+        ("1 299 1 499.00", [1299.0, 1499.0]),
+        ("Balance: -1 299,00 €", [-1299.0]),
+        ("-1\u{00A0}299,00 €", [-1299.0]),
+        ("-1 299 49.99", [-1299.0, 49.99]),
+        ("1\u{00A0}299\u{202F}49.99", [1299.0, 49.99]),
+        ("1'299 49.99", [1299.0, 49.99]),
+    ])
+    func spaceSeparatedNumbersAreNotDroppedOrMerged(text: String, expected: [Double]) {
+        #expect(PageWatchAmount.numbers(in: text) == expected)
+        #expect(PageWatchAmount.value(text) == expected.first)
+    }
+
+    @Test func spaceSeparatedPricesAreFoundInLine() {
+        #expect(PageWatchAmount.found("19.99", in: ["Qty 2 19.99 EUR"])?.value == 19.99)
+        #expect(PageWatchAmount.found("49.99", in: ["Save 20 49.99"])?.value == 49.99)
+        #expect(PageWatchAmount.found("19.99", in: ["2026 19.99"])?.value == 19.99)
+        #expect(PageWatchAmount.found("49.99", in: ["Release 15.2.0 49.99"])?.value == 49.99)
+        #expect(PageWatchAmount.found("1 299.00", in: ["Release 15.2.0 1 299.00"])?.value == 1299)
+        #expect(PageWatchAmount.found("149.99", in: ["2026-09-26 149.99"])?.value == 149.99)
+        #expect(PageWatchAmount.found("26149.99", in: ["2026-09-26 149.99"]) == nil)
+        #expect(PageWatchAmount.found("149.99", in: ["2026-09-26\u{00A0}149.99"])?.value == 149.99)
+        #expect(PageWatchAmount.found("26149.99", in: ["2026-09-26\u{00A0}149.99"]) == nil)
+        #expect(PageWatchAmount.found("149.99", in: ["2026-09-26\u{202F}149.99"])?.value == 149.99)
+        #expect(PageWatchAmount.found("1\u{00A0}299,00 €", in: ["-1\u{00A0}299,00 €"])?.value == -1299)
+        #expect(PageWatchAmount.found("1 299.00", in: ["2026-09-26 1 299.00"])?.value == 1299)
+        #expect(PageWatchAmount.found("49.99", in: ["1,29,000 49.99"])?.value == 49.99)
+        #expect(PageWatchAmount.found("1 299,00 €", in: ["Balance: -1 299,00 €"])?.value == -1299)
+    }
+
+    @Test(arguments: [
+        ("1 299,00 €", 1299.0),
+        ("1 299.00", 1299.0),
+        ("1 299", 1299.0),
+        ("1\u{00A0}299,00 €", 1299.0),
+        ("1\u{202F}299.00", 1299.0),
+        ("1'299.50 CHF", 1299.5),
+    ])
+    func validThousandsGroupingStillReadsAsOneNumber(text: String, value: Double) {
+        #expect(PageWatchAmount.numbers(in: text) == [value])
+        #expect(PageWatchAmount.value(text) == value)
+    }
+
+    @Test(arguments: ["15.2.0", "1,29,000", "1.299.5,0.0", "1,2,3", "1'29'000"])
+    func nonWhitespaceSeparatorsNeverBacktrack(text: String) {
+        #expect(PageWatchAmount.numbers(in: text).isEmpty)
+        #expect(PageWatchAmount.value(text) == nil)
+    }
+
+    @Test func longSpaceSeparatedDigitRunsStayLinear() {
+        let ones = Array(repeating: "1", count: 1000).joined(separator: " ")
+        #expect(PageWatchAmount.numbers(in: ones) == Array(repeating: 1.0, count: 1000))
+
+        let withVersion = (["0"] + Array(repeating: "1", count: 999) + ["15.2.0"]).joined(separator: " ")
+        #expect(PageWatchAmount.numbers(in: withVersion) == [0.0] + Array(repeating: 1.0, count: 999))
+
+        let counting = (1...99).map(String.init).joined(separator: " ")
+        #expect(PageWatchAmount.numbers(in: counting) == (1...99).map(Double.init))
     }
 }
