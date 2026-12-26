@@ -122,14 +122,14 @@ struct BlockListCountsTests {
         let untrustedPage = BlockListCount.pageRules(untrusted)
         let trustedPage = BlockListCount.pageRules(trusted)
         // Untrusted keeps plain CSS, non-trusted scriptlet, scriptlet exception, bad:style( in domains + valid procedural,
-        // bad#x:style( in domains + valid procedural, and plain non-style line.
-        #expect(untrustedPage.used.count == 6)
-        #expect(untrustedPage.unused == hiding.count - 6)
+        // and plain non-style line. bad#x:style( has a "#" before the marker: no list of domains, so no rule.
+        #expect(untrustedPage.used.count == 5)
+        #expect(untrustedPage.unused == hiding.count - 5)
         #expect(BlockListCount(untrusted, networkRules: true) == BlockListCount(applied: untrustedPage.used.count, skipped: untrustedPage.unused))
 
         // Trusted additionally runs trusted-set-constant and the 4 valid :style() cosmetic markers.
-        #expect(trustedPage.used.count == 11)
-        #expect(trustedPage.unused == hiding.count - 11)
+        #expect(trustedPage.used.count == 10)
+        #expect(trustedPage.unused == hiding.count - 10)
         #expect(BlockListCount(trusted, networkRules: true) == BlockListCount(applied: trustedPage.used.count, skipped: trustedPage.unused))
 
         // Total deduplicates shared rules across lists.

@@ -38,6 +38,29 @@ struct MCPCommandLineTests {
         #expect(search["query"] as? String == "mail")
         #expect(search["limit"] as? Int == 5)
         #expect(failure(["tabs_search", "{not json"]) == "The arguments aren't a JSON object.")
+
+        // Leading/trailing ASCII JSON whitespace (space, tab, LF, CR, CRLF) parses cleanly.
+        for padded in [
+            "  {\"query\": \"mail\", \"limit\": 5}  ",
+            "\t{\"query\": \"mail\", \"limit\": 5}\t",
+            "\n\t{\n  \"query\": \"mail\",\n  \"limit\": 5\n}\n",
+            "\r\n{\"query\": \"mail\", \"limit\": 5}\r\n",
+            "\r{\"query\": \"mail\", \"limit\": 5}\r",
+            "  {\"query\": \"a=b\", \"limit\": 5}  ",
+        ] {
+            let parsed = try call(["tabs_search", padded])
+            #expect(parsed["limit"] as? Int == 5)
+        }
+        #expect(failure(["tabs_search", "  {not json"]) == "The arguments aren't a JSON object.")
+        #expect(failure(["tabs_search", "\r\n\t{not json\r\n"]) == "The arguments aren't a JSON object.")
+
+        // Whitespace-only, padded name=value, and non-JSON leading whitespace stay on the name=value branch.
+        #expect(failure(["tabs_search", "   \t\r\n  "])?.hasPrefix("   \t\r\n  : arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "  query=mail"])?.hasPrefix("tabs_search has no argument   query.") == true)
+        #expect(failure(["tabs_search", "\u{00A0}{\"query\": \"mail\"}"])?.hasPrefix("\u{00A0}{\"query\": \"mail\"}: arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "\u{3000}{\"query\": \"mail\"}"])?.hasPrefix("\u{3000}{\"query\": \"mail\"}: arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "\u{000B}{\"query\": \"mail\"}"])?.hasPrefix("\u{000B}{\"query\": \"mail\"}: arguments are name=value.") == true)
+        #expect(failure(["tabs_search", "\u{000C}{\"query\": \"mail\"}"])?.hasPrefix("\u{000C}{\"query\": \"mail\"}: arguments are name=value.") == true)
     }
 
     @Test func mistakesAreCaughtBeforeConnecting() {
@@ -286,6 +309,34 @@ struct MCPCommandLineTests {
         #expect(empty.message.hasPrefix("No arguments on stdin."))
         guard case .failure(let none) = MCPCommandLine.invocation(["page_read", "-"], environment: [:], stdin: { nil }) else { Issue.record("accepted"); return }
         #expect(none.message.hasPrefix("No arguments on stdin."))
+
+        // Distinct StdinInput outcomes: empty, whitespace-only, invalid UTF-8, size overflow, and read error.
+        #expect(MCPCommandLine.StdinInput.decode(Data(), limit: 4) == .empty)
+        #expect(MCPCommandLine.StdinInput.decode(Data("1234".utf8), limit: 4) == .text("1234"))
+        #expect(MCPCommandLine.StdinInput.decode(Data("12345".utf8), limit: 4) == .tooLarge)
+        #expect(MCPCommandLine.StdinInput.decode(Data([0xFF, 0xFE]), limit: 4) == .invalidUTF8)
+        // Size limit is checked before UTF-8 decoding.
+        #expect(MCPCommandLine.StdinInput.decode(Data(repeating: 0xFF, count: 5), limit: 4) == .tooLarge)
+
+        func inputFailure(_ words: [String], _ input: MCPCommandLine.StdinInput) -> MCPCommandLine.Failure? {
+            guard case .failure(let failure) = MCPCommandLine.invocation(words, environment: [:], stdinInput: { input }) else { return nil }
+            return failure
+        }
+        #expect(inputFailure(["page_read", "-"], .empty)?.message.hasPrefix("No arguments on stdin.") == true)
+        #expect(inputFailure(["page_read", "-"], .text("  \t\r\n  "))?.message.hasPrefix("No arguments on stdin.") == true)
+        #expect(inputFailure(["page_read", "-"], .tooLarge)?.message.hasPrefix("The arguments are over 1 MB") == true)
+        #expect(inputFailure(["page_read", "-"], .invalidUTF8)?.message == "The arguments on stdin aren't valid UTF-8.")
+        let readErr = inputFailure(["page_read", "-"], .readError(EBADF))
+        #expect(readErr?.message.hasPrefix("Couldn't read arguments from stdin (") == true)
+        let jsonTooLarge = inputFailure(["--json", "page_read", "-"], .tooLarge)
+        #expect(jsonTooLarge?.json == true && jsonTooLarge?.message.hasPrefix("The arguments are over 1 MB") == true)
+        let jsonBadUTF8 = inputFailure(["--json", "page_read", "-"], .invalidUTF8)
+        #expect(jsonBadUTF8?.json == true && jsonBadUTF8?.message == "The arguments on stdin aren't valid UTF-8.")
+
+        // Stdin closure is never invoked when `-` is absent.
+        var stdinCalled = false
+        let nonStdin = try MCPCommandLine.invocation(["tabs_list"], environment: [:], stdinInput: { stdinCalled = true; return .empty }).get()
+        #expect(nonStdin.command == .call("tabs_list", arguments: "{}") && !stdinCalled)
     }
 
     @Test func argumentsOverOneMegabyteAreRefusedBeforeSending() {

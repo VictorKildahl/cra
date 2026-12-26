@@ -415,7 +415,13 @@ extension BrowserHeadersService {
     ) async -> Result<[String: Any], BrowserHeaders.Failure> {
         let action = arguments["action"] as? String ?? ""
         if action == "list" {
-            return .success(store.listPayload(for: owner, conflicts: conflicts, isPaused: pausedOwners.contains(owner)))
+            let scopedTabCount = eligibleAttachedBrowsers(for: owner).count
+            return .success(store.listPayload(
+                for: owner,
+                conflicts: conflicts,
+                isPaused: pausedOwners.contains(owner),
+                scopedTabCount: scopedTabCount
+            ))
         }
         let dispatchGlobalAbort = abortEpoch
         let dispatchOwnerAbort = ownerAbortEpoch[owner] ?? 0
@@ -577,8 +583,7 @@ extension BrowserHeadersService {
                     if hadOwnerRules != hasRules(for: owner) {
                         onRulesChanged?(hasActiveRules)
                     }
-                    payload["applied"] = true
-                    payload["scopedTabCount"] = ownerTabCount
+                    BrowserHeaders.decorateAppliedSetPayload(&payload, scopedTabCount: ownerTabCount)
                     return .success(payload)
                 case .timedOut:
                     store = next
@@ -710,14 +715,25 @@ extension BrowserHeadersService {
         return snapshot
     }
 
+    private func eligibleAttachedBrowsers(for owner: UUID) -> [CraBrowser] {
+        guard let provider = attachedBrowsersProvider else { return [] }
+        var seen = Set<ObjectIdentifier>()
+        var eligible: [CraBrowser] = []
+        for browser in provider(owner) where !browser.isClosed && !browser.isIncognito && !(browser is WebKitBrowser) {
+            if seen.insert(ObjectIdentifier(browser)).inserted {
+                eligible.append(browser)
+            }
+        }
+        return eligible
+    }
+
     private func resolveTabTargets(for activeRules: [BrowserHeaders.Rule]) async -> (byClient: [Int: [UUID: [Int]]], tabCountByOwner: [UUID: Int]) {
-        guard let provider = attachedBrowsersProvider else { return ([:], [:]) }
+        guard attachedBrowsersProvider != nil else { return ([:], [:]) }
         let owners = Set(activeRules.compactMap(\.ownerID))
         var byClientSets: [Int: [UUID: Set<Int>]] = [:]
         var ownerTabs: [UUID: Set<Int>] = [:]
         for owner in owners {
-            let browsers = provider(owner)
-            for browser in browsers where !browser.isClosed && !browser.isIncognito && !(browser is WebKitBrowser) {
+            for browser in eligibleAttachedBrowsers(for: owner) {
                 if let target = await ChromiumFilterLists.probeTabTarget(for: browser), target.tabID > 0 {
                     byClientSets[target.clientID, default: [:]][owner, default: []].insert(target.tabID)
                     ownerTabs[owner, default: []].insert(target.tabID)

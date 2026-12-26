@@ -911,17 +911,15 @@ extension MCPServer {
     }
 
     private func protection(for id: UUID, entry: AgentTabEntry) -> MCPAgentTabReclaim.Protection {
-        var flags: MCPAgentTabReclaim.Protection = []
-        if busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0 { flags.insert(.busy) }
-        if handoffs.isActive(tabID: id) || handoffWindows[id] != nil || handoffWaiters.hasActiveWaiter(tabID: id) {
-            flags.insert(.handoff)
-        }
-        if transfers[id]?.hasRunningDownloads == true || !entry.browser.agentDownloadReady || transfers[id]?.hasRunningUploads == true {
-            flags.insert(.transfer)
-        }
-        if stoppedSessions.contains(entry.owner) { flags.insert(.sessionStopping) }
-        if pages[id]?.isObserving == true { flags.insert(.observing) }
-        return flags
+        MCPAgentTabReclaim.Protection.resolve(
+            isBusy: busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0,
+            hasActiveReplRun: hasActiveReplRun(for: entry.owner),
+            hasHandoff: handoffs.isActive(tabID: id) || handoffWindows[id] != nil || handoffWaiters.hasActiveWaiter(tabID: id),
+            hasTransfer: transfers[id]?.hasRunningDownloads == true || !entry.browser.agentDownloadReady || transfers[id]?.hasRunningUploads == true,
+            isSessionStopping: stoppedSessions.contains(entry.owner),
+            isObserving: pages[id]?.isObserving == true,
+            hasHeaderRules: BrowserHeadersService.shared.hasRules(for: entry.owner)
+        )
     }
 
     private func agentTabCandidates() -> [MCPAgentTabReclaim.Candidate] {

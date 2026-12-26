@@ -1,0 +1,18 @@
+# Pressing the search-suggestions (i) badge with a resolved scripted quick action must not duplicate
+# the quick action row or evict the last row from the command bar list.
+arg --host-resolver-rules=MAP * ~NOTFOUND
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":true,"commandBarRows":5}
+seed quick-action-scripts.json {"dev":"return 'https://example.test/action/' + (args[0] || 'home');"}
+seed history.json [{"url":"https://dev01.example.test/new","title":"dev new 01","lastVisit":"2026-11-24T04:00:00Z","visitCount":8},{"url":"https://dev02.example.test/new","title":"dev new 02","lastVisit":"2026-11-24T03:00:00Z","visitCount":6},{"url":"https://dev03.example.test/new","title":"dev new 03","lastVisit":"2026-11-24T02:00:00Z","visitCount":4},{"url":"https://dev04.example.test/new","title":"dev new 04","lastVisit":"2026-11-24T01:00:00Z","visitCount":2}]
+cra://debug?windowSize=1280x800
+cra://debug?commandBarHold=1
+cra://commandbar?query=dev%20new
+until-log cra://debug?commandBarRows=before Cra command bar rows before: open=1 mode=newTab selected=0 other:https://example\.test/action/new \|
+expect-log Cra command bar rows before: open=1 mode=newTab selected=0 other:https://example\.test/action/new \| .* \| history:https://dev03\.example\.test/new
+reject-log Cra command bar rows before: .*other:https://example\.test/action/new \| other:https://example\.test/action/new
+cra://debug?commandBarNotice=badge
+expect-log command bar notice badge: pressed true, badge false, banner true, rows 5, bar open, dismissed false
+cra://debug?commandBarRows=after
+expect-log Cra command bar rows after: open=1 mode=newTab selected=0 other:https://example\.test/action/new \| .* \| history:https://dev03\.example\.test/new
+reject-log Cra command bar rows after: .*other:https://example\.test/action/new \| other:https://example\.test/action/new
+reject-log fault:

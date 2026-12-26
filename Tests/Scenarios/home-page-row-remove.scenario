@@ -1,0 +1,34 @@
+# promise: #2812
+# The ✕ on a suggestion of the Home Page (New tab opens: Home Page) removes the page from history and never opens it
+# (EzraNz). The search box's edge was a plain view over the whole box, so the ✕ never got its click, and the row opened its
+# page on any release inside it, also one whose press began on the ✕. A click on the title still opens the page.
+# home-page's seed: twelve Zephyr pages.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "homeHiddenSites": ["hidden.example"], "homePage": {"sites": true, "pinnedSites": [{"host": "beta.example", "url": "https://beta.example/", "title": "Beta"}, {"host": "gamma.example", "url": "https://gamma.example/", "title": "Gamma"}]}}
+seed history.json [{"url":"https://alpha.example/","title":"Alpha","lastVisit":"2030-01-01T00:00:00Z","visitCount":9},{"url":"https://alpha.example/inbox","title":"Inbox - Alpha","lastVisit":"2030-01-01T00:00:00Z","visitCount":6},{"url":"https://www.beta.example/a","title":"Beta page","lastVisit":"2030-01-01T00:00:00Z","visitCount":8},{"url":"https://gamma.example/x","title":"Gamma","lastVisit":"2030-01-01T00:00:00Z","visitCount":3},{"url":"https://hidden.example/","title":"Hidden","lastVisit":"2030-01-01T00:00:00Z","visitCount":50},{"url":"chrome://settings","title":"Settings","lastVisit":"2030-01-01T00:00:00Z","visitCount":40},{"url":"https://zephyr.example/p01","title":"Zephyr page 01","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p02","title":"Zephyr page 02","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p03","title":"Zephyr page 03","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p04","title":"Zephyr page 04","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p05","title":"Zephyr page 05","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p06","title":"Zephyr page 06","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p07","title":"Zephyr page 07","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p08","title":"Zephyr page 08","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p09","title":"Zephyr page 09","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p10","title":"Zephyr page 10","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p11","title":"Zephyr page 11","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p12","title":"Zephyr page 12","lastVisit":"2020-01-01T00:00:00Z","visitCount":1}]
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePageType=zephyr
+until-log cra://debug?commandBarRows=typed Cra command bar rows typed: .*history:https://zephyr\.example/p0
+# ↓ to the first page: the ✕ shows on the selected row.
+cra://debug?commandBarMove=1
+wait 0.5
+
+# A click on the ✕ removes that page and leaves the list open.
+cra://debug?homePageRemove=zephyr.example
+expect-log home page remove zephyr\.example: pressed
+expect-log command bar deleted a visited page
+until-log cra://debug?homePageLeft=clicked home page left clicked: 11 shown=1
+
+# The ✕ goes and comes back while the button is down, as when the list is drawn again: the page still doesn't open.
+cra://debug?homePageRemove=zephyr.example&blink=1
+until-log cra://debug?homePageLeft=blinked home page left blinked: 1[01] shown=1
+
+# Pressed on the ✕ and let go on the row beside it: nothing is removed or opened.
+cra://debug?homePageRemove=zephyr.example&off=1
+until-log cra://debug?homePageLeft=off home page left off: 1[01] shown=1
+
+# The row itself still opens its page.
+cra://debug?homePageRemove=zephyr.example&row=1
+until-log cra://debug?selectedTab=row selected tab row: https://zephyr\.example/p[01][0-9]$
+reject-log fault:

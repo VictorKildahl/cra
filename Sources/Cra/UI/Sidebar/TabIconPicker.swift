@@ -112,8 +112,9 @@ extension FaviconCache {
                 return true
             }
         case .symbol(let name):
+            // A one-colour palette paints the play triangle and the TV alike.
             image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 96, weight: .medium).applying(.init(paletteColors: [.black])))
+                .withSymbolConfiguration(.init(pointSize: 96, weight: .medium).applying(.preferringMonochrome()))
         case .image(let data):
             image = NSImage(data: data)
         case .none:

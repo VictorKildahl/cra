@@ -298,6 +298,10 @@ extension AppDelegate {
         if dict["floatingSidebar"] == "retitle" { main.floatingSidebar?.debugRetitle(); return true }
         // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
         if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return true }
+        // unusedKeys=<label>: how many key presses reached the end of a window's views with nothing taking them, where
+        // macOS plays its alert sound, since the readout before (#2809). The first one starts the count. The sound
+        // stays off from then on, for whoever is at the Mac.
+        if let label = dict["unusedKeys"] { CraLog.note("unused keys \(label): \(UnusedKeyCount.take())") }
         // floatingSidebar=cancelOperation: Esc as AppKit gives it to the sidebar's panel when the panel has the keyboard
         // (after a click in it), cancelOperation: then keyDown:; a test copy behind other apps never has a key window (#1938).
         if dict["floatingSidebar"] == "cancelOperation", let panel = main.floatingSidebar?.panelWindow {
@@ -1553,6 +1557,31 @@ enum PageScrollCount {
         let block: @convention(block) (AnyObject, NSEvent) -> Void = { view, event in
             MainActor.assumeIsolated { if counting { count += 1 } }
             original(view, sel, event)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+}
+
+/// Counts the key presses no view of a window took, which AppKit answers with the alert sound (NSResponder.noResponder(for:)).
+@MainActor
+private enum UnusedKeyCount {
+    private static var count = 0
+    private static var installed = false
+
+    static func take() -> Int {
+        install()
+        defer { count = 0 }
+        return count
+    }
+
+    private static func install() {
+        let sel = #selector(NSResponder.noResponder(for:))
+        guard !installed, let method = class_getInstanceMethod(NSWindow.self, sel) else { return }
+        installed = true
+        let original = unsafeBitCast(method_getImplementation(method), to: (@convention(c) (AnyObject, Selector, Selector) -> Void).self)
+        let block: @convention(block) (AnyObject, Selector) -> Void = { responder, event in
+            guard event == #selector(NSResponder.keyDown(with:)) else { return original(responder, sel, event) }
+            MainActor.assumeIsolated { count += 1 }
         }
         method_setImplementation(method, imp_implementationWithBlock(block))
     }

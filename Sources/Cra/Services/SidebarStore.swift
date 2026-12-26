@@ -3914,7 +3914,8 @@ extension SidebarStore {
                                                 sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
         } else if !it.isEmptyTab {
             archiveInFront(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
+                                        sourceFolderID: folder, sourceIndex: index,
+                                        sourceProfile: sid.map { CommandBarProfileScope.key(profileID(space: $0)) }, clearBatchID: clearBatchID))
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
                 closedWhileUnselected.remove(id)
             } else {
@@ -4809,6 +4810,7 @@ extension SidebarStore {
         guard spaceOrder.count > 1, spaceOrder.contains(id), let space = spaces[id] else { return }
         invalidateTidySpace(id)
         let shownNext = SpaceDeletion.spaceShownAfterDeleting(id, in: spaceOrder)
+        keepProfileOfArchive(from: id)
         // A profile's favorites stay with the profile (Arc).
         let shared = isProfileList(space.favoritesContainerID)
         let favorites = shared ? [] : [space.favoritesContainerID]
@@ -4828,6 +4830,21 @@ extension SidebarStore {
         }
         prefs.windows = windows
         touch()
+    }
+
+    /// Space `id` is about to go, and with it what tells the profile of the tabs archived from it before Cra kept that on
+    /// each (#2811): without it, the command bar took them for Default's.
+    private func keepProfileOfArchive(from id: UUID) {
+        let profile = CommandBarProfileScope.key(profileID(space: id))
+        let late = !isSecondaryLoaded
+        whenSecondaryLoaded { [weak self] in
+            guard let self else { return }
+            let kept = CommandBarProfileScope.keeping(profile: profile, ofSpace: id, in: self.archive)
+            guard kept != self.archive else { return }
+            self.archive = kept
+            // Read after the space went: deleteSpace has saved by then.
+            if late { self.touch() }
+        }
     }
 
     /// Delete Space on an empty space, which goes without asking: ⌘Z brings it back (undoDeleteSpace). Whether it went.
@@ -4979,6 +4996,11 @@ extension SidebarStore {
     /// off-the-record one it uses (#620).
     func profileID(space id: UUID) -> UUID? {
         profile(spaces[id]?.profileID)?.id
+    }
+
+    /// profileID(space:), or nil when there is no such space any more (`.some(nil)` is the Default profile).
+    func liveProfile(space id: UUID) -> UUID?? {
+        spaces[id] == nil ? nil : .some(profileID(space: id))
     }
 
     /// The Chromium profile folder ("Default" or "Profile <id>") a space's pages load in; an
@@ -5290,7 +5312,7 @@ extension SidebarStore {
         whenSecondaryLoaded { [weak self] in
             guard let self else { return }
             let copies = self.archive.filter { a in
-                CommandBarProfileScope.suggests(a, spaceProfile: { self.profileID(space: $0) }, on: profile)
+                CommandBarProfileScope.suggests(a, spaceProfile: { self.liveProfile(space: $0) }, on: profile)
             }
             let known = Set(urls).intersection(Set(self.history.keys).union(copies.compactMap { $0.item.tab?.url }))
             guard !known.isEmpty else { done?(); return }

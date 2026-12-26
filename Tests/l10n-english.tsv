@@ -9,6 +9,7 @@ Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Answer in %@.\n\
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Write the search query in %@.\n\n%@\n\nFOLLOW-UP QUESTION: %@	what the model is told
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	Write the search query in %@.\n\nQUESTION: %@	what the model is told
 Packages/CraCore/Sources/CraCore/Mobile/MobileBrowseForMe.swift	what about next year	a made-up answer for tests
+Packages/CraCore/Sources/CraCore/Mobile/MobileCloudSidebar.swift	Entitlements	a key in a provisioning profile
 Packages/CraCore/Sources/CraCore/Mobile/MobileDarkWebsites.swift	window.__craDarkWebsites && window.__craDarkWebsites.off();	a script
 Packages/CraCore/Sources/CraCore/Mobile/MobileExternalLinks.swift	App Store	a product name
 Packages/CraCore/Sources/CraCore/Mobile/MobileOnboarding.swift	-Preview	part of an asset's name

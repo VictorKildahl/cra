@@ -219,6 +219,11 @@ enum FolderGlyphTests {
 
     @MainActor
     private static func systemSymbolArtwork() {
+        let tv = FolderIconPick.system("play.tv.fill").image!
+        let pixels = NSBitmapImageRep(cgImage: tv.cgImage(forProposedRect: nil, context: nil, hints: nil)!)
+        // At 1× the center pixel touches the antialiased edge of the triangle.
+        expect(pixel(pixels).alphaComponent < 0.5, "the play triangle stays clear in a tinted folder emblem")
+        expect(pixel(pixels, x: pixels.pixelsWide / 4).alphaComponent > 0.9, "the TV stays filled")
         let window = EmblemTestWindow(contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 100),
                                      styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

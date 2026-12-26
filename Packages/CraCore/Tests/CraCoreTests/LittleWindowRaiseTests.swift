@@ -73,7 +73,7 @@ struct LittleWindowRaiseTests {
 
     /// A click on Cra in Stage Manager's strip carries the link's flag too. Cra put the window behind for a link, so it
     /// flew back into the strip and came out again a quarter of a second later.
-    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2596"), .bug("https://github.com/crabrowser/cra/issues/2808"))
     func aClickInStageManagersStripIsNoLink() {
         for otherInFront in [false, true] {
             let stack = Self.stage(otherInFront: otherInFront)

@@ -1,4 +1,5 @@
 import CraCore
+import CryptoKit
 import XCTest
 
 /// The way into the Mac's Spaces on the phone (u/VonkOne on Reddit, 14 Dec 2026, not in Arc Search): App Settings ▸
@@ -95,6 +96,64 @@ final class SpacesHomeTests: BrowserTestCase {
         try Data(SpacesTests.macSidebar.utf8).write(to: folder.appendingPathComponent("sidebar.json"))
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder
+    }
+
+    /// `macFolder()` as a whole bundle, with the manifest that lists it: what a Mac sends through CloudKit.
+    private func macBundle(_ sidebar: String = SpacesTests.macSidebar, writtenAt: Date = Date()) throws -> URL {
+        let folder = try macFolder()
+        try Data(sidebar.utf8).write(to: folder.appendingPathComponent("sidebar.json"))
+        let hash = SHA256.hash(data: Data(sidebar.utf8)).map { String(format: "%02x", $0) }.joined()
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(SyncManifest(device: "Mac", deviceID: "mac", writtenAt: writtenAt, files: ["sidebar.json": hash]))
+            .write(to: folder.appendingPathComponent("manifest.json"))
+        return folder
+    }
+
+    // promise: #2814
+    /// A Mac with iCloud Drive off syncs only through CloudKit, and the Spaces sheet stayed on Connecting. It shows that
+    /// Mac's Spaces now, and a tab left for one of them goes back the same way. `-CraCloudZone` stands in for the zone.
+    func testAMacWithoutICloudDriveShowsItsSpacesAndGetsAPhonesTab() throws {
+        let zone = try macBundle()
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraCloudZone", zone.path])
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        switchSendTabsOn()
+        XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+        app.buttons["bar-spaces"].tap()
+        passSharePrompt()
+        XCTAssertTrue(app.buttons["space-tab-Inbox"].waitForExistence(timeout: 8), "the Mac's pinned tab")
+        XCTAssertTrue(app.buttons["space-folder-Projects"].exists)
+        keep("spaces-through-cloudkit")
+        XCTAssertTrue(try requests(in: zone, count: 0).isEmpty, "a phone that asks for nothing sends nothing")
+
+        app.buttons["space-new-tab"].exists ? app.buttons["space-new-tab"].tap() : app.buttons["spaces-close"].tap()
+        let field = app.textFields["search-field"]
+        if !field.waitForExistence(timeout: 3) { app.buttons["bar-search"].tap() }
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let page = fixtureBase + "/plain"
+        field.typeText(page + "\n")
+        waitForPage("Plain HTTP Fixture")
+        XCUIDevice.shared.press(.home)
+        let sent = try requests(in: zone)
+        XCTAssertEqual(sent.map(\.url), [page], "the tab left goes up as this phone's own record, as the app goes away")
+        XCTAssertEqual(sent.first?.spaceID, UUID(uuidString: "00000000-0000-0000-0000-00000000000A"))
+        XCTAssertEqual(try String(contentsOf: zone.appendingPathComponent("sidebar.json"), encoding: .utf8), SpacesTests.macSidebar,
+                       "the Mac's records are never written")
+    }
+
+    // promise: #2814
+    /// iCloud Drive turned off on the Mac leaves its last sidebar in the Documents container: the newer one, from CloudKit,
+    /// is shown over it.
+    func testTheNewerSidebarIsShownOverAnOldICloudDriveCopy() throws {
+        let old = try macBundle(writtenAt: Date(timeIntervalSinceNow: -86400))
+        let zone = try macBundle(SpacesTests.macSidebar.replacingOccurrences(of: "\"title\": \"Inbox\"", with: "\"title\": \"Newest\""))
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", old.path, "-CraCloudZone", zone.path])
+        waitForPage("First")
+        openSpacesFromTheTabRow()
+        passSharePrompt()
+        XCTAssertTrue(app.buttons["space-tab-Newest"].waitForExistence(timeout: 8), "the sidebar from CloudKit")
+        XCTAssertFalse(app.buttons["space-tab-Inbox"].exists, "not the one iCloud Drive still has")
     }
 
     /// This phone's requests beside the Mac's bundle, once there are `count` of them (or after a few seconds).

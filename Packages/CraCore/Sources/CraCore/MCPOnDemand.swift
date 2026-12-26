@@ -207,7 +207,7 @@ public final class MCPOnDemand {
     }
 
     private nonisolated static func key(_ id: Any) -> String? {
-        (try? JSONSerialization.data(withJSONObject: id, options: [.fragmentsAllowed])).map { String(decoding: $0, as: UTF8.self) }
+        (try? JSONSerialization.data(withJSONObject: id, options: [.fragmentsAllowed, .withoutEscapingSlashes])).map { String(decoding: $0, as: UTF8.self) }
     }
 }
 

@@ -1,0 +1,38 @@
+# promise: #2793
+# The ⌘T bar open, then a clipboard history or a launcher opened by its own hotkey (softwarefollower, #2793, Tinycast):
+# the bar closed, so there was nothing left to paste into. Such an app takes the keyboard with a floating panel and never
+# comes to the front, so Cra is still the active app, and the bar only waited when it wasn't. Now it stays open with
+# what was typed, leaves the keyboard with the panel, and has it again once the panel is gone.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?activate=1
+wait 0.5
+cra://action/newTab
+wait 1.5
+cra://debug?commandBarKeys=open
+expect-log command bar keys open: open=1 panelKey=1 craActive=1
+app panel
+wait 1 # nothing may change: the bar closed a moment after the panel had the keys
+cra://debug?commandBarKeys=panel
+expect-log command bar keys panel: open=1 panelKey=0
+app panel close
+until-log cra://debug?commandBarKeys=back command bar keys back: open=1 panelKey=1 craActive=1
+
+# A Little Window's bar is its own and lost the keys the same way.
+cra://dismiss
+wait 0.5
+cra://open?url=${PAGE}?n=little&little=1
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://action/editURL
+until-log cra://debug?commandBarRows=little-before Cra command bar rows little-before little: open=1 mode=editURL
+app panel
+wait 1 # nothing may change: the bar closed a moment after the panel had the keys
+cra://debug?commandBarRows=little-panel
+expect-log Cra command bar rows little-panel little: open=1 mode=editURL
+app panel close

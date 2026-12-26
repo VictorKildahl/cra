@@ -9,9 +9,8 @@ import AppKit
 /// (50 pt above the window's), filled with the window palette's `backgroundExtra`: 15 % of the
 /// theme's deep shade on dark spaces, near-white on light ones. At rest only the newest card
 /// shows, 33 pt tall: favicon ("Back to Tab"), previous, play/pause, next and volume, laid out
-/// like an HStack (glyphs 16 / 13 / 8.5 / 13 / 19 pt wide, equal gaps, 14 pt in on the left and
-/// 12.5 on the right). Up to two more peek out behind it, each 7 pt higher, 5 pt narrower a side
-/// and 20 % fainter; the second shows the tops of its controls at 15 %, 7.25 pt higher than the
+/// with equal gaps between their slots (CraCore's PlayerControlsRow). Up to two more peek out behind it, each
+/// 7 pt higher, 5 pt narrower a side and 20 % fainter; the second shows the tops of its controls at 15 %, 7.25 pt higher than the
 /// front card's. Hovering opens every card to 65.5 pt with the tab's title (13 pt, 14.5 pt in,
 /// centred 16.25 pt from the top), Picture in Picture for a video and ✕, stacked upward 5 pt apart,
 /// oldest on top, in 0.2 s (ease-out); leaving folds them back the same way. The volume button
@@ -35,9 +34,6 @@ enum NowPlayingMetrics {
     static let pipCentreFromRight: CGFloat = 45.5
     static let titleCentreFromTop: CGFloat = 16.25
     static let rowCentreFromBottom: CGFloat = 16.5
-    static let controlWidths: [CGFloat] = [16, 13, 8.5, 13, 19]
-    static let controlsLeading: CGFloat = 14
-    static let controlsTrailing: CGFloat = 12.5
     /// A call card's buttons (#1054), Arc 1.176.1: glyph centres from the card's right edge, and their symbols' size.
     static let microphoneCentreFromRight: CGFloat = 50
     static let cameraCentreFromRight: CGFloat = 21.75
@@ -1099,13 +1095,9 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             slider.frame = NSRect(x: 8, y: m.rowCentreFromBottom + 0.25 - 10, width: w - 16, height: 20)
         }
         let row = m.rowCentreFromBottom + drawer
-        let gap = (w - m.controlsLeading - m.controlsTrailing - m.controlWidths.reduce(0, +)) / 4
-        var x = m.controlsLeading
-        for (v, glyphWidth) in zip([icon, previous, playPause, next, volume] as [NSView], m.controlWidths) {
+        for (v, cx) in zip([icon, previous, playPause, next, volume] as [NSView], PlayerControlsRow.centres(width: w)) {
             let s = v.frame.size == .zero ? NSSize(width: 24, height: 23) : v.frame.size
-            let cx = x + glyphWidth / 2
             v.frame = NSRect(x: cx - s.width / 2, y: (row - s.height / 2).rounded(), width: s.width, height: s.height)
-            x += glyphWidth + gap
         }
         // A call's microphone and camera sit at the right end, centred 50 and 21.75 pt from the edge (Arc 1.176.1).
         for (v, fromRight) in [(microphone, m.microphoneCentreFromRight), (camera, m.cameraCentreFromRight)] {

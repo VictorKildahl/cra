@@ -36,7 +36,7 @@
 ^(Sources/Cra/Services/ResponsiveTitles|Packages/CraCore/Sources/CraCore/ResponsiveTitle[A-Za-z]*)\.swift	responsive-titles-off,responsive-titles-drag
 ^(Sources/Cra/UI/Reader/|Sources/Cra/UI/Windows/MainWindowController\+Reader|Packages/CraCore/Sources/CraCore/Reader\.swift)	reader-mode,reader-menu
 ^(Sources/Cra/UI/Sidebar/Library(View|FilterPanel)|Packages/CraCore/Sources/CraCore/LibraryFilter)\.swift	archive-filter-one-reason,library-narrow-window,library-width,download-library-kind-site
-^Sources/Cra/UI/CommandBar/CommandBarController\.swift	command-bar-folder,command-bar-folder-delete,command-bar-delete-arrowed,command-bar-delete-archived
+^Sources/Cra/UI/CommandBar/CommandBarController\.swift	command-bar-folder,command-bar-folder-delete,command-bar-delete-arrowed,command-bar-delete-archived,command-bar-notice-quick-action
 ^(Sources/Cra/UI/Settings/(AirTrafficControlView|RouteDrag|RouteHandleView)|Packages/CraCore/Sources/CraCore/LinkRouteList)\.swift	air-traffic-reorder,air-traffic-edge-scroll
 ^Sources/Cra/UI/Sidebar/Library(View|BoostRow)\.swift	library-boost-menu,library-boost-switch
 ^(resources/l10n/shipped\.txt|Sources/Cra/UI/Settings/LanguageMenu\.swift|Packages/CraCore/Sources/CraCore/L10nLa(nguage|unch)\.swift)	language-setting
@@ -47,3 +47,6 @@
 ^Packages/CraCore/Sources/CraCore/HeadlessLaunch\.swift	headless-launch,no-first-run-skips-onboarding
 ^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks
 ^(Sources/Cra/UI/Settings/Settings(Kit|WindowController)|Packages/CraCore/Sources/CraCore/SettingsTab)\.swift	settings-window,settings-layout
+^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
+^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
+^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card

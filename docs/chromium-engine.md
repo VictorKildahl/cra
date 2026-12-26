@@ -810,3 +810,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - A pop-up from an agent's page that has no tab is dropped in `LinkOpen`: nothing in Cra could take it.
   - A tab a user's page or an extension opens in front still brings Cra forward, asked for by the app
     (`TabActivationRaise.newTabBringsCraForward`). Scenarios `agent-tabs-behind` and `new-tab-brings-cra-forward`.
+- 26 Dec 2026: **engine-159.0.8154.113-30**: a page that fades in shows as its fade starts, not 4 s later (#2818).
+  `cra-paint-holding.patch` only.
+  - Chromium counts nothing drawn at opacity 0 as a contentful paint, so a page whose whole content fades in from 0
+    (squig.link) kept #2070's hold on, and a fade doesn't start before its first frame is shown. Content drawn at
+    opacity 0 while its opacity is animating now ends the hold; content that stays see-through still waits. Scenario
+    `page-fades-in-at-once`.

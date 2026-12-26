@@ -385,4 +385,75 @@ struct MCPOnDemandTests {
         unanswered.sent(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#.utf8))
         #expect(unanswered.takeAll() == [named])
     }
+
+    @Test func slashIDsMatchAcrossFastPathFallbackReplayAndUnanswered() throws {
+        let padding = String(repeating: "A", count: MCPLines.kept + 128)
+        let longID = String(repeating: "x", count: 110) + "/" + String(repeating: "y", count: 110)
+
+        for id in ["req/1", "a/b/c", longID] {
+            let escaped = id.replacingOccurrences(of: "/", with: #"\/"#)
+            let expected = "\"\(id)\""
+            let fastResult = Data(#"{"id":"\#(id)","jsonrpc":"2.0","result":{}}"#.utf8)
+            let largeFastResult = Data(#"{"id":"\#(id)","jsonrpc":"2.0","result":{"data":"\#(padding)"}}"#.utf8)
+            let escapedResult = Data(#"{"id":"\#(escaped)","jsonrpc":"2.0","result":{}}"#.utf8)
+            let errorReply = Data(#"{"id":"\#(id)","jsonrpc":"2.0","error":{"code":-32000,"message":"boom"}}"#.utf8)
+            let unescapedRequest = Data(#"{"jsonrpc":"2.0","id":"\#(id)","method":"ping"}"#.utf8)
+            let escapedRequest = Data(#"{"jsonrpc":"2.0","id":"\#(escaped)","method":"ping"}"#.utf8)
+
+            #expect(MCPOnDemand.answerID(fastResult) == expected)
+            #expect(MCPOnDemand.answerID(largeFastResult) == expected)
+            #expect(MCPOnDemand.answerID(escapedResult) == expected)
+            #expect(MCPOnDemand.answerID(errorReply) == expected)
+            #expect(MCPOnDemand.requestID(unescapedRequest) == expected)
+            #expect(MCPOnDemand.requestID(escapedRequest) == expected)
+        }
+
+        // End-to-end replayAnswers matching for both receive (cold start) and passed (reconnect).
+        let slashInit = Data(#"{"jsonrpc":"2.0","id":"init/1","method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"2.1.332"}}}"#.utf8)
+        let call = line(["jsonrpc": "2.0", "id": "call/1", "method": "tools/call", "params": ["name": "tabs_list", "arguments": [:] as [String: Any]]])
+        let unescapedInitReply = Data(#"{"id":"init/1","jsonrpc":"2.0","result":{"data":"\#(padding)"}}"#.utf8)
+        let escapedInitReply = Data(#"{"id":"init\/1","jsonrpc":"2.0","result":{}}"#.utf8)
+
+        let coldBridge = MCPOnDemand(disabledTools: [])
+        _ = try reply(coldBridge.receive(slashInit))
+        _ = coldBridge.receive(line(initialized))
+        guard case .needsCra(_, let coldReplayAnswers) = coldBridge.receive(call) else {
+            Issue.record("expected .needsCra for coldBridge with slash initialize id")
+            return
+        }
+        #expect(coldReplayAnswers == ["\"init/1\""])
+        #expect(coldReplayAnswers.contains(try #require(MCPOnDemand.answerID(unescapedInitReply))))
+        #expect(coldReplayAnswers.contains(try #require(MCPOnDemand.answerID(escapedInitReply))))
+
+        let warmBridge = MCPOnDemand(disabledTools: [])
+        warmBridge.passed(slashInit)
+        warmBridge.passed(line(initialized))
+        guard case .needsCra(_, let warmReplayAnswers) = warmBridge.receive(call) else {
+            Issue.record("expected .needsCra for warmBridge with slash initialize id")
+            return
+        }
+        #expect(warmReplayAnswers == ["\"init/1\""])
+        #expect(warmReplayAnswers.contains(try #require(MCPOnDemand.answerID(unescapedInitReply))))
+        #expect(warmReplayAnswers.contains(try #require(MCPOnDemand.answerID(escapedInitReply))))
+
+        // MCPUnanswered matching across sent, answered (unescaped + escaped), and notifications/cancelled.
+        let reqA = Data(#"{"jsonrpc":"2.0","id":"req/a","method":"tools/call","params":{"name":"tabs_list"}}"#.utf8)
+        let reqB = Data(#"{"jsonrpc":"2.0","id":"req\/b","method":"tools/call","params":{"name":"page_wait"}}"#.utf8)
+        let reqC = Data(#"{"jsonrpc":"2.0","id":"req/c","method":"tools/call","params":{"name":"tab_close"}}"#.utf8)
+        let reqD = Data(#"{"jsonrpc":"2.0","id":"req\/d","method":"tools/call","params":{"name":"tabs_list"}}"#.utf8)
+        var unanswered = MCPUnanswered()
+        for sent in [reqA, reqB, reqC, reqD] { unanswered.sent(sent) }
+        unanswered.answered(try #require(MCPOnDemand.answerID(Data(#"{"id":"req/a","jsonrpc":"2.0","result":{"data":"\#(padding)"}}"#.utf8))))
+        unanswered.answered(try #require(MCPOnDemand.answerID(Data(#"{"id":"req\/b","jsonrpc":"2.0","result":{}}"#.utf8))))
+        unanswered.sent(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"req/c"}}"#.utf8))
+        unanswered.sent(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"req\/d"}}"#.utf8))
+        #expect(unanswered.takeAll().isEmpty)
+
+        // Ensure cancelling a slash ID doesn't drop a different request ID.
+        let keepMe = Data(#"{"jsonrpc":"2.0","id":"req/keep","method":"tools/call","params":{"name":"tabs_list"}}"#.utf8)
+        unanswered.sent(reqA)
+        unanswered.sent(keepMe)
+        unanswered.sent(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"req\/a"}}"#.utf8))
+        #expect(unanswered.takeAll() == [keepMe])
+    }
 }
