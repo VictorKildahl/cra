@@ -296,7 +296,7 @@ extension LittleWindowController {
             }
         case "copyURL": copyURL()
         case "copyURLMarkdown":
-            copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
+            copy(CleanURL.markdown(title: browser?.currentTitle ?? state.title, url: currentURL))
             showToast(L10n.tr("Copied URL as Markdown"))
         case "viewSource": browser?.viewSource()
         case "devTools": runDevTools(.toggle)
@@ -356,14 +356,14 @@ extension LittleWindowController {
     }
 
     private func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
+        CopyURL.put(s, on: AppDelegate.pasteboard)
     }
 
     /// ⇧⌘C and the link button: Arc's toast over the window's top-right corner, as in a browser window.
     func copyURL() {
-        copy(currentURL)
-        showToast(L10n.tr("Copied Current URL"), action: .share(currentURL))
+        let clean = CleanURL.withoutTrackers(currentURL)
+        copy(clean)
+        showToast(L10n.tr("Copied Current URL"), action: .share(clean))
     }
 
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).

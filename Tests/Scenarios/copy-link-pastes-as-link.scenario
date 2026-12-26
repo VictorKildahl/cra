@@ -1,0 +1,51 @@
+# Copy Link in every menu, and ⇧⌘C in a Little Window, put a page's address on the clipboard as a link and as text, as
+# ⇧⌘C in a browser window does (PR #2767): an app that takes only links pasted nothing. The address has no trackers, and
+# a split's Copy Links stays plain text. The test copy writes a pasteboard of its own, never the Mac's.
+budget rss=1200 stalls50=40
+port 47187
+env CRA_TEST_PASTEBOARD=cra.scenario.copy-link-pastes-as-link
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "defaultLinkDestination": {"littleWindow": {}}}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","D0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47187/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47187/page.html?n=overview"}}}},{"id":"D0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":["E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"split":{"_0":{"focusTabID":"E0000000-0000-0000-0000-000000000003"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47187/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:10:00Z","savedURL":"http://127.0.0.1:47187/page.html?n=mock"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"D0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47187/page.html?n=spec","savedTitle":"Fixture spec","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47187/page.html?n=spec"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47187/page.html?n=notes","savedTitle":"Fixture notes","timeLastActiveAt":"2026-11-06T08:20:00Z","savedURL":"http://127.0.0.1:47187/page.html?n=notes"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47187/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z","savedURL":"http://127.0.0.1:47187/page.html?n=loose"}}}}]}
+wait 2
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+
+# A tab's menu, then the same tab as a Favorite.
+cra://debug?tabMenu=1&label=tab&run=Copy Link
+wait 0.5
+cra://debug?pasteboard=tab
+cra://debug?pasteboardURL=tab
+expect-log pasteboard tab: http://127\.0\.0\.1:47187/page\.html\?n=loose$
+expect-log pasteboard url tab: http://127\.0\.0\.1:47187/page\.html\?n=loose$
+cra://action/favoriteTab
+wait 1
+cra://debug?setPasteboard=before
+cra://debug?favoriteMenu=1&label=favorite&run=Copy Link
+wait 0.5
+cra://debug?pasteboardURL=favorite
+expect-log pasteboard url favorite: http://127\.0\.0\.1:47187/page\.html\?n=loose$
+
+# A folder's preview: one tab is a link, a split's two links are text.
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+until-log cra://debug?folderPreviewRows=open Cra folderPreview open: rows=Fixture overview, 2 icons
+cra://debug?folderPreviewMenu=0&label=one&press=Copy Link
+wait 0.5
+cra://debug?pasteboardURL=preview
+expect-log pasteboard url preview: http://127\.0\.0\.1:47187/page\.html\?n=overview$
+cra://debug?folderPreviewMenu=1&label=both&press=Copy Links
+wait 0.5
+cra://debug?pasteboardURL=both
+expect-log pasteboard url both: none$
+cra://debug?folderPreview=close
+
+# ⇧⌘C in a Little Window.
+cra://debug?externalURL=${PAGE}?n=little%26utm_source=newsletter%26id=7
+expect-log n=little\S* HTTP
+wait 2
+cra://debug?key=C,8,1179648&page=1&target=little
+wait 1
+cra://debug?pasteboard=little
+cra://debug?pasteboardURL=little
+expect-log pasteboard little: \S*n=little&id=7$
+expect-log pasteboard url little: \S*n=little&id=7$
+reject-log fault:
