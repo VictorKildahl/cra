@@ -1245,12 +1245,12 @@ public enum MCPCommandLine {
         \(c) browser_repl code='return await cra.page_screenshot({tabId: "<id>"});'
         ```
 
-        - JS dialogs (alert, confirm, prompt) block tools on that tab until answered: `\(c) page_dialog tabId=<id> action=accept`
+        - JS dialogs block tools on that tab until answered: `\(c) page_dialog tabId=<id> action=accept`
           (`dismiss`, `promptText=...`). Native prompts (`permission`, `bubble`, `external_app`) report read-only as `blocker` in
           `tabs_list` and action replies; `page_dialog` doesn't handle them.
-        - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
+        - Long text or JSON goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
-        - Act, then `page_wait event=console` (response, dialog, download, closed) waits for what it caused.
+        - Act, then `page_wait event=console` (response, dialog, download, closed).
         - `page_console`/`page_network` show logs/requests; `page_mock` (loopback HTTP(S)) and `browser_headers` require
           Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
 
