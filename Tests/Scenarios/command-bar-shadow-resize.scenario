@@ -1,0 +1,34 @@
+# promise: #2747
+# The window changes size with ⌘T's bar open: the bar goes to the window's new middle, and its shadow with it. The bar moves
+# without changing size, and Cra placed the shadow only when the bar was laid out, so it stayed where the bar had been until
+# the drag ended (GitHub #2747, ikoshura, 1.0.4). The drag of the window's edge is command-bar-window-resize.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+wait 1
+cra://commandbar
+wait 1
+cra://debug?commandBarShadow=open
+expect-log Cra command bar shadow open: margin=156,156,156,156 .*below=1$
+cra://debug?commandBarShadow=resizing&resizeFirst=1100x700
+expect-log Cra command bar shadow resizing: margin=156,156,156,156 .*below=1$
+wait 1
+cra://debug?commandBarPlace=smaller
+expect-log command bar place smaller: .* 0\.0 right of the window's middle
+cra://debug?commandBarShadow=smaller
+expect-log Cra command bar shadow smaller: margin=156,156,156,156 .*below=1$
+
+# A window narrower than the bar and the room beside it: the bar narrows as it does when it opens there, its shadow too.
+cra://debug?windowSize=700x600
+wait 1
+cra://debug?commandBarPlace=narrow
+expect-log command bar place narrow: .* 0\.0 right of the window's middle, 40\.0 inside
+cra://debug?commandBarShadow=narrow
+expect-log Cra command bar shadow narrow: margin=156,156,156,156 .*below=1$
+
+# Wide again, the bar has its own width back.
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?commandBarPlace=wide
+expect-log command bar place wide: .* 0\.0 right of the window's middle, 257\.0 inside

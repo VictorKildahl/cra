@@ -112,7 +112,7 @@ extension MainWindowController {
             let textWidth = address.size(withAttributes: [.font: NSFont.systemFont(ofSize: CGFloat(SidebarAddressPanel.fontSize), weight: .medium)]).width
             commandBar.panelWidth = CGFloat(SidebarAddressPanel.width(textWidth: Double(textWidth), available: Double(window.frame.maxX - anchor.minX)))
         } else {
-            commandBar.panelWidth = min(CraMetrics.commandBarWidth, window.frame.width - 80)
+            commandBar.panelWidth = Self.centredBarWidth(in: window)
         }
         // The panel keeps no appearance of its own, so it follows macOS like the menus, sheets and
         // popovers (#171): Arc's bar is dark over a light space while the Mac runs dark (#187).
@@ -143,6 +143,10 @@ extension MainWindowController {
         }
     }
 
+    private static func centredBarWidth(in window: NSWindow) -> CGFloat {
+        min(CraMetrics.commandBarWidth, window.frame.width - 80)
+    }
+
     func positionCommandPanel() {
         guard let window else { return }
         if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen?.bar {
@@ -165,7 +169,9 @@ extension MainWindowController {
             return
         }
         let h = CommandBarView.height(forRows: commandBar.rowPlaces)
-        let w = commandBar.panelWidth
+        // The window may have changed size since the bar opened: in a narrower one the bar was cut off at both ends (#2747).
+        let w = Self.centredBarWidth(in: window)
+        if commandBar.panelWidth != w { commandBar.panelWidth = w }
         let wf = window.frame
         // The field stays put and rows hang below it, its top where Arc's is (CraCore CommandBarPlacement, #2006),
         // so a shorter list while typing doesn't move what you type into.

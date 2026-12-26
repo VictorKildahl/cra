@@ -323,6 +323,14 @@ extension AppDelegate {
             CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
             return true
         }
+        // windowEdge=point (#2747): the same of the browser window's right edge, "window edge point: <x> <y>", for
+        // scenario.sh's `drag window-edge`.
+        if dict["windowEdge"] != nil {
+            guard let w = main.window, let top = NSScreen.screens.first?.frame.maxY
+            else { CraLog.note("window edge point: none"); return true }
+            CraLog.note("window edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            return true
+        }
         // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest
         // without &window) back to the front: the empty strip of its bar under the address (the press moves the
         // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>". littleSpot=peek: the middle of the shown Peek's page (#2594).

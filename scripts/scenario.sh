@@ -132,6 +132,7 @@
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
 #   drag little-edge <dx>       a real drag the same way of the newest Little Window's right edge, dx points sideways (#1698)
+#   drag window-edge <dx>       the same on the browser window's right edge (#2747)
 #   drag link <fx,fy> <url> [front|behind]  a real drag of a link from another app (a small window of
 #                               scripts/hid-click/link-drag.m that comes to the front first) onto the window, let go at
 #                               fractions fx,fy of its frame; with front or behind, a problem unless Cra then is (#1332)
@@ -1031,25 +1032,26 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         echo "  $out"
         continue
       fi
-      if [ "${2:-}" = little-edge ]; then
+      if [ "${2:-}" = little-edge ] || [ "${2:-}" = window-edge ]; then
         # drag little-edge <dx> (#1698): the newest Little Window's right edge, pressed and dragged dx points sideways
-        # for real, as a hand resizes it.
+        # for real, as a hand resizes it; drag window-edge <dx> (#2747): the browser window's.
+        edge="${2%-edge}"
         helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
         [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
-        seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "little edge point:")
-        send "cra://debug?littleEdge=point"
+        seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$edge edge point:")
+        send "cra://debug?${edge}Edge=point"
         xy=""
         for _ in $(seq 1 50); do
-          [ "$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "little edge point:")" -gt "$seen" ] && \
-            { xy=$(cat "$DATA"/cra*.log | grep "little edge point:" | tail -1 | sed "s/.*little edge point: //"); break; }
+          [ "$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$edge edge point:")" -gt "$seen" ] && \
+            { xy=$(cat "$DATA"/cra*.log | grep "$edge edge point:" | tail -1 | sed "s/.*$edge edge point: //"); break; }
           sleep 0.2
         done
         case "$xy" in
           [-0-9]*" "[-0-9]*)
             read -r -a from <<< "$xy"
-            out=$("$OUT/click" "$PID" "${from[0]}" "${from[1]}" drag "$((from[0] + ${3:-0}))" "${from[1]}") || problem "drag little-edge: $out"
+            out=$("$OUT/click" "$PID" "${from[0]}" "${from[1]}" drag "$((from[0] + ${3:-0}))" "${from[1]}") || problem "drag $2: $out"
             echo "  $out" ;;
-          *) problem "drag little-edge: nowhere to drag (${xy:-no answer})" ;;
+          *) problem "drag $2: nowhere to drag (${xy:-no answer})" ;;
         esac
         continue
       fi

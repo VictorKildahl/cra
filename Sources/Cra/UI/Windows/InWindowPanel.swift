@@ -30,6 +30,8 @@ class InWindowPanel: NSPanel {
 
     /// The panel this one is a child of, drawn beside it (`addChildWindow` on a hosted panel).
     private(set) weak var ownerPanel: InWindowPanel?
+    /// The panels drawn beside this one, as its child windows were (`addChildWindow`).
+    private let ownPanels = NSHashTable<InWindowPanel>.weakObjects()
 
     /// The browser window takes the panel in (CraWindow.addChildWindow), over everything drawn there, or just under or
     /// over the panel `next` names.
@@ -37,6 +39,7 @@ class InWindowPanel: NSPanel {
         guard let contentRoot = window.contentView else { return }
         hostWindow = window
         ownerPanel = next?.0
+        next?.0.ownPanels.add(self)
         attached = true
         let h = host ?? InWindowPanelHost(panel: self)
         host = h
@@ -285,18 +288,35 @@ class InWindowPanel: NSPanel {
     }
 
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        let old = super.frame.origin
         super.setFrame(frameRect, display: flag && !hosted)
         syncHost()
+        moveOwnPanels(from: old)
     }
 
     override func setFrame(_ frameRect: NSRect, display displayFlag: Bool, animate animateFlag: Bool) {
+        let old = super.frame.origin
         super.setFrame(frameRect, display: displayFlag && !hosted, animate: animateFlag && !hosted)
         syncHost()
+        moveOwnPanels(from: old)
     }
 
     override func setFrameOrigin(_ point: NSPoint) {
+        let old = super.frame.origin
         super.setFrameOrigin(point)
         syncHost()
+        moveOwnPanels(from: old)
+    }
+
+    /// The panels beside this one go where it goes, as AppKit moves a window's child windows. Drawn in the browser window
+    /// they aren't windows, and the ⌘T bar's shadow stayed behind while the window was resized: the bar moved without
+    /// changing size, so it was never laid out, which is when it places its shadow (#2747).
+    private func moveOwnPanels(from old: NSPoint) {
+        guard hosted else { return }
+        let to = super.frame.origin
+        for panel in ownPanels.allObjects where panel.ownerPanel === self && panel.attached {
+            panel.setFrameOrigin(NSPoint(x: panel.frame.minX + to.x - old.x, y: panel.frame.minY + to.y - old.y))
+        }
     }
 
     override var alphaValue: CGFloat {
@@ -424,6 +444,9 @@ extension NSWindow {
     /// Whether the window draws its overlays in itself now (CraWindow: not while a Peek, a window, is over it).
     var drawsOverlays: () -> Bool = { true }
 
+    /// Whether a press starts a resize of the window (CraWindow: on its edge or corner).
+    var startsResize: (NSEvent) -> Bool = { _ in false }
+
     /// Whether a view is a page's (CraWindow: Chrome's view of a page). A page that asks for the keys while an overlay
     /// keeps them still hears it has the focus, as it had it in its window under the overlay's own: a page that loaded
     /// meanwhile and never heard it found nothing for the find bar's words (find-bar-new-page).
@@ -535,9 +558,10 @@ extension NSWindow {
     /// A press in the window that no overlay takes (CraWindow.sendEvent, before the press goes on): the overlay with the keys
     /// loses them, as the overlay's own window lost them to a press on the browser window, which AppKit made key first.
     /// Drawn here, only a view that asked for the keys took them, and a press on one that asks for none (a window or space
-    /// with no tab, whose card is an empty page) left the ⌘T bar open, where Arc closes it (#2278).
+    /// with no tab, whose card is an empty page) left the ⌘T bar open, where Arc closes it (#2278). A press that resizes
+    /// the window is none: Arc's bar stays open and moves along (#2747).
     func pressOutside(_ event: NSEvent) {
-        guard !isEmpty, event.type == .leftMouseDown, event.window === window,
+        guard !isEmpty, event.type == .leftMouseDown, event.window === window, !startsResize(event),
               panels.allObjects.contains(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }) else { return }
         _ = window.makeFirstResponder(nil)
         // Now, while the press is the current event: the bar closing on it knows the click (CommandBarClosingClick), and
