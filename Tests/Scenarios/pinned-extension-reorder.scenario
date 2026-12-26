@@ -11,12 +11,19 @@ cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=pin-reorder
 expect-log loaded 127\.0\.0\.1
 until-log cra://debug?pinOrder=toolbar-before pin order toolbar-before: shown=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
+cra://debug?reduceMotion=off
 cra://debug?dragPin=${EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}
+expect-log pin preview ${POPUP_CONTEXT_EXTENSION_ID}: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} shifted=2$
 until-log cra://debug?pinOrder=toolbar-after pin order toolbar-after: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
 cra://debug?dragPin=${EXTENSION_ID},cancel
 until-log cra://debug?pinOrder=cancelled pin order cancelled: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
 cra://debug?extensionPopup=after-drag
 expect-log extension popup after-drag: closed$
+cra://debug?pinKey=${EXTENSION_ID},left
+until-log cra://debug?pinOrder=keyboard-after pin order keyboard-after: shown=${POPUP_LAYOUT_EXTENSION_ID},${EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
+cra://debug?pinAX=${EXTENSION_ID},right
+expect-log pin AX right: moved label=.+$
+until-log cra://debug?pinOrder=ax-after pin order ax-after: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
 cra://action/toggleToolbar
 until-log cra://debug?pinOrder=grid-before pin order grid-before: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
 cra://debug?dragPin=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID}
@@ -24,7 +31,9 @@ until-log cra://debug?pinOrder=grid-after pin order grid-after: shown=${EXTENSIO
 cra://debug?sidebarWidth=328
 cra://debug?sidebarHover=1
 until-log cra://debug?pinOrder=address-before pin order address-before: shown=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
+cra://debug?reduceMotion=on
 cra://debug?dragPin=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}
+expect-log pin preview ${EXTENSION_ID}: shown=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} shifted=2$
 until-log cra://debug?pinOrder=address-after pin order address-after: shown=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID} saved=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID}$
 cra://action/toggleToolbar
 relaunch

@@ -190,7 +190,7 @@ extension AppDelegate {
             return true
         }
         // The real buttons under the pointer, not a call to movePinned: all three pin surfaces route the same drag.
-        if dict["dragPin"] != nil || dict["pinOrder"] != nil, let w = main.window, let root = w.contentView {
+        if dict["dragPin"] != nil || dict["pinOrder"] != nil || dict["pinKey"] != nil || dict["pinAX"] != nil, let w = main.window, let root = w.contentView {
             root.layoutSubtreeIfNeeded()
             func pins(in view: NSView) -> [ToolbarGlyphButton] {
                 guard !view.isHiddenOrHasHiddenAncestor, !view.shownRect.isEmpty else { return [] }
@@ -209,6 +209,21 @@ extension AppDelegate {
                     let to = target.map(point) ?? NSPoint(x: root.bounds.midX, y: root.bounds.midY)
                     TestGesture.drag(from: from, by: NSPoint(x: to.x - from.x, y: to.y - from.y), steps: 12, in: w)
                 } else { CraLog.note("pin drag: missing target") }
+            } else if let pair = dict["pinKey"]?.split(separator: ",").map(String.init), pair.count == 2,
+                      let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }),
+                      let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.option],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil,
+                                                  characters: pair[1] == "left" ? "\u{F702}" : "\u{F703}",
+                                                  charactersIgnoringModifiers: pair[1] == "left" ? "\u{F702}" : "\u{F703}",
+                                                  isARepeat: false, keyCode: pair[1] == "left" ? 123 : 124) {
+                source.keyDown(with: event)
+            } else if let pair = dict["pinAX"]?.split(separator: ",").map(String.init), pair.count == 2,
+                      let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }) {
+                let name = L10n.tr(pair[1] == "left" ? "Move Left" : "Move Right")
+                let action = source.accessibilityCustomActions()?.first { $0.name == name }
+                let moved = action?.handler?() ?? false
+                CraLog.note("pin AX \(pair[1]): \(moved ? "moved" : "unavailable") label=\(source.accessibilityLabel() ?? "")")
             } else if let label = dict["pinOrder"] {
                 let shown = buttons.sorted {
                     let a = point($0), b = point($1)
