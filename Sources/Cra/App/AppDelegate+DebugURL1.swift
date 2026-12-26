@@ -340,6 +340,30 @@ extension AppDelegate {
         if let label = dict["homePageScope"] { CraLog.note("home page scope \(label): \(main.homePage.debugScope)"); return true }
         if let p = dict["homePageScroll"], let points = Int32(p) { CraLog.note("home page scroll \(p): \(main.homePage.debugScroll(points))"); return true }
         if let text = dict["homePageType"] { main.homePage.onType?(text); return true }
+        // homePageRemove=<text>: a click on the ✕ of the page's row whose address holds <text>, through the app's event queue.
+        // &blink=1: the ✕ goes and comes back while the button is down, which ends a system button's press (#2812). &off=1:
+        // let go on the row beside the ✕. &row=1: a click on the row beside it. homePageLeft=<label>: how many visited pages
+        // the list holds, and whether the page is still shown.
+        if let label = dict["homePageLeft"] {
+            let n = main.commandBar.result.items.filter { if case .history = $0.kind { true } else { false } }.count
+            CraLog.note("home page left \(label): \(n) shown=\(main.homeShown ? 1 : 0)"); return true
+        }
+        if let text = dict["homePageRemove"] {
+            guard let mark = main.homePage.debugRemove(text), let window = mark.window else {
+                CraLog.note("home page remove \(text): no ✕"); return true
+            }
+            let center = mark.convert(NSPoint(x: mark.bounds.midX, y: mark.bounds.midY), to: nil)
+            let beside = NSPoint(x: center.x - 200, y: center.y), point = dict["row"] == "1" ? beside : center
+            CraLog.note("home page remove \(text): pressed")
+            TestGesture.button(.leftMouseDown, at: point, in: window)
+            if dict["blink"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { mark.isHidden = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { mark.isHidden = false }
+            }
+            let up = dict["off"] == "1" ? beside : point
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { TestGesture.button(.leftMouseUp, at: up, in: window) }
+            return true
+        }
         // newTabPaste=<text>: ⌘T, then <text> pasted where the keys are in the same turn, as a ⌘V pressed right after it is
         // handled when Cra is busy. Logs what had the keys and how long ⌘T took to come back.
         if let text = dict["newTabPaste"] {
