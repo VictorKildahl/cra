@@ -172,4 +172,217 @@ struct DarkWebsitesTests {
         #expect(!String(decoding: plain, as: UTF8.self).contains("adaptiveDarkSites"))
         #expect(!UsageStats.reportedSettings.contains("adaptiveDarkSites"))
     }
+
+    @Test func adaptiveDarkSiteHostMatchesChromiumCanonicalHost() {
+        // Punycode and Unicode IDNs both canonicalize to ASCII Punycode, matching Chromium's GURL::host().
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://xn--bcher-kva.example/") == "xn--bcher-kva.example")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://bücher.example/") == "xn--bcher-kva.example")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://BÜCHER.EXAMPLE/path") == "xn--bcher-kva.example")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://www.bücher.example/") == "www.xn--bcher-kva.example")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://xn--bcher-kva.example./") == "xn--bcher-kva.example.")
+        // Percent-encoded host characters decode as GURL does; forbidden decoded chars are rejected.
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://example%2ecom/") == "example.com")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://%78%6e--bcher-kva.example/") == "xn--bcher-kva.example")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://foo%20bar.example/") == nil)
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://foo%2fbar.example/") == nil)
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://foo%7fbar.example/") == nil)
+        // IPv6 literals stay bracketed and lowercased.
+        #expect(AdaptiveDarkPolicy.siteHost(of: "http://[::1]:3000/") == "[::1]")
+        #expect(AdaptiveDarkPolicy.siteHost(of: "http://[2001:DB8::1]:8080/a") == "[2001:db8::1]")
+        // Trailing dot is preserved to match Chromium's GURL::host().
+        #expect(AdaptiveDarkPolicy.siteHost(of: "https://example.com./") == "example.com.")
+
+        // Plan.adapts matches Punycode and Unicode IDN URLs consistently.
+        var settings = AppSettings()
+        settings.websiteAppearance = .dark
+        settings.darkenWebsites = true
+        settings.lightWebsites = [KeepActiveSite(host: "xn--bcher-kva.example", includesSubdomains: true)]
+        let plan = settings.adaptiveDarkPlan(macDark: false)
+        #expect(!plan.adapts(url: "https://xn--bcher-kva.example/"))
+        #expect(!plan.adapts(url: "https://bücher.example/"))
+        #expect(!plan.adapts(url: "https://sub.bücher.example/"))
+        #expect(plan.adapts(url: "https://other.example/"))
+
+        // normalizedSites canonicalizes Unicode IDN keys and prefers already-canonical keys.
+        let normalized = AdaptiveDarkPolicy.normalizedSites([
+            "BÜCHER.EXAMPLE": false,
+            "xn--bcher-kva.example": true,
+            "bad/host": true,
+            "bücher/path": true,
+        ])
+        #expect(normalized == ["xn--bcher-kva.example": true])
+        #expect(AdaptiveDarkPolicy.normalizedSites(["bücher.example": true]) == ["xn--bcher-kva.example": true])
+        #expect(AdaptiveDarkPolicy.normalizedSites(["bücher.example:8080": true]) == nil)
+    }
+
+    @Test func toggleDarkWebsiteRoundTripsIPv6IDNAndTrailingDotHosts() {
+        // IPv6 loopback toggles cleanly without appending dead unbracketed `::1` entries.
+        var ipv6 = AppSettings()
+        ipv6.darkenWebsites = true
+        ipv6.toggleDarkWebsite(url: "http://[::1]:3000/")
+        #expect(ipv6.lightWebsites?.map(\.host) == ["[::1]"])
+        #expect(ipv6.keepsLight(url: "http://[::1]:3000/"))
+        #expect(!ipv6.adaptiveDarkPlan(macDark: true).adapts(url: "http://[::1]:3000/"))
+        ipv6.toggleDarkWebsite(url: "http://[::1]:3000/other")
+        #expect(ipv6.lightWebsites == nil)
+
+        // Repeated toggles never accumulate duplicate entries.
+        for _ in 0..<3 {
+            ipv6.toggleDarkWebsite(url: "http://[::1]:3000/")
+            ipv6.toggleDarkWebsite(url: "http://[::1]:3000/")
+        }
+        #expect(ipv6.lightWebsites == nil)
+
+        // www. stripping handles trailing dot and avoids producing an empty host for `https://www./`.
+        var trailing = AppSettings()
+        trailing.darkenWebsites = true
+        trailing.toggleDarkWebsite(url: "https://www.example.com./")
+        #expect(trailing.lightWebsites?.map(\.host) == ["example.com"])
+        trailing.toggleDarkWebsite(url: "https://www./")
+        #expect(trailing.lightWebsites?.map(\.host) == ["example.com", "www"])
+        trailing.toggleDarkWebsite(url: "https://./")
+        #expect(trailing.lightWebsites?.map(\.host) == ["example.com", "www"])
+
+        // IDN with www. strips www. and stores canonical Punycode.
+        var idn = AppSettings()
+        idn.darkenWebsites = true
+        idn.toggleDarkWebsite(url: "https://www.bücher.example/book")
+        #expect(idn.lightWebsites?.map(\.host) == ["xn--bcher-kva.example"])
+        #expect(idn.keepsLight(url: "https://xn--bcher-kva.example/"))
+        idn.toggleDarkWebsite(url: "https://xn--bcher-kva.example/")
+        #expect(idn.lightWebsites == nil)
+    }
+
+    @Test func keepActiveSitePreservesIPv6BracketsAndCanonicalizesIDN() {
+        #expect(KeepActiveSite.parse("[::1]")?.host == "[::1]")
+        #expect(KeepActiveSite.parse("http://[::1]:3000/")?.host == "[::1]")
+        #expect(KeepActiveSite.parse("http://[2001:DB8::1]:8080/a")?.host == "[2001:db8::1]")
+        #expect(KeepActiveSite.parse("[*.][::1]")?.host == "[::1]")
+        #expect(KeepActiveSite.parse("[*.][::1]")?.includesSubdomains == true)
+
+        // Round-trip parsing and tidying preserve IPv6 and deduplicate variants.
+        let parsed = KeepActiveSite.parse("http://[::1]:3000/")
+        #expect(parsed.flatMap { KeepActiveSite.parse($0.host) }?.host == "[::1]")
+        let tidied = KeepActiveSite.tidied([
+            KeepActiveSite(host: "http://[::1]:3000/"),
+            KeepActiveSite(host: "[::1]"),
+            KeepActiveSite(host: "bücher.example"),
+            KeepActiveSite(host: "xn--bcher-kva.example"),
+        ])
+        #expect(tidied.map(\.host) == ["[::1]", "xn--bcher-kva.example"])
+
+        // Matching works with bracketed, unbracketed, uppercase IPv6, and Unicode/Punycode IDN hosts.
+        let v6 = KeepActiveSite(host: "[::1]", includesSubdomains: false)
+        #expect(v6.matches(host: "[::1]"))
+        #expect(v6.matches(host: "::1"))
+        #expect(v6.matches(url: "http://[::1]:3000/"))
+        #expect(v6.chromePattern == "[::1]")
+        let v6Full = KeepActiveSite(host: "http://[2001:DB8::1]:8080/", includesSubdomains: false)
+        #expect(v6Full.matches(host: "2001:DB8::1"))
+        #expect(v6Full.matches(host: "[2001:db8::1]"))
+        #expect(v6Full.chromePattern == "[2001:db8::1]")
+
+        let idn = KeepActiveSite(host: "bücher.example", includesSubdomains: true)
+        #expect(idn.matches(host: "xn--bcher-kva.example"))
+        #expect(idn.matches(host: "bücher.example"))
+        #expect(idn.matches(host: "sub.bücher.example"))
+        #expect(idn.matches(url: "https://xn--bcher-kva.example/"))
+        #expect(idn.chromePattern == "xn--bcher-kva.example")
+        #expect(KeepActiveSite(host: "bücher.example", includesSubdomains: false).chromePattern == ".xn--bcher-kva.example")
+        #expect(!KeepActiveSite(host: "bücher").matches(host: "bücher/evil.example"))
+
+        // Percent-encoded whitespace/delimiters inside a URL host or raw host are rejected by parse and matches.
+        #expect(KeepActiveSite.parse("https://foo%20bar.example/") == nil)
+        #expect(KeepActiveSite.parse("https://foo%2fbar.example/") == nil)
+        #expect(KeepActiveSite.parse("https://foo%7fbar.example/") == nil)
+        #expect(KeepActiveSite.parse("https://foo%00bar.example/") == nil)
+        #expect(!idn.matches(url: "https://x%2f.bücher.example/"))
+        #expect(!idn.matches(url: "https://x%20.bücher.example/"))
+        #expect(!idn.matches(url: "https://x%00.bücher.example/"))
+        for badHost in [
+            "x%2f.bücher.example", "x%20.bücher.example", "x%00.bücher.example",
+            "x%3f.bücher.example", "x%40.bücher.example", "x%5c.bücher.example",
+        ] {
+            #expect(!idn.matches(host: badHost), "\(badHost)")
+        }
+        #expect(!KeepActiveSite(host: "example.com", includesSubdomains: true).matches(host: "x%2f.example.com"))
+
+        // Chrome edit adoption preserves bracketed IPv6 entries across cycles.
+        var settings = AppSettings()
+        let adopted = settings.adoptChromeEdits(current: ["[::1]"], lastWritten: [])
+        #expect(adopted)
+        #expect(settings.keepActiveSites.map(\.host) == ["[::1]"])
+        #expect(settings.chromeDiscardExceptions(current: [:], now: Date(timeIntervalSince1970: 1_800_000_000))?.keys.contains("[::1]") == true)
+    }
+
+    @Test func adaptiveDarkPlanParsesLightWebsitesAndRespectsAddresses() {
+        var settings = AppSettings()
+        settings.websiteAppearance = .dark
+        settings.darkenWebsites = true
+        settings.lightWebsites = [
+            KeepActiveSite(host: ".exact.example", includesSubdomains: true),
+            KeepActiveSite(host: "*.wild.example", includesSubdomains: false),
+            KeepActiveSite(host: "[*.]bracket.example", includesSubdomains: false),
+            KeepActiveSite(host: "https://docs.full.example/guide?x=1", includesSubdomains: true),
+            KeepActiveSite(host: "  Trimmed.Example.  ", includesSubdomains: true),
+            KeepActiveSite(host: "bücher.example", includesSubdomains: true),
+            KeepActiveSite(host: "0.0.1", includesSubdomains: true),
+            KeepActiveSite(host: "[::1]", includesSubdomains: true),
+            KeepActiveSite(host: "   ", includesSubdomains: true),
+        ]
+        settings.adaptiveDarkSites = [
+            "EXACT.EXAMPLE": true,
+            "BÜCHER.EXAMPLE": true,
+        ]
+        let plan = settings.adaptiveDarkPlan(macDark: false)
+
+        // `.exact.example` is exact-only (does not affect sub.exact.example) and is overridden by adaptiveDarkSites.
+        #expect(plan.adapts(url: "https://exact.example/"))
+        #expect(plan.adapts(url: "https://sub.exact.example/"))
+        #expect(!plan.lightSubdomainHosts.contains("exact.example"))
+        // `*.wild.example` and `[*.]bracket.example` override includesSubdomains=false to true.
+        #expect(!plan.adapts(url: "https://wild.example/"))
+        #expect(!plan.adapts(url: "https://sub.wild.example/"))
+        #expect(!plan.adapts(url: "https://bracket.example/"))
+        #expect(!plan.adapts(url: "https://sub.bracket.example/"))
+        // Full URL, whitespace, uppercase, and trailing dot parse to clean hosts.
+        #expect(!plan.adapts(url: "https://docs.full.example/other"))
+        #expect(!plan.adapts(url: "https://api.docs.full.example/"))
+        #expect(!plan.adapts(url: "https://trimmed.example/"))
+        #expect(!plan.adapts(url: "https://sub.trimmed.example/"))
+        // Unicode IDN lightWebsite matches Punycode and is overridden by Unicode adaptiveDarkSites key.
+        #expect(plan.adapts(url: "https://xn--bcher-kva.example/"))
+        #expect(!plan.adapts(url: "https://sub.xn--bcher-kva.example/"))
+        // IP addresses never enter lightSubdomainHosts: 0.0.1 must not keep 127.0.0.1 light.
+        #expect(!plan.lightSubdomainHosts.contains("0.0.1"))
+        #expect(!plan.lightSubdomainHosts.contains("[::1]"))
+        #expect(!plan.adapts(url: "http://0.0.1/"))
+        #expect(plan.adapts(url: "http://127.0.0.1/"))
+        #expect(!plan.adapts(url: "http://[::1]:3000/"))
+        #expect(plan.sites["[::1]"] == false)
+        // Whitespace-only entry is skipped.
+        #expect(!plan.lightSubdomainHosts.contains("   "))
+        #expect(plan.sites["   "] == nil)
+
+        // Direct in-memory Unicode/uppercase adaptiveDarkSites keys agree across siteChoice, plan, and toggles.
+        var direct = AppSettings()
+        direct.websiteAppearance = .dark
+        direct.darkenWebsites = true
+        direct.adaptiveDarkSites = ["bücher.example": false]
+        #expect(!direct.darkensSite(url: "https://xn--bcher-kva.example/"))
+        #expect(!direct.adaptiveDarkPlan(macDark: true).adapts(url: "https://xn--bcher-kva.example/"))
+        direct.toggleDarkWebsite(url: "https://xn--bcher-kva.example/")
+        #expect(direct.adaptiveDarkSites == nil)
+        #expect(direct.darkensSite(url: "https://xn--bcher-kva.example/"))
+
+        var directOff = AppSettings()
+        directOff.websiteAppearance = .dark
+        directOff.darkenWebsites = false
+        directOff.adaptiveDarkSites = ["BÜCHER.EXAMPLE": true]
+        #expect(directOff.darkensSite(url: "https://xn--bcher-kva.example/"))
+        #expect(directOff.adaptiveDarkPlan(macDark: true).adapts(url: "https://xn--bcher-kva.example/"))
+        directOff.toggleAdaptiveDarkWebsite(url: "https://xn--bcher-kva.example/")
+        #expect(directOff.adaptiveDarkSites == nil)
+        #expect(!directOff.darkensSite(url: "https://xn--bcher-kva.example/"))
+    }
 }
