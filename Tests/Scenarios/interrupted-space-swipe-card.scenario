@@ -1,0 +1,32 @@
+# The agent cards, opened, lie over the end of the sidebar's strip. A click on one after a sideways swipe that lost its
+# last event opens that card's page, as it does without the swipe: it isn't a press on the strip, which stays as it was
+# until one comes (favorite-interrupted-space-swipe).
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"autoArchiveEnabled":false}
+seed mcp.json {"lingerSeconds": 120}
+cra://debug?windowSize=1280x800
+cra://debug?sidebarWidth=240
+cra://open?url=${PAGE}?n=pulls
+expect-log n=pulls HTTP
+cra://open?url=${PAGE}?n=mail
+expect-log n=mail HTTP
+cra://open?url=${PAGE}?n=bank
+expect-log n=bank HTTP
+until-log cra://debug?selectedTab=start selected tab start: \S*\?n=bank$
+cra://debug?mcpWatched=on
+cra://debug?mcpAgentCard=on
+cra://debug?mcpStep=page_click&tab=n=pulls
+cra://debug?mcpStep=page_click&tab=n=mail
+until-log cra://debug?agentCards=two agent cards two: '.*', '
+cra://debug?agentCardLook=open&open=1
+expect-log agent card look open: agent .*, agent
+until-log cra://debug?hitAt=200,665 hit at 200,665: AgentCardView
+# Near the right edge the pull has moved the list out from under the card, so a press the strip took would do only that.
+cra://debug?newSpacePull=60
+cra://debug?floatingSidebarOpacity=pulled
+cra://debug?hitAt=201,665
+expect-log hit at 201,665: AgentCardView
+cra://debug?clickAt=200,665
+until-log cra://debug?selectedTab=card selected tab card: \S*\?n=(pulls|mail)$
+cra://debug?floatingSidebarOpacity=after
+reject-log space creation opens

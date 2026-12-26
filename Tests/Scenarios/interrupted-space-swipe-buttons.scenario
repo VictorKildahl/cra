@@ -27,7 +27,6 @@ cra://debug?hitAt=152,110
 expect-log hit at 152,110: FlippedView
 cra://debug?clickAt=150,110&button=middle
 until-log cra://debug?hitAt=153,110 hit at 153,110: FavoriteTileView
-wait 0.5
 cra://debug?selectedTab=kept
 expect-log selected tab kept: \S*\?n=favorite$
 
