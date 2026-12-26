@@ -595,6 +595,12 @@ final class SpaceListView: NSView, NSDraggingSource {
             + " legacy=\(scroller?.scrollerStyle == .legacy ? "yes" : "no")" + knob
     }
 
+    /// For cra://debug?listLines (#2839): whether the lines at the shown space's list's edges show, "top=0 bottom=1".
+    static func linesReadout(ui: SidebarUIState) -> String {
+        guard let list = shownList(ui: ui) else { return "none" }
+        return "top=\(list.topHairline.alphaValue > 0.5 ? 1 : 0) bottom=\(list.bottomHairline.alphaValue > 0.5 ? 1 : 0)"
+    }
+
     /// For cra://debug?listScroll=end|top: the shown space's list scrolled to its document's end or its top at once, as
     /// the scroll hook moves a clip view (TestGesture.scroll). False when no list shows.
     static func debugScroll(toEnd: Bool, ui: SidebarUIState) -> Bool {
@@ -1246,6 +1252,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         scrollToRenaming()
         if wasSynced { glideSelection(motion: layoutMotion, glow: b.glow) }
         if wasSynced { revealActiveRow() } else { lastActive = activeRowKey() }
+        // Rows that came or left can hide or show the last one without a scroll or a layout (#2839).
+        updateHairlines(animated: wasSynced)
         updateJumpPill(animated: synced)
     }
 
@@ -2665,7 +2673,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// the list only while rows are hidden past it, fading over ~0.25 s.
     private func updateHairlines(animated: Bool) {
         let clip = scrollView.contentView.bounds
-        let state = (top: clip.minY > 0.5, bottom: contentBottom - clip.minY > clip.height + 0.5)
+        let hidden = SidebarListHeight.hidesRows(contentBottom: contentBottom, visible: clip.height, shownTop: clip.minY)
+        let state = (top: hidden.above, bottom: hidden.below)
         let color = (colors.isDark ? NSColor.white.withAlphaComponent(0.07) : NSColor.black.withAlphaComponent(0.05)).cgColor
         topHairline.layer?.backgroundColor = color
         bottomHairline.layer?.backgroundColor = color

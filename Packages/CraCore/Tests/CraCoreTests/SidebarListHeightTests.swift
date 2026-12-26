@@ -49,6 +49,22 @@ struct SidebarListHeightTests {
         #expect(SidebarListHeight.document(contentBottom: 600, visible: 500, shownTop: 260, current: 721) == 721)
     }
 
+    /// The lines at the list's edges (#2839): only while rows are hidden there, the space after the last row aside.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2839"))
+    func theLinesShowOnlyWhileRowsAreHiddenPastAnEdge() {
+        func lines(_ bottom: CGFloat, _ top: CGFloat) -> [Bool] {
+            let h = SidebarListHeight.hidesRows(contentBottom: bottom, visible: 500, shownTop: top)
+            return [h.above, h.below]
+        }
+        // A folder opens past the end, then closes again.
+        #expect(lines(300, 0) == [false, false])
+        #expect(lines(900, 0) == [false, true])
+        #expect(lines(500, 0) == [false, false])
+        // Scrolled halfway, then to the last row, with only the empty space left under it.
+        #expect(lines(900, 200) == [true, true])
+        #expect(lines(900, 400) == [true, false])
+    }
+
     /// When every row leaves what shows (Today cleared far down the list), the list moves up to its rows, as before,
     /// rather than keep an empty sidebar in place.
     @Test func aListWhoseRowsAllLeaveWhatShowsMovesUpToThem() {

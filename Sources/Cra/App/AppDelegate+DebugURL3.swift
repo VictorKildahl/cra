@@ -1083,6 +1083,8 @@ extension AppDelegate {
             CraLog.note("list height \(label): \(SpaceListView.heightReadout(in: main.window))")
             return true
         }
+        // listLines=<label> (#2839): the lines at the shown space's list's edges: "list lines <label>: top=<0|1> bottom=<0|1>".
+        if let label = dict["listLines"] { CraLog.note("list lines \(label): \(SpaceListView.linesReadout(ui: main.sidebarUI))"); return true }
         // listScroll=end|top: the shown space's list scrolled to its end or its top at once. listRow=<id>&label=<label>:
         // "list row <label>: top=<pt> moved=<pt> origin=<pt> end=yes|no held=<pt>", where that item's row shows from the
         // list's top edge and how far it moved since it was read last: a group that closes near the end leaves its header

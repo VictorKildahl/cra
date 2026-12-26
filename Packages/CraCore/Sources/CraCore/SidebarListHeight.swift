@@ -19,6 +19,12 @@ public enum SidebarListHeight {
         return max(fit, min(shownTop + visible, current))
     }
 
+    /// Whether rows are hidden past the list's top and bottom edges, which is when Arc draws a line there (the empty space
+    /// after the last row doesn't count). `shownTop` is how far the list is scrolled.
+    public static func hidesRows(contentBottom: CGFloat, visible: CGFloat, shownTop: CGFloat) -> (above: Bool, below: Bool) {
+        (shownTop > 0.5, contentBottom - shownTop > visible + 0.5)
+    }
+
     public static func overflows(contentBottom: CGFloat, visible: CGFloat) -> Bool {
         document(contentBottom: contentBottom, visible: visible) > visible
     }
