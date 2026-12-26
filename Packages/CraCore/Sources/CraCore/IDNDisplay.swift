@@ -189,9 +189,10 @@ enum Punycode {
                 k += base
             }
             bias = adapt(delta: i - oldI, count: output.count + 1, first: oldI == 0)
-            n += i / (output.count + 1)
+            let (nextN, o4) = n.addingReportingOverflow(i / (output.count + 1))
+            guard !o4, nextN <= 0x10FFFF, let scalar = UnicodeScalar(nextN) else { return nil }
+            n = nextN
             i %= output.count + 1
-            guard n <= 0x10FFFF, let scalar = UnicodeScalar(n) else { return nil }
             output.insert(scalar, at: i)
             i += 1
         }
