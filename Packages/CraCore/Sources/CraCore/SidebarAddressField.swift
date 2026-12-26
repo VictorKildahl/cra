@@ -38,10 +38,18 @@ public struct SidebarAddressField: Equatable, Sendable {
     public static let glassHandleEnd = 11.15
 
     /// Arc slides the text and magnifier when the magnifier comes or goes (a space with a page and an empty one,
-    /// GitHub #1492), measured frame by frame on the reporter's 60 fps recording: no fade, the new text starts where
+    /// GitHub #1492), measured frame by frame on the reporter's 60 fps recording: the text doesn't fade, it starts where
     /// the old one stood and moves the 21 pt between the two leadings (22 before #1763 put a page's address at 13), ease-out, the magnifier riding along and
     /// clipped at the field's edge. The link and slider buttons come and go at once.
     public static let slideDuration = 0.11
+
+    /// The magnifier's own fade during that slide, on the same recording (two switches each way): it arrives dimmed and
+    /// reaches full ink in about five frames; leaving, it is gone in about three, the text still on its way.
+    public struct GlassFade: Equatable, Sendable {
+        public let from, to, seconds: Double
+    }
+    public static let glassArrives = GlassFade(from: 0.4, to: 1, seconds: 0.08)
+    public static let glassLeaves = GlassFade(from: 1, to: 0, seconds: slideDuration / 2)
 
     /// Where the new text starts, from its own place, as it slides home; nil swaps in place (the magnifier stays,
     /// the field is first drawn, or Reduce Motion is on), and when the text starts where it stood (the magnifier and
