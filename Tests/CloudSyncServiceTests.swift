@@ -32,6 +32,9 @@ enum CloudSyncServiceTests {
         await tabsRestoredAfterManyBundlesSurviveTheOtherMacsMerge(data)
         await oldTabsBroughtBackByCommandZAfterManyBundlesSurviveTheOtherMacsMerge(data)
         await theArchiveReachesTheOtherMacThroughCloudKit(data)
+        await aDownloadIsAppliedWhenArchiveSyncFails(data)
+        await aDownloadSurvivesAnOlderCraBundleWhenArchiveSyncFails(data)
+        await aDownloadIsAppliedWhenArchiveSyncIsRateLimited(data)
         await thePollerLooksLessOftenInTheBackground(data)
         thePollerLooksLessOftenInTheBackgroundOnAFolder(data)
         thePollerRestsWhileNobodyIsAtTheMac(data)
@@ -1357,5 +1360,205 @@ enum CloudSyncServiceTests {
         a.sync.flushSaves()
         expect(savedSyncState().map { $0.cloudKit == nil && $0.location == nil } == true, "sync.json: off, and the switch off")
         try? FileManager.default.removeItem(at: AppPaths.file("sync.json"))
+    }
+
+    private static func aDownloadIsAppliedWhenArchiveSyncFails(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_800_000)
+        func fresh() {
+            for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        fresh()
+        let a = Mac("ArchiveFailA", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        _ = a.store.createSpace(title: "Base Space", emoji: "🏠")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        a.sync.flushSaves()
+        fresh()
+        let b = Mac("ArchiveFailB", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        let before = b.sync.lastSync
+
+        // A new bundle on Mac A, and an unsent Archive entry on Mac B so syncArchive calls sendArchive.
+        _ = a.store.createSpace(title: "Zone Space", emoji: "☁️")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        let archived = b.store.createTab(url: "https://example.com/archive-fail", title: "Archived Fail", select: false).id
+        b.store.archiveTabs([archived], reason: .manual)
+        b.clock.advance(by: 1)
+        server.nextAtomicSaveError = .quotaExceeded
+
+        await b.sync.cloudRound()
+        expect(b.sync.cloudDetails.lastRound == .failed && b.sync.cloudDetails.lastFailure == .storageFull,
+               "syncArchive failed with quotaExceeded: \(b.sync.cloudDetails)")
+        expect(b.sync.lastSync == before, "a failed round does not bump lastSync")
+        expect(b.store.orderedSpaces.map(\.title).contains("Zone Space"),
+               "the downloaded bundle is still applied immediately when syncArchive throws")
+
+        b.sync.disable()
+        a.sync.disable()
+        b.store.flushSaves()
+        a.store.flushSaves()
+        b.sync.flushSaves()
+        a.sync.flushSaves()
+    }
+
+    private static func aDownloadSurvivesAnOlderCraBundleWhenArchiveSyncFails(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_850_000)
+        let container = data.appendingPathComponent("container-archive-fail-docs", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents/Cra", isDirectory: true)
+        func fresh() {
+            for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        fresh()
+        let a = Mac("ArchiveDocsA", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        _ = a.store.createSpace(title: "Base Docs Space", emoji: "🏠")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        a.sync.flushSaves()
+        fresh()
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+        let b = Mac("ArchiveDocsB", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        let before = b.sync.lastSync
+
+        // An older Cra writes its bundle into the Documents container while Mac A pushes a newer bundle to the zone.
+        b.store.flushSaves()
+        b.sync.flushSaves()
+        fresh()
+        let oldClock = ManualScheduler(now: start.addingTimeInterval(1))
+        let oldStore = SidebarStore(clock: oldClock)
+        let old = SettingsSyncService(store: oldStore, clock: oldClock, device: "Old Mac Docs", deviceID: "oldmacdocs",
+                                      easels: data.appendingPathComponent("Old Mac Docs/Easels", isDirectory: true))
+        guard case .bundleFound = old.enableICloud() else { return expect(false, "the older Cra is asked about the copied bundle") }
+        old.useRemote()
+        _ = oldStore.createSpace(title: "Old Cra Space", emoji: "🖥️")
+        oldClock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sidebarHolds("Old Cra Space", in: documents), "the older Cra wrote its bundle into Documents")
+
+        _ = a.store.createSpace(title: "Zone Docs Space", emoji: "☁️")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        let archived = b.store.createTab(url: "https://example.com/archive-docs", title: "Archived Docs", select: false).id
+        b.store.archiveTabs([archived], reason: .manual)
+        b.clock.advance(by: 1)
+        server.nextAtomicSaveError = .quotaExceeded
+
+        await b.sync.cloudRound()
+        expect(b.sync.cloudDetails.lastRound == .failed && b.sync.cloudDetails.lastFailure == .storageFull,
+               "syncArchive failed with quotaExceeded: \(b.sync.cloudDetails)")
+        expect(b.sync.lastSync == before, "a failed round does not bump lastSync")
+        expect(b.store.orderedSpaces.map(\.title).contains("Zone Docs Space"),
+               "the downloaded bundle was applied instead of being clobbered by the older Cra's bundle")
+        expect(sidebarHolds("Old Cra Space", in: documents) && !sidebarHolds("Zone Docs Space", in: documents),
+               "Documents was left untouched while the mirror download was unlooked")
+
+        // Next round takes the older Cra's bundle, merges it with Zone Docs Space, and uploads both to the zone.
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        expect(zoneHolds("Zone Docs Space", server) && zoneHolds("Old Cra Space", server),
+               "after recovery the zone keeps both the downloaded bundle and the older Cra's bundle")
+
+        old.disable()
+        b.sync.disable()
+        a.sync.disable()
+        oldStore.flushSaves()
+        b.store.flushSaves()
+        a.store.flushSaves()
+        old.flushSaves()
+        b.sync.flushSaves()
+        a.sync.flushSaves()
+    }
+
+    private static func aDownloadIsAppliedWhenArchiveSyncIsRateLimited(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_900_000)
+        let container = data.appendingPathComponent("container-archive-rate", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents/Cra", isDirectory: true)
+        func fresh() {
+            for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        fresh()
+        let a = Mac("ArchiveRateA", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        _ = a.store.createSpace(title: "Base Rate Space", emoji: "🏠")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        a.sync.flushSaves()
+        fresh()
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+        let b = Mac("ArchiveRateB", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        let before = b.sync.lastSync
+
+        // An older Cra writes into Documents while Mac A pushes a newer bundle to the zone.
+        b.store.flushSaves()
+        b.sync.flushSaves()
+        fresh()
+        let oldClock = ManualScheduler(now: start.addingTimeInterval(1))
+        let oldStore = SidebarStore(clock: oldClock)
+        let old = SettingsSyncService(store: oldStore, clock: oldClock, device: "Old Mac Rate", deviceID: "oldmacrate",
+                                      easels: data.appendingPathComponent("Old Mac Rate/Easels", isDirectory: true))
+        guard case .bundleFound = old.enableICloud() else { return expect(false, "the older Cra is asked about the copied bundle") }
+        old.useRemote()
+        _ = oldStore.createSpace(title: "Old Rate Space", emoji: "🖥️")
+        oldClock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sidebarHolds("Old Rate Space", in: documents), "the older Cra wrote its bundle into Documents")
+
+        _ = a.store.createSpace(title: "Zone Rate Space", emoji: "🚦")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        let archived = b.store.createTab(url: "https://example.com/archive-rate", title: "Archived Rate", select: false).id
+        b.store.archiveTabs([archived], reason: .manual)
+        b.clock.advance(by: 1)
+        server.nextAtomicSaveError = .rateLimited(retryAfter: 60)
+
+        await b.sync.cloudRound()
+        expect(b.sync.cloudDetails.lastRound == .rateLimited && b.sync.cloudPause.until != nil,
+               "syncArchive hit rateLimited and paused rounds: \(b.sync.cloudDetails)")
+        expect(b.sync.lastSync == before, "a rate-limited round does not bump lastSync")
+        expect(b.store.orderedSpaces.map(\.title).contains("Zone Rate Space"),
+               "the downloaded bundle is applied immediately even before the rate-limit wait expires")
+        expect(sidebarHolds("Old Rate Space", in: documents), "Documents keeps the older Cra's bundle during the wait")
+
+        // After the 60s wait, the recovery round merges Documents with Zone Rate Space without clobbering it.
+        b.clock.advance(by: 60)
+        await b.settle()
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        expect(zoneHolds("Zone Rate Space", server) && zoneHolds("Old Rate Space", server),
+               "after the rate-limit wait the zone keeps both the downloaded bundle and the older Cra's bundle")
+
+        old.disable()
+        b.sync.disable()
+        a.sync.disable()
+        oldStore.flushSaves()
+        b.store.flushSaves()
+        a.store.flushSaves()
+        old.flushSaves()
+        b.sync.flushSaves()
+        a.sync.flushSaves()
     }
 }
