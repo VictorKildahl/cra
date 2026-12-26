@@ -40,8 +40,9 @@ struct SettingsSwitchesTests {
         let french = ["Icône de l’application", "Barre de commandes"]
         let width = SettingsMetrics.listWidth(for: french)
         for title in french {
-            let label = NSHostingView(rootView: Text(title).font(.system(size: 13)).fixedSize())
-            precondition(label.fittingSize.width <= width - 53, "French settings titles fit at their normal size")
+            // The row at its full size, and the list's own 10 pt on each side.
+            let row = NSHostingView(rootView: SettingsPageLabel(title: title, selected: false).fixedSize())
+            precondition(row.fittingSize.width + 20 <= width, "French settings titles fit at their normal size")
         }
         precondition(SettingsMetrics.listWidth(for: ["App icon", "Command bar"]) == 179)
         precondition(SettingsMetrics.listWidth(for: [String(repeating: "W", count: 60)]) == 204)

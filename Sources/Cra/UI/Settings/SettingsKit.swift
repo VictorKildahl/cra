@@ -12,11 +12,14 @@ enum SettingsMetrics {
     // width for short names and let the existing text scaling handle exceptionally long ones.
     static let pageListWidth = listWidth(for: SettingsPage.allCases.map(\.title))
 
+    static let pageTitleSize: CGFloat = 13
+    static let pageChevronSize: CGFloat = 10
+
     static func listWidth(for titles: [String]) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 13)
+        let font = NSFont.systemFont(ofSize: pageTitleSize)
         let longest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        // Two 10 pt insets on each side, plus the chevron and its spacing.
-        return min(204, max(179, ceil(longest) + 60))
+        // Two 10 pt insets on each side, the chevron (up to 9 pt) and 6 pt on each side of the gap before it.
+        return min(204, max(179, ceil(longest) + 61))
     }
 
     /// The size it opens at, and the shortest it gets: it can be dragged taller, unlike Arc's (Discussion #2138).
@@ -36,6 +39,24 @@ enum SettingsMetrics {
     static let cardRowInset: CGFloat = 10
     static let cardRowHeight: CGFloat = 36
     static let controlHeight: CGFloat = 24
+}
+
+/// What a row in the list of pages holds: the page's name and the chevron.
+struct SettingsPageLabel: View {
+    let title: String
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // Names longer than the widest allowed list can still shrink to fit.
+            Text(title).font(.system(size: SettingsMetrics.pageTitleSize)).lineLimit(1).minimumScaleFactor(0.8)
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: SettingsMetrics.pageChevronSize, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 10)
+    }
 }
 
 /// The tab bar's look for the macOS Cra runs on (SettingsTabBarLook, #2158). cra://debug?settingsTabLook=27|26|system
