@@ -14,6 +14,7 @@ enum CloudSyncServiceTests {
         try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: data) }
         setenv("CRA_DATA_DIR", data.path, 1)
+        theFolderWaitStopsEnumeratingAtItsLimit(data)
         await twoMacsSyncThroughCloudKitWithICloudDriveOff(data)
         await anOlderCraOnTheDocumentsContainerKeepsSyncing(data)
         await theIPhonesPinsReachAMacOnCloudKit(data)
@@ -34,6 +35,22 @@ enum CloudSyncServiceTests {
         thePollerLooksLessOftenInTheBackgroundOnAFolder(data)
         thePollerRestsWhileNobodyIsAtTheMac(data)
         print("CloudKit sync service: \(checks) checks passed")
+    }
+
+    private static func theFolderWaitStopsEnumeratingAtItsLimit(_ folder: URL) {
+        final class Files: NSEnumerator {
+            var visited = 0
+            override func nextObject() -> Any? {
+                guard visited < 20_000 else { return nil }
+                visited += 1
+                return URL(fileURLWithPath: "/file-\(visited)")
+            }
+        }
+        let files = Files()
+        let urls = SettingsSyncService.coordinationURLs(folder, files: files)
+        expect(urls.count == 1000 && urls.first == folder, "the folder and its first 999 entries")
+        expect(files.visited == 999, "stop asking for files once the coordination list is full")
+        expect(SettingsSyncService.coordinationURLs(folder, files: nil) == [folder], "still claim an unreadable folder")
     }
 
     private static func expect(_ ok: Bool, _ what: String, line: Int = #line) {

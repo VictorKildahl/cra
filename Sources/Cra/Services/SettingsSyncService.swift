@@ -664,14 +664,21 @@ extension SettingsSyncService {
     /// doesn't hold a claim on its folder, so each file is claimed too, all at once. Metadata only: a file iCloud
     /// hasn't downloaded is waited for by its writer, not downloaded here (the look asks for it).
     nonisolated static func waitForFolder(_ folder: URL) {
-        var urls = [folder]
-        if let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) {
-            for case let url as URL in files where urls.count < 1000 { urls.append(url) }
-        }
+        let urls = coordinationURLs(folder, files: FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil))
         let intents = urls.map { NSFileAccessIntent.readingIntent(with: $0, options: .immediatelyAvailableMetadataOnly) }
         let granted = DispatchSemaphore(value: 0)
         NSFileCoordinator(filePresenter: nil).coordinate(with: intents, queue: OperationQueue()) { _ in granted.signal() }
         granted.wait()
+    }
+
+    nonisolated static func coordinationURLs(_ folder: URL, files: NSEnumerator?) -> [URL] {
+        var urls = [folder]
+        guard let files else { return urls }
+        for case let url as URL in files {
+            urls.append(url)
+            if urls.count == 1000 { break }
+        }
+        return urls
     }
 
     private func pollNow(_ folder: URL) {
