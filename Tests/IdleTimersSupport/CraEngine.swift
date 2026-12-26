@@ -4,6 +4,7 @@ import Foundation
 @objc public final class CraEngineRuntime: NSObject {
     public static var supportsAdaptiveDark = false
     public static var loadedProfiles: Set<String> = ["Default"]
+    public static var loadingProfiles: Set<String> = []
     public static var prefs: [String: [String: String]] = [:]
     public static var refuseResetProfiles: Set<String> = []
 
@@ -21,6 +22,7 @@ import Foundation
     }
 
     public static func fireProfileLoaded(_ path: String) {
+        loadingProfiles.remove(path)
         loadedProfiles.insert(path)
         profileLoadedHandler?(path)
     }
@@ -38,7 +40,10 @@ import Foundation
     }
 
     @objc public static func loadState(ofProfile profilePath: String?) -> Int {
-        loadedProfiles.contains(profilePath ?? "Default") ? 2 : 0
+        let key = profilePath ?? "Default"
+        if loadedProfiles.contains(key) { return 2 }
+        if loadingProfiles.contains(key) { return 1 }
+        return 0
     }
 
     @objc public static func preference(_ name: String, forProfile profilePath: String?) -> String? {
@@ -53,7 +58,7 @@ import Foundation
         return true
     }
 
-    @objc public static func resetPreference(_ name: String, forProfile profilePath: String?) -> Bool {
+    @discardableResult @objc public static func resetPreference(_ name: String, forProfile profilePath: String?) -> Bool {
         let key = profilePath ?? "Default"
         resetPreferenceCalls.append((name, key))
         if refuseResetProfiles.contains(key) { return false }
