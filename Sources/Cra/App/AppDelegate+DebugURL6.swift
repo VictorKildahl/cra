@@ -189,6 +189,36 @@ extension AppDelegate {
             TestGesture.click(at: w.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY)), in: w)
             return true
         }
+        // The real buttons under the pointer, not a call to movePinned: all three pin surfaces route the same drag.
+        if dict["dragPin"] != nil || dict["pinOrder"] != nil, let w = main.window, let root = w.contentView {
+            root.layoutSubtreeIfNeeded()
+            func pins(in view: NSView) -> [ToolbarGlyphButton] {
+                guard !view.isHiddenOrHasHiddenAncestor, !view.shownRect.isEmpty else { return [] }
+                if let b = view as? ToolbarGlyphButton, b.pinIdentity?() != nil { return [b] }
+                return view.subviews.flatMap { pins(in: $0) }
+            }
+            let buttons = pins(in: root)
+            func point(_ b: ToolbarGlyphButton) -> NSPoint {
+                b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
+            }
+            if let pair = dict["dragPin"]?.split(separator: ",").map(String.init), pair.count == 2,
+               let source = buttons.first(where: { $0.pinIdentity?()?.id == pair[0] }) {
+                let from = point(source)
+                let target = buttons.first { $0.superview === source.superview && $0.pinIdentity?()?.id == pair[1] }
+                if pair[1] == "cancel" || target != nil {
+                    let to = target.map(point) ?? NSPoint(x: root.bounds.midX, y: root.bounds.midY)
+                    TestGesture.drag(from: from, by: NSPoint(x: to.x - from.x, y: to.y - from.y), steps: 12, in: w)
+                } else { CraLog.note("pin drag: missing target") }
+            } else if let label = dict["pinOrder"] {
+                let shown = buttons.sorted {
+                    let a = point($0), b = point($1)
+                    return abs(a.y - b.y) < 1 ? a.x < b.x : a.y > b.y
+                }.compactMap { $0.pinIdentity?()?.id }
+                let saved = ExtensionStore.shared.pinnedIDs(inProfile: main.profileDirectoryName)
+                CraLog.note("pin order \(label): shown=\(shown.joined(separator: ",")) saved=\(saved.joined(separator: ","))")
+            } else { CraLog.note("pin drag: missing source") }
+            return true
+        }
         if let id = dict["extensionAction"] { main.runExtensionAction(id); return true }
         // extensionsMenuPick=<id>: the extension's row in the menu bar's Extensions menu, picked (#2434).
         if let id = dict["extensionsMenuPick"] {

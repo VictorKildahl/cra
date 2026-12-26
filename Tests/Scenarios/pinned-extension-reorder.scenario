@@ -1,0 +1,33 @@
+# Drag actual pin buttons, not the persistence API, in the toolbar, sidebar grid, and the URL field.
+# The same profile's order is reflected everywhere and survives a restart. A drop away from the pins does nothing.
+budget rss=1000 stalls50=40
+extension ${FIXTURES}/Extension
+extension ${FIXTURES}/PopupLayoutExtension
+extension ${FIXTURES}/PopupContextExtension
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":true}
+seed windows.json {"sidebarWidth":170}
+seed pinned-extensions.json ["jeackjeedkojbpbfclolioidbpgjnnjg","ckcmkjfaopdbngdpflbgnofgcfilloli","beocpamkchbhpbbnhagpioljlmckbifg"]
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=pin-reorder
+expect-log loaded 127\.0\.0\.1
+until-log cra://debug?pinOrder=toolbar-before pin order toolbar-before: shown=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
+cra://debug?dragPin=${EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}
+until-log cra://debug?pinOrder=toolbar-after pin order toolbar-after: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
+cra://debug?dragPin=${EXTENSION_ID},cancel
+until-log cra://debug?pinOrder=cancelled pin order cancelled: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
+cra://debug?extensionPopup=after-drag
+expect-log extension popup after-drag: closed$
+cra://action/toggleToolbar
+until-log cra://debug?pinOrder=grid-before pin order grid-before: shown=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID} saved=${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}$
+cra://debug?dragPin=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID}
+until-log cra://debug?pinOrder=grid-after pin order grid-after: shown=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
+cra://debug?sidebarWidth=328
+cra://debug?sidebarHover=1
+until-log cra://debug?pinOrder=address-before pin order address-before: shown=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID} saved=${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID},${POPUP_CONTEXT_EXTENSION_ID}$
+cra://debug?dragPin=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID}
+until-log cra://debug?pinOrder=address-after pin order address-after: shown=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID} saved=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID}$
+cra://action/toggleToolbar
+relaunch
+until-log cra://debug?pinOrder=relaunch pin order relaunch: shown=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID} saved=${POPUP_CONTEXT_EXTENSION_ID},${EXTENSION_ID},${POPUP_LAYOUT_EXTENSION_ID}$
+reject-log pin drag: missing
+reject-log fault:

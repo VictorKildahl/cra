@@ -658,6 +658,9 @@ final class PaneToolbarView: NSView {
                 b.action = { [weak self] in
                     if let pane { self?.actions.paneRunExtension(pane, id) } else { self?.actions.runExtension(id) }
                 }
+                b.pinIdentity = { [weak self] in
+                    self.map { .init(id: id, profile: $0.model.extensionProfile) }
+                }
                 // Arc's menu for the pinned extension (#695), Cra's icon choices in it.
                 let profile = m.extensionProfile
                 b.menuProvider = { [weak self] in
@@ -1100,6 +1103,20 @@ private final class ToolbarMenuAction: NSObject {
 /// ToolbarIcon / ToolbarImageButton: a glyph (or an extension's icon) with a rounded hover fill.
 final class ToolbarGlyphButton: NSView {
     var action: () -> Void = {}
+    /// Only a pinned extension can initiate or accept a reorder, on its own surface and profile.
+    struct PinIdentity: Equatable {
+        let id: String
+        let profile: String
+    }
+    var pinIdentity: (() -> PinIdentity?)?
+    private var pinPress: (identity: PinIdentity, point: NSPoint)?
+    private var pinDragged = false
+    private final class PinGhost: NSImageView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    private var pinGhost: PinGhost?
+    private weak var pinDropTarget: ToolbarGlyphButton?
+    private var isPinDropTarget = false { didSet { if oldValue != isPinDropTarget { refreshFill() } } }
     /// Right-click menu (a pinned extension's icon options).
     var menuProvider: (() -> NSMenu?)?
     /// Right-click, ⌃-click or a held press (ButtonHold): Back and Forward's history (#416).
@@ -1244,7 +1261,7 @@ final class ToolbarGlyphButton: NSView {
     }
 
     private func refreshFill(animated: Bool = false) {
-        let fill = enabled && hovering ? hover : restFill
+        let fill = isPinDropTarget || (enabled && hovering) ? hover : restFill
         SidebarHoverFade.fill(fill.cgColor, on: layer, fade: animated && fadesOnHover ? .field : nil)
     }
 
@@ -1254,7 +1271,10 @@ final class ToolbarGlyphButton: NSView {
     /// back twice.
     @objc(_opaqueRectForWindowMoveWhenInTitlebar)
     func titlebarDragExclusion() -> NSRect { bounds }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesClickFromChildWindow }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        // A scenario posts a pin press to the background test window, as it does a favorite's.
+        (pinIdentity?() != nil && event.map(TestGesture.posted) == true) || takesClickFromChildWindow
+    }
     /// The button takes its clicks itself: AppKit asks the hit view about the first click, and
     /// that was the glyph's image view.
     override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil }
@@ -1275,7 +1295,62 @@ final class ToolbarGlyphButton: NSView {
         SidebarPressFill.scaleButton(layer, pressed: on, animated: window != nil)
     }
 
+    /// The drag remains local to the row or grid. Never move a pin in another surface/profile,
+    /// even if the space or pane changes before mouse-up.
+    private func pinTarget(at point: NSPoint) -> ToolbarGlyphButton? {
+        guard let pinPress, pinIdentity?() == pinPress.identity, let parent = superview,
+              !isHiddenOrHasHiddenAncestor else { return nil }
+        let location = parent.convert(point, from: nil)
+        return parent.subviews.compactMap { $0 as? ToolbarGlyphButton }.first { button in
+            guard button !== self, !button.isHiddenOrHasHiddenAncestor, button.frame.contains(location),
+                  let target = button.pinIdentity?() else { return false }
+            return target.id != pinPress.identity.id && target.profile == pinPress.identity.profile
+        }
+    }
+
+    private func updatePinDrag(at point: NSPoint) {
+        guard let pinPress, pinIdentity?() == pinPress.identity, let parent = superview,
+              !isHiddenOrHasHiddenAncestor else {
+            clearPinDrag()
+            return
+        }
+        if pinGhost == nil, let image = imageView.image {
+            let ghost = PinGhost()
+            ghost.image = image
+            ghost.imageScaling = imageView.imageScaling
+            ghost.contentTintColor = imageView.contentTintColor
+            ghost.setAccessibilityElement(false)
+            parent.addSubview(ghost, positioned: .above, relativeTo: nil)
+            pinGhost = ghost
+            imageView.isHidden = true
+        }
+        let start = parent.convert(pinPress.point, from: nil), now = parent.convert(point, from: nil)
+        pinGhost?.frame = imageView.convert(imageView.bounds, to: parent).offsetBy(dx: now.x - start.x, dy: now.y - start.y)
+        let target = pinTarget(at: point)
+        if target !== pinDropTarget {
+            pinDropTarget?.isPinDropTarget = false
+            pinDropTarget = target
+            target?.isPinDropTarget = true
+        }
+    }
+
+    private func clearPinDrag() {
+        pinDropTarget?.isPinDropTarget = false
+        pinDropTarget = nil
+        pinGhost?.removeFromSuperview()
+        pinGhost = nil
+        imageView.isHidden = false
+        pinPress = nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { clearPinDrag() }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        clearPinDrag()
+        pinDragged = false
         onPress?()
         receivedMouseDown = true
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) {
@@ -1284,12 +1359,27 @@ final class ToolbarGlyphButton: NSView {
         }
         contextClick = event.modifierFlags.contains(.control) && menuProvider != nil
         if contextClick, let menu = menuProvider?() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
+        if !contextClick, event.type == .leftMouseDown, let pin = pinIdentity?() {
+            pinPress = (pin, event.locationInWindow)
+        }
         if !contextClick, enabled {
             scaleForPress(true)
             if turnsOnPress { imageView.pressTurn(true) }
         }
     }
     override func mouseDragged(with event: NSEvent) {
+        if pinDragged, pinPress == nil { return }
+        if let pinPress, !contextClick {
+            let point = event.locationInWindow
+            if !pinDragged, hypot(point.x - pinPress.point.x, point.y - pinPress.point.y) > 3 {
+                pinDragged = true
+                scaleForPress(false)
+            }
+            if pinDragged {
+                updatePinDrag(at: point)
+                return
+            }
+        }
         guard !contextClick, enabled else { return }
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         scaleForPress(inside)
@@ -1300,7 +1390,18 @@ final class ToolbarGlyphButton: NSView {
         if turnsOnPress { imageView.pressTurn(false) }
         let pressedHere = receivedMouseDown
         receivedMouseDown = false
+        let dragged = pinDragged
+        let pin = pinPress?.identity
+        let target = dragged ? pinTarget(at: event.locationInWindow)?.pinIdentity?() : nil
+        clearPinDrag()
+        pinDragged = false
         if hold.up() { return }
+        if dragged {
+            if let pin, let target {
+                ExtensionStore.shared.movePinned(pin.id, onto: target.id, inProfile: pin.profile)
+            }
+            return  // A finished or cancelled drag never runs the extension.
+        }
         // A popup can consume the down that dismisses it; its up still reaches this view.
         guard pressedHere else { return }
         if !contextClick, enabled, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
