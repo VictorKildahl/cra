@@ -315,7 +315,11 @@ extension MainWindowController {
             return w === self.window || self.peeks.contains { $0.peekWindows.contains { $0 === w } }
         }, finish: { [weak self] holder in
             guard let self, self.commandBar.isOpen, !self.commandPanel.isKeyWindow else { return }
-            guard CommandBarClosing.closesBar(lostKeysTo: holder) else { self.commandBarWaitsForCra(); return }
+            guard CommandBarClosing.closesBar(lostKeysTo: holder) else {
+                // Another app's panel hands the keys back itself as it goes (#2793); until then the bar is as it was.
+                if holder != .otherAppsPanel { self.commandBarWaitsForCra() }
+                return
+            }
             self.commandBarClosingClick.panelClosed(byMouseDownAt: clickAt)
             self.commandBarLostKeysTo = holder
             self.commandBar.close()

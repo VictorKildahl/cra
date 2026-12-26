@@ -287,6 +287,8 @@ extension LittleWindowController {
             // A click on the card below a shrunk bar keeps it; another window or app closes it.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
+                // Another app's panel over Cra (a clipboard history, #2793) keeps the keys, and the card is there to paste into.
+                if NSApp.otherAppsPanelHasKeys { return }
                 if NSApp.isActive, NSApp.keyWindow === self.window { self.commandPanel.makeKeyAndOrderFront(nil); return }
                 if NSApp.keyWindow === self.commandPanel { return }
                 // A test copy runs behind other apps (CRA_TEST_BACKGROUND): it never has the focus to lose.
@@ -307,7 +309,8 @@ extension LittleWindowController {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
                 // Another app took them (⌘Tab away right after ⌘T): they stay there (#1427).
-                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive) else {
+                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive,
+                                                      otherAppsPanel: NSApp.otherAppsPanelHasKeys) else {
                     self.commandBarLostTheKeys()
                     return
                 }

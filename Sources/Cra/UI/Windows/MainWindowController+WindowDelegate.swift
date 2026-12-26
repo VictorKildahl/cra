@@ -174,7 +174,8 @@ extension MainWindowController {
                 guard let self, self.commandBar.isOpen else { return }
                 // ⌘T, then ⌘Tab away: by now Cra isn't the active app, and the other app keeps the keys. The
                 // non-activating panel would take them from it, and what's typed there went into the bar (#1427).
-                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive) else {
+                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive,
+                                                      otherAppsPanel: NSApp.otherAppsPanelHasKeys) else {
                     CraLog.note("command bar: another app took the keys as it opened; it waits for Cra")
                     self.commandBarLostTheKeys()
                     return
