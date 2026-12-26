@@ -456,4 +456,35 @@ struct MCPOnDemandTests {
         unanswered.sent(Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"req\/a"}}"#.utf8))
         #expect(unanswered.takeAll() == [keepMe])
     }
+
+    @Test func onDemandServerInfoVersionDefaultsToUnknown() throws {
+        let bridge = MCPOnDemand(disabledTools: [])
+        let hello = try reply(bridge.receive(line(initialize)))
+        let info = try #require((hello["result"] as? [String: Any])?["serverInfo"] as? [String: Any])
+        #expect(info["name"] as? String == "cra")
+        #expect(info["version"] as? String == "unknown")
+    }
+
+    @Test func onDemandServerInfoVersionPropagatesAndNormalizes() throws {
+        let cases: [(String, String)] = [
+            ("0.9.42", "0.9.42"),
+            ("  1.2.3 \n", "1.2.3"),
+            ("", MCPSession.defaultServerVersion),
+            ("   \t", MCPSession.defaultServerVersion),
+            ("__VERSION__", MCPSession.defaultServerVersion),
+        ]
+        for (raw, expected) in cases {
+            let setBridge = MCPOnDemand(disabledTools: Set<String>(), serverVersion: raw)
+            let setHello = try reply(setBridge.receive(line(initialize)))
+            let setInfo = try #require((setHello["result"] as? [String: Any])?["serverInfo"] as? [String: Any])
+            #expect(setInfo["name"] as? String == "cra")
+            #expect(setInfo["version"] as? String == expected)
+
+            let closureBridge = MCPOnDemand(disabledTools: { [] }, serverVersion: raw)
+            let closureHello = try reply(closureBridge.receive(line(initialize)))
+            let closureInfo = try #require((closureHello["result"] as? [String: Any])?["serverInfo"] as? [String: Any])
+            #expect(closureInfo["name"] as? String == "cra")
+            #expect(closureInfo["version"] as? String == expected)
+        }
+    }
 }

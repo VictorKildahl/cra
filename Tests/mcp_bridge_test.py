@@ -601,3 +601,50 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-replay-fail-", dir="/tmp") as f
             full_listener.close()
             pathlib.Path(path).unlink(missing_ok=True)
 print("MCP bridge replay/send failure cleanup: no leaked fd, full-server refusal preserved on cold-start and reconnect, recovery clean")
+
+# Real CFBundleShortVersionString in initialize serverInfo.version:
+# unbundled harness reports "unknown" (never hardcoded "1.0.0"); a bundled .app reports its Info.plist version,
+# and whitespace-only or unexpanded "__VERSION__" values fall back to "unknown".
+import plistlib
+import shutil
+
+with tempfile.TemporaryDirectory(prefix="cra-mcp-version-", dir="/tmp") as folder:
+    root = pathlib.Path(folder)
+    sock = str(root / "mcp.sock")
+    init_req = json.dumps({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}},
+    }).encode() + b"\n"
+
+    unbundled = subprocess.run([sys.argv[1], "--mcp-on-demand", sock], input=init_req, capture_output=True, timeout=15)
+    assert unbundled.returncode == 0, unbundled.stderr
+    unbundled_reply = json.loads(unbundled.stdout.splitlines()[0])
+    assert unbundled_reply["result"]["serverInfo"] == {"name": "cra", "version": "unknown"}, unbundled_reply
+
+    def run_bundled(name, short_version):
+        app = root / f"{name}.app"
+        macos = app / "Contents" / "MacOS"
+        macos.mkdir(parents=True)
+        exe = macos / "Cra"
+        shutil.copy2(sys.argv[1], exe)
+        info = {
+            "CFBundleExecutable": "Cra",
+            "CFBundleIdentifier": f"dk.kildahl.cra.test.{name}",
+            "CFBundleName": "Cra",
+            "CFBundlePackageType": "APPL",
+            "CFBundleInfoDictionaryVersion": "6.0",
+        }
+        if short_version is not None:
+            info["CFBundleShortVersionString"] = short_version
+        (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(info))
+        res = subprocess.run([str(exe), "--mcp-on-demand", sock], input=init_req, capture_output=True, timeout=15)
+        assert res.returncode == 0, (name, res.stderr)
+        return json.loads(res.stdout.splitlines()[0])["result"]["serverInfo"]
+
+    assert run_bundled("valid", "0.9.42") == {"name": "cra", "version": "0.9.42"}
+    assert run_bundled("trimmed", "  0.9.42 \n") == {"name": "cra", "version": "0.9.42"}
+    assert run_bundled("missing", None) == {"name": "cra", "version": "unknown"}
+    assert run_bundled("empty", "") == {"name": "cra", "version": "unknown"}
+    assert run_bundled("whitespace", "   \t\n") == {"name": "cra", "version": "unknown"}
+    assert run_bundled("template", "__VERSION__") == {"name": "cra", "version": "unknown"}
+print("MCP bridge serverInfo.version: unbundled fallback and bundled CFBundleShortVersionString passed")

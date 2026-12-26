@@ -367,4 +367,36 @@ struct MCPSessionTests {
         #expect(compactInstructions.contains("read-only"))
         #expect(compactInstructions.contains("cannot be answered with page_dialog"))
     }
+
+    @Test func serverInfoVersionDefaultsToUnknown() throws {
+        let result = try #require(try initialize(MCPSession())["result"] as? [String: Any])
+        let info = try #require(result["serverInfo"] as? [String: Any])
+        #expect(info["name"] as? String == "cra")
+        #expect(info["version"] as? String == "unknown")
+    }
+
+    @Test func serverInfoVersionNormalizesAndReportsConfiguredVersion() throws {
+        #expect(MCPSession.normalizedServerVersion(nil) == MCPSession.defaultServerVersion)
+        #expect(MCPSession.normalizedServerVersion("") == MCPSession.defaultServerVersion)
+        #expect(MCPSession.normalizedServerVersion("   \t\n") == MCPSession.defaultServerVersion)
+        #expect(MCPSession.normalizedServerVersion("__VERSION__") == MCPSession.defaultServerVersion)
+        #expect(MCPSession.normalizedServerVersion("  __VERSION__\n") == MCPSession.defaultServerVersion)
+        #expect(MCPSession.normalizedServerVersion("  0.1.55 \n") == "0.1.55")
+
+        let cases: [(String, String)] = [
+            ("0.1.55", "0.1.55"),
+            ("  2.3.4-beta.1 \n", "2.3.4-beta.1"),
+            ("", MCPSession.defaultServerVersion),
+            ("   \n\t", MCPSession.defaultServerVersion),
+            ("__VERSION__", MCPSession.defaultServerVersion),
+        ]
+        for (raw, expected) in cases {
+            let session = MCPSession(serverVersion: raw)
+            #expect(session.serverVersion == expected)
+            let result = try #require(try initialize(session)["result"] as? [String: Any])
+            let info = try #require(result["serverInfo"] as? [String: Any])
+            #expect(info["name"] as? String == "cra")
+            #expect(info["version"] as? String == expected)
+        }
+    }
 }
