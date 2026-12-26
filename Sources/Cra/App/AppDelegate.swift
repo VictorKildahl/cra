@@ -969,6 +969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         MCPServer.shared.expireDueSessions(now: now)
         MCPServer.shared.sweepIdleAgentTabs(now: now)
+        MCPServer.shared.sweepIdleConnections()
         let pressure = PerfSystemSample.pressure(level: PerfSystemSampler.pressureLevel())
         if let lastPressure, lastPressure != pressure { CraLog.note("memory pressure \(lastPressure.rawValue) → \(pressure.rawValue)") }
         lastPressure = pressure

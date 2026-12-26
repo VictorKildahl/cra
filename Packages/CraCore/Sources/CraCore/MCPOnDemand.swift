@@ -12,6 +12,9 @@ import Foundation
 /// lines that reach Cra are followed (`passed`), so the next call finds the handshake to replay to the new Cra.
 @MainActor
 public final class MCPOnDemand {
+    /// Cra offers to release a slot. Only the bridge knows if a new request is already on its way.
+    public nonisolated static let idleNotice = Data(#"{"jsonrpc":"2.0","method":"notifications/cra/idle"}"#.utf8)
+
     public enum Step: Equatable, Sendable {
         /// Answered here: the line for the agent, nil for none (a notification).
         case answered(Data?)
@@ -215,6 +218,7 @@ public final class MCPOnDemand {
 public struct MCPUnanswered: Sendable {
     private var lines: [(id: String, line: Data)] = []
     public init() {}
+    public var isEmpty: Bool { lines.isEmpty }
 
     /// The agent's `line` goes to Cra. A request it cancels may get no answer, from Cra or from the bridge.
     public mutating func sent(_ line: Data) {

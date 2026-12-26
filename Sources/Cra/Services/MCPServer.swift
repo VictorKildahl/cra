@@ -230,6 +230,11 @@ extension MCPServer {
         }
     }
 
+    var idleConnectionTimeout: MCPIdleTimeout {
+        get { settings.idleConnectionTimeout }
+        set { settings.idleConnectionTimeout = newValue }
+    }
+
     /// How long the pill, the cursor and the row's face stay after an agent's last step
     /// (Settings ▸ AI ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
@@ -692,7 +697,7 @@ extension MCPServer {
 
         // Event-driven non-blocking channel directly on .main: zero OS thread spawns per CLI call,
         // zero E-core utility hops, and synchronous writes on the fast path.
-        let channel = MCPClientChannel(fd: client) { channel, line, parsed in
+        let channel = MCPClientChannel(fd: client, now: { [weak self] in self?.now ?? Date() }) { channel, line, parsed in
             dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
         } onCancel: { key in
             dispatcher.cancel(key: key)
@@ -953,6 +958,19 @@ extension MCPServer {
         for window in app?.mainWindows ?? [] {
             window.dismissAgentPresence(dismissPerPageTabs: [id], hideCursorTabs: [id],
                                         removeWindowPillTabs: MCPAgentTabReclaim.closeTakesWindowPill(reason: reason) ? [id] : [])
+        }
+    }
+
+    /// The bridge can replay its handshake, but not a tab, a named session or saved REPL state.
+    func sweepIdleConnections() {
+        guard idleConnectionTimeout != .never else { return }
+        for (owner, clients) in connections {
+            guard !stoppedSessions.contains(owner), !keptSessionOwners.contains(owner),
+                  !agentTabs.values.contains(where: { $0.owner == owner }),
+                  ownedTabs[owner]?.isEmpty != false, attachedTabsByOwner[owner]?.isEmpty != false,
+                  !cleanSessionOwners.contains(owner), !BrowserHeadersService.shared.hasRules(for: owner),
+                  !hasActiveReplRun(for: owner), replStateStore.stateData(for: owner) == nil else { continue }
+            for client in clients { clientChannels[client]?.releaseIfIdle(after: idleConnectionTimeout) }
         }
     }
 

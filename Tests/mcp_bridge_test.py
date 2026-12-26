@@ -352,6 +352,35 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-restart-", dir="/tmp") as folde
     assert bridge.returncode == 0 and rest == b"", (bridge.returncode, rest, errors)
     assert errors.count(b"Cra closed the connection") == 3, errors
 
+    # Idle cleanup leaves the listener and agent running. A call crossing the notice wins.
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(path)
+        listener.listen()
+        listener.settimeout(5)
+        bridge = subprocess.Popen([sys.argv[1], "--mcp", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        say(hello, ready, tool("busy"))
+        idle = b'{"jsonrpc":"2.0","method":"notifications/cra/idle"}\n'
+        with listener.accept()[0] as peer, peer.makefile("rb") as reader:
+            peer.settimeout(5)
+            assert [json.loads(reader.readline()) for _ in range(3)] == [hello, ready, tool("busy")]
+            peer.sendall(line({"jsonrpc": "2.0", "id": 0, "result": {}}) + idle
+                         + line({"jsonrpc": "2.0", "id": "busy", "result": {}}) + idle)
+            assert set(hear(2)) == {0, "busy"}
+            assert reader.readline() == b""
+        say(request("still here", "ping"))
+        assert hear(1)["still here"]["result"] == {}
+        say(tool("back"))
+        with listener.accept()[0] as peer, peer.makefile("rb") as reader:
+            peer.settimeout(5)
+            assert [json.loads(reader.readline()) for _ in range(3)] == [hello, ready, tool("back")]
+            peer.sendall(line({"jsonrpc": "2.0", "id": 0, "result": {}})
+                         + line({"jsonrpc": "2.0", "id": "back", "result": {}}))
+            assert hear(1)["back"]["result"] == {}
+            bridge.stdin.close()
+            assert reader.readline() == b""
+        assert bridge.wait(timeout=5) == 0 and bridge.stdout.read() == b""
+    pathlib.Path(path).unlink()
+
     # Take Over: Cra goes on and only closes this agent's connection. The agent is stopped, so its bridge ends too and no
     # later call can reach Cra through it.
     stopper = Browser("stopper", quits=False)

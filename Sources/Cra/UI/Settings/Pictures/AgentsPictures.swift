@@ -104,6 +104,15 @@ enum AgentsArt {
         }
     }
 
+    static var idleConnection: some View {
+        ArtCanvas(tint: .sky) {
+            ArtAgentFace(size: 30, rim: nil).at(23, 12)
+            ArtSymbol(name: "clock.fill", size: 18, color: ArtTint.sky.ink, weight: .medium)
+                .padding(2).background(Circle().fill(Color.white)).artLift(1)
+                .at(44, 24)
+        }
+    }
+
     /// Keep an agent on screen for: the pill staying at the bottom of the page, a timer beside it.
     static var linger: some View {
         ArtCanvas(tint: .sky) {

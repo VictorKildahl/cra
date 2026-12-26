@@ -12,7 +12,7 @@ public enum SettingsGate: CaseIterable, Sendable {
     case sitesKeptLight
     case peekInEveryTab
     case playerTint, playerArtwork, playerGradient
-    case agentScripts, agentRepl, agentHistory, agentApproves, agentLinger, agentGlow, agentShowsWork, agentPill, agentCard, agentMark
+    case agentScripts, agentRepl, agentHistory, agentApproves, agentIdleTimeout, agentLinger, agentGlow, agentShowsWork, agentPill, agentCard, agentMark
     case blockLists, yourLists
 
     /// What a gate reads: the settings, and the one switch that lives outside them (Settings ▸ AI ▸ Agents).
@@ -43,6 +43,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .agentRepl: "Let agents automate multiple browser actions"
         case .agentHistory: "Let agents read your history"
         case .agentApproves: "Approve local agents without asking"
+        case .agentIdleTimeout: "Close idle agent connections after"
         case .agentLinger: "Keep an agent on screen for"
         case .agentGlow: "Glow on the page an agent controls"
         case .agentShowsWork: "Show what agents do"
@@ -64,7 +65,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .sitesKeptLight: "Dark websites"
         case .peekInEveryTab: "Open a Peek window when clicking on links to other sites"
         case .playerTint, .playerArtwork, .playerGradient: "Sidebar player"
-        case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
+        case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentIdleTimeout, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             "What agents may do"
         case .blockLists: "Ad blocker"
         case .yourLists: "Manage lists"
@@ -91,7 +92,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         case .sitesKeptLight: return s.darkenWebsites
         case .peekInEveryTab: return s.peekLinksToOtherSites
         case .playerTint, .playerArtwork, .playerGradient: return s.sidebarPlayer
-        case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
+        case .agentScripts, .agentRepl, .agentHistory, .agentApproves, .agentIdleTimeout, .agentLinger, .agentGlow, .agentShowsWork, .agentPill, .agentCard, .agentMark:
             return state.localAgents
         case .blockLists: return s.adBlocker == .cra
         case .yourLists: return !s.customFilterAddresses.isEmpty

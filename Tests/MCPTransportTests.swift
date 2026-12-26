@@ -118,6 +118,7 @@ enum MCPTransportTests {
         try doctorPreflightChecks()
         readStdinChecks()
         try MainActor.assumeIsolated {
+            channelIdleConnectionTests()
             try channelTimeoutResilienceTests()
             try channelTimeoutCancelRaceTests()
             try channelOverloadAndCancelExemptionTests()
@@ -460,6 +461,51 @@ enum MCPTransportTests {
 
     private static func jsonOK(id: Any, value: Any) -> Data {
         try! JSONSerialization.data(withJSONObject: MCPProtocol.result(id: id, value: value), options: [.sortedKeys])
+    }
+
+    @MainActor
+    static func channelIdleConnectionTests() {
+        let harness = SocketHarness()
+        var now = Date(timeIntervalSince1970: 0)
+        var disconnected = false
+        var finish: ((Data?) -> Void)?
+        let dispatcher = MCPChannelDispatcher(isActive: { true }) { _, parsed, _, done in
+            if (parsed as? [String: Any])?["method"] as? String == "ping" {
+                done(jsonOK(id: 2, value: true))
+            } else {
+                finish = done
+            }
+        }
+        let channel = MCPClientChannel(fd: harness.serverFD, now: { now }) { channel, line, parsed in
+            dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
+        } onDisconnected: { disconnected = true }
+        channel.start()
+        now.addTimeInterval(900)
+        channel.releaseIfIdle(after: .never)
+        precondition(harness.received.isEmpty)
+        channel.releaseIfIdle(after: .fifteenMinutes)
+        harness.pump { harness.received.count == 1 }
+        precondition(harness.takeReceived().first?["method"] as? String == "notifications/cra/idle")
+
+        // A request raced the notice. Count from its answer, even if pings keep coming.
+        harness.send(["jsonrpc": "2.0", "id": 1, "method": "tools/call"])
+        harness.pump { finish != nil }
+        now.addTimeInterval(900)
+        channel.releaseIfIdle(after: .fifteenMinutes)
+        precondition(harness.received.isEmpty)
+        finish?(nil)
+        now.addTimeInterval(899)
+        harness.send(["jsonrpc": "2.0", "id": 2, "method": "ping"])
+        harness.pump { harness.received.count == 1 }
+        precondition(harness.takeReceived().first?["id"] as? Int == 2)
+        channel.releaseIfIdle(after: .fifteenMinutes)
+        precondition(harness.received.isEmpty)
+        now.addTimeInterval(1)
+        channel.releaseIfIdle(after: .fifteenMinutes)
+        harness.pump { harness.received.count == 1 }
+        precondition(harness.takeReceived().first?["method"] as? String == "notifications/cra/idle")
+        harness.closeWrite()
+        harness.pump { disconnected }
     }
 
     @MainActor

@@ -191,6 +191,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Let agents automate multiple browser actions", detail: "One script can open tabs, fill in forms and save files.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Let agents read your history", detail: "Agents can search your history, not only open tabs.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Approve local agents without asking", detail: "Any program on this Mac can use Cra right away, without asking you first.", marked: true),
+        SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Close idle agent connections after", detail: "Agents with no open tabs reconnect the next time they use a tool.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Keep an agent on screen for", detail: "How long the agent’s cursor and face stay after its last step.", marked: true),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Glow on the page an agent controls", detail: "The page an agent works in glows softly at its edges while the agent works.", marked: true, keywords: "Dia"),
         SettingsEntry(tab: .ai, page: .agents, section: "What agents may do", title: "Show what agents do", detail: "Pages an agent opens show as tabs, so you can watch it work.", marked: true),

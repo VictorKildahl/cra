@@ -174,6 +174,24 @@ public enum MCPAgents {
     }
 }
 
+/// A quiet agent can still be open (#459). Only release its connection by request.
+public enum MCPIdleTimeout: Int, CaseIterable, Codable, Sendable {
+    case never = 0, fifteenMinutes = 15, oneHour = 60, fourHours = 240
+
+    public var title: String {
+        switch self {
+        case .never: L10n.tr("Never")
+        case .fifteenMinutes: L10n.tr("15 minutes")
+        case .oneHour: L10n.tr("1 hour")
+        case .fourHours: L10n.tr("4 hours")
+        }
+    }
+
+    public func isDue(since lastActivity: Date, now: Date) -> Bool {
+        self != .never && now.timeIntervalSince(lastActivity) >= TimeInterval(rawValue * 60)
+    }
+}
+
 /// `mcp.json` in the data folder: the user's MCP answers, kept with the profile (not in
 /// UserDefaults, which a test copy run with CRA_DATA_DIR would share with the installed Cra).
 public struct MCPSettings: Codable, Equatable, Sendable {
@@ -186,6 +204,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents ▸ Approve local agents without asking).
     public var approvesAgents = false
     public var agents: [MCPAgent] = []
+    public var idleConnectionTimeout: MCPIdleTimeout = .never
     /// How long the agent stays on screen after its last step (Settings ▸ AI ▸ Agents).
     public var linger: MCPAgentPresence.Linger = .standard
     /// The page an agent controls glows softly from its edges (Settings ▸ AI ▸ Agents, MCPAgentPresence.PageGlow).
@@ -225,7 +244,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case allowsScripts, allowsHistory, allowsRepl, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark, showsWork, showsWorkBehind
-        case profiles, rememberedProfiles
+        case profiles, rememberedProfiles, idleConnectionMinutes
     }
 
     /// The tools the user's answers leave off.
@@ -258,6 +277,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         allowsScripts = (try? c.decodeIfPresent(Bool.self, forKey: .allowsScripts)) ?? false
         allowsHistory = (try? c.decodeIfPresent(Bool.self, forKey: .allowsHistory)) ?? false
         allowsRepl = (try? c.decodeIfPresent(Bool.self, forKey: .allowsRepl)) ?? false
+        idleConnectionTimeout = (try? c.decode(MCPIdleTimeout.self, forKey: .idleConnectionMinutes)) ?? .never
         let approves = (try? c.decodeIfPresent(Bool.self, forKey: .approvesAgents)) ?? false
         // A damaged agent entry is dropped, the rest kept. It may have been a refusal, so approving unknown agents
         // without asking goes off and that agent is asked again; so does a list that isn't one (Cra always writes one).
@@ -285,6 +305,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         try c.encode(allowsRepl, forKey: .allowsRepl)
         try c.encode(approvesAgents, forKey: .approvesAgents)
         try c.encode(agents, forKey: .agents)
+        if idleConnectionTimeout != .never { try c.encode(idleConnectionTimeout, forKey: .idleConnectionMinutes) }
         try c.encode(linger.rawValue, forKey: .lingerSeconds)
         try c.encode(pageGlow, forKey: .pageGlow)
         try c.encode(pillPerPage, forKey: .pillPerPage)

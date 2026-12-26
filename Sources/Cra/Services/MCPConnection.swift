@@ -667,6 +667,16 @@ enum MCPConnection {
             }
         }
 
+        /// A send which won the lock keeps this connection. The next one uses the on-demand handshake.
+        func releaseIfIdle() -> Bool {
+            lock.withLock {
+                guard unanswered.isEmpty, !agentLeft else { return false }
+                closed = Date()
+                shutdown(fd, SHUT_RDWR)
+                return true
+            }
+        }
+
         /// Cra closed: what it left unanswered.
         func close() -> [Data] {
             lock.withLock {
@@ -706,6 +716,13 @@ enum MCPConnection {
                 var first = true
                 var dropping = replayAnswers
                 while let line = reader.next(link.fd) {
+                    if line == MCPOnDemand.idleNotice {
+                        if link.releaseIfIdle() {
+                            link.finished.signal()
+                            return
+                        }
+                        continue
+                    }
                     if first { refusal = MCPProtocol.fullMessage(in: line); first = false }
                     if refusal == nil, !dropping.isEmpty, let id = MCPOnDemand.answerID(line), let at = dropping.firstIndex(of: id) {
                         dropping.remove(at: at)
