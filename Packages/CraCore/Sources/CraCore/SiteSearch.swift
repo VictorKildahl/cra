@@ -380,10 +380,22 @@ public struct SiteSearch: Equatable, Sendable {
         guard !t.isEmpty, !t.contains(" "), !t.contains("/") else { return nil }
         let offered = keywords.filter(\.takesTab)
         if let exact = offered.first(where: { $0.keyword.lowercased() == t }) { return scope(exact, among: sites) }
-        if let completion, let site = sites.first(where: { $0.host == completion && $0.host.hasPrefix(t) }) { return site }
+        if let host = completion.flatMap(completionHost),
+           let site = sites.first(where: { $0.host == host && $0.host.hasPrefix(t) }) { return site }
         if let site = sites.first(where: { $0.host.hasPrefix(t) }) { return site }
         guard t.count >= 2 else { return nil }
         return offered.first { $0.keyword.lowercased().hasPrefix(t) }.map { scope($0, among: sites) }
+    }
+
+    /// Lowercased bare host from an inline completion address (`CommandBarDedupe.completionAddress`, which may carry a
+    /// port, path, query, fragment, or leading `www.`). Checks for `://` only before the first `/`, `?`, or `#` so a
+    /// nested URL in the path, query, or fragment is not misread as a scheme.
+    private static func completionHost(_ completion: String) -> String? {
+        let trimmed = completion.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        let delim = trimmed.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? trimmed.endIndex
+        let hasScheme = trimmed.range(of: "://").map { $0.lowerBound < delim } ?? false
+        return LinkRedirectRouting.normalizedHost(of: hasScheme ? trimmed : "https://" + trimmed)
     }
 
     /// What Tab scopes to on a keyword's row: the one of `sites` it stands for, which has the site's colour also on an
