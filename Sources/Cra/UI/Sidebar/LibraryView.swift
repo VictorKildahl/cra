@@ -729,12 +729,15 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
+        // Drawn on or renamed, an easel is written 0.4 s later or as its tab closes: whatever brings the list back here
+        // reads the files again. Typing in the search field doesn't.
+        easelRevision = nil
         reload()
     }
 
     private var needle: String { query.lowercased().trimmingCharacters(in: .whitespaces) }
 
-    /// A page owns one index. Typing filters the last scan, never starts another one.
+    /// A page owns one index, read again when something it observes changes. Typing filters the last scan.
     private func scanEaselsIfNeeded() {
         let revision = EaselFiles.Changes.shared.count
         guard easelRevision != revision else { return }
@@ -804,8 +807,10 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
                        detail: all.isEmpty ? L10n.tr("Come back after you’ve found some cool stuff to save.") : nil)
         case .easels:
             scanEaselsIfNeeded()
-            guard let easelEntries else { break }
-            let all = EaselFiles.all(onDisk: easelEntries)
+            guard let scanned = easelEntries else { break }
+            let all = EaselFiles.all(onDisk: scanned)
+            // An open easel's name stays once its canvas has gone, also when the scan came before the file had it.
+            easelEntries = all
             let text = needle
             let entries = text.isEmpty ? all : all.filter { $0.title.lowercased().contains(text) }
             // Arc: one grid, newest edit first, two to a row, no day headers.
@@ -838,7 +843,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         rows = out
         needsLayout = true
         let wasHidden = empty.isHidden
-        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction) || (page == .easels && easelScan != nil)
+        empty.isHidden = !out.isEmpty || (page == .media && mediaContent == .introduction) || (page == .easels && easelEntries == nil)
         if empty.isHidden {
             empty.cancelAppearance()
         } else if wasHidden || pageChanged {

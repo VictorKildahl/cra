@@ -97,7 +97,7 @@ extension AppDelegate {
         }
         // easels=list: the easels Library ▸ Easels and the capture menu list, the latest edited first;
         // easels=open (as=<label>): what the open easel shows and what its file holds; easels=tiles: how many
-        // tiles Library ▸ Easels shows.
+        // tiles Library ▸ Easels shows; easels=titles (as=<label>): the names on them.
         if let what = dict["easels"] {
             if what == "tiles" {
                 // The tiles Library ▸ Easels shows now.
@@ -105,6 +105,13 @@ extension AppDelegate {
                     (view is EaselTile && !view.isHiddenOrHasHiddenAncestor ? 1 : 0) + view.subviews.reduce(0) { $0 + count(in: $1) }
                 }
                 CraLog.note("easel tiles: \(main.window?.contentView.map(count(in:)) ?? 0)")
+            } else if what == "titles" {
+                // The names on those tiles, in order.
+                func titles(in view: NSView) -> [String] {
+                    if let tile = view as? EaselTile { return tile.isHiddenOrHasHiddenAncestor ? [] : [tile.accessibilityLabel() ?? ""] }
+                    return view.subviews.flatMap(titles(in:))
+                }
+                CraLog.note("easel tile titles\(dict["as"].map { " " + $0 } ?? ""): \(main.window?.contentView.map(titles(in:))?.joined(separator: "|") ?? "")")
             } else if what == "open", let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
                 let id = canvas.document.id
                 // as=<label> names the line, for a scenario that reads the easel more than once (#680).
