@@ -42,9 +42,10 @@ public enum SiteDataClearing {
     /// The page's origin ("https://example.com", with a port when it has one), nil when the address has
     /// none: an empty tab or about:blank has no site to clear.
     public static func origin(of address: String) -> String? {
-        guard let u = URL(string: address), let scheme = u.scheme?.lowercased(), let host = u.host?.lowercased(), !host.isEmpty else {
+        guard let u = URL(string: address), let scheme = u.scheme?.lowercased(), let rawHost = u.host?.lowercased(), !rawHost.isEmpty else {
             return nil
         }
+        let host = rawHost.contains(":") && !rawHost.hasPrefix("[") ? "[\(rawHost)]" : rawHost
         return "\(scheme)://\(host)\(u.port.map { ":\($0)" } ?? "")"
     }
 
