@@ -84,6 +84,11 @@ public enum SidebarMerge {
             it.parentID = found
             out[id] = it
         }
+        // Concurrent moves can form a parent cycle (one Mac moves F1 into F2 while the other moves
+        // F2 into F1). Neither triggers orphan reparenting and both still appear in each other's
+        // children, so repair() would leave them detached and unreachable. Break cycles before
+        // reconciling children lists and collapsing splits.
+        breakCycles(ids: ids, out: &out, b: b, l: l, r: r)
         for (id, var it) in out {
             var kept = Set<UUID>()
             it.children = it.children.filter { out[$0]?.parentID == id && kept.insert($0).inserted }
@@ -100,6 +105,81 @@ public enum SidebarMerge {
         // Each Mac closed a different pane of one split: the pane left takes the split's place.
         ThinSplits.collapse(&out)
         return ids.compactMap { out[$0] }
+    }
+
+    private static func breakCycles(ids: [UUID], out: inout [UUID: SidebarItem], b: [UUID: SidebarItem],
+                                    l: [UUID: SidebarItem], r: [UUID: SidebarItem]) {
+        let order = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        var safe = Set<UUID>()
+        for start in ids where out[start] != nil {
+            while !safe.contains(start) {
+                var path: [UUID] = []
+                var pathIndex: [UUID: Int] = [:]
+                var cur: UUID? = start
+                var brokeCycle = false
+                while let id = cur {
+                    if safe.contains(id) { break }
+                    if let cycleStart = pathIndex[id] {
+                        let victim = cycleVictim(Array(path[cycleStart...]), order: order, out: out, b: b, l: l, r: r)
+                        let fallback = fallbackParent(for: victim, out: out, b: b, l: l, r: r)
+                        out[victim]?.parentID = fallback
+                        brokeCycle = true
+                        break
+                    }
+                    guard let item = out[id] else { break }
+                    pathIndex[id] = path.count
+                    path.append(id)
+                    cur = item.parentID
+                }
+                if !brokeCycle { safe.formUnion(path) }
+            }
+        }
+    }
+
+    /// Prefer clearing a container that somehow gained a parent, then reverting a local-only move
+    /// so remote wins (matching `mergeItem`), then any move from `base`, then deterministic `ids` order.
+    private static func cycleVictim(_ cycle: [UUID], order: [UUID: Int], out: [UUID: SidebarItem],
+                                    b: [UUID: SidebarItem], l: [UUID: SidebarItem], r: [UUID: SidebarItem]) -> UUID {
+        func priority(_ id: UUID) -> Int {
+            if out[id]?.container != nil { return -1 }
+            guard let base = b[id] else { return 2 }
+            let localMoved = l[id]?.parentID != base.parentID
+            let remoteMoved = r[id]?.parentID != base.parentID
+            if localMoved && !remoteMoved { return 0 }
+            if out[id]?.parentID != base.parentID { return 1 }
+            return 2
+        }
+        return cycle.min { a, b in
+            let pa = priority(a), pb = priority(b)
+            if pa != pb { return pa < pb }
+            return (order[a] ?? .max) < (order[b] ?? .max)
+        } ?? cycle[0]
+    }
+
+    /// Find the nearest existing ancestor in `out` that terminates without hitting `id`, any cycle,
+    /// or a missing item. Returns `nil` when none exists so `SidebarStore.repair()` moves it to Today.
+    private static func fallbackParent(for id: UUID, out: [UUID: SidebarItem], b: [UUID: SidebarItem],
+                                       l: [UUID: SidebarItem], r: [UUID: SidebarItem]) -> UUID? {
+        if out[id]?.container != nil { return nil }
+        for table in [b, r, l] {
+            var cur = table[id]?.parentID
+            var seen = Set<UUID>()
+            while let c = cur, seen.insert(c).inserted {
+                if c != id, out[c] != nil, isSafeParent(c, for: id, in: out) { return c }
+                cur = table[c]?.parentID
+            }
+        }
+        return nil
+    }
+
+    private static func isSafeParent(_ candidate: UUID, for node: UUID, in out: [UUID: SidebarItem]) -> Bool {
+        var seen: Set<UUID> = [node]
+        var cur: UUID? = candidate
+        while let id = cur {
+            guard let item = out[id], seen.insert(id).inserted else { return false }
+            cur = item.parentID
+        }
+        return true
     }
 
     static func mergeItem(base: SidebarItem?, local: SidebarItem?, remote: SidebarItem?) -> SidebarItem? {
