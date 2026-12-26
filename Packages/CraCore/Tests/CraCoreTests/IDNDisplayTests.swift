@@ -88,4 +88,39 @@ struct IDNDisplayTests {
         #expect(IDNDisplay.url("") == "")
         #expect(IDNDisplay.host("xn-") == "xn-")
     }
+
+    /// Overflowing and out-of-range Punycode deltas return nil and keep the ASCII address instead of trapping.
+    @Test func overflowingAndOutOfRangePunycodeStaysASCII() {
+        let crashing = "xn--hz767205604493046e.com"
+        let crashingURL = "https://\(crashing)/path"
+        #expect(Punycode.decode("hz767205604493046e") == nil)
+        #expect(IDNDisplay.host(crashing) == crashing)
+        #expect(IDNDisplay.url(crashingURL) == crashingURL)
+        #expect(ChromePageAddress.display(crashingURL) == crashingURL)
+
+        // Exact Int64 overflow boundary for `n += i / (output.count + 1)` with initial n = 0x80 and output.count = 0.
+        #expect(Punycode.decode("tv767205604493046e") == nil) // n + i == Int64.max (rejected by <= 0x10FFFF)
+        #expect(Punycode.decode("uv767205604493046e") == nil) // n + i == Int64.max + 1 (smallest Int64 overflow)
+        #expect(IDNDisplay.host("xn--uv767205604493046e.com") == "xn--uv767205604493046e.com")
+
+        // Basic prefix (output.count > 0) with maximum non-overflowing i = Int64.max.
+        #expect(Punycode.decode("a-hz767205604493046e") == nil)
+        #expect(IDNDisplay.host("xn--a-hz767205604493046e.com") == "xn--a-hz767205604493046e.com")
+
+        // Multi-iteration: first delta advances n to U+10FFFE, second pushes i to Int64.max or n to U+110000.
+        #expect(Punycode.decode("cn32gg4824956427701256h") == nil)
+        #expect(IDNDisplay.host("xn--cn32gg4824956427701256h.com") == "xn--cn32gg4824956427701256h.com")
+        #expect(Punycode.decode("cn32gda") == nil)
+
+        // Unicode maximum (0x10FFFF) and surrogate range (0xD800...0xDFFF) boundaries.
+        #expect(Punycode.decode("dn32g") == "\u{10FFFF}")
+        #expect(IDNDisplay.host("xn--dn32g.com") == "xn--dn32g.com")
+        #expect(Punycode.decode("en32g") == nil) // 0x110000
+        #expect(Punycode.decode("hb9b") == "\u{D7FF}")
+        #expect(IDNDisplay.host("xn--hb9b.com") == "xn--hb9b.com")
+        #expect(Punycode.decode("ib9b") == nil) // 0xD800
+        #expect(Punycode.decode("zy0c") == nil) // 0xDFFF
+        #expect(Punycode.decode("0y0c") == "\u{E000}")
+        #expect(IDNDisplay.host("xn--0y0c.com") == "xn--0y0c.com")
+    }
 }
