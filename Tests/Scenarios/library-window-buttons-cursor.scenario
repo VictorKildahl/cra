@@ -1,0 +1,30 @@
+# promise: crash-window-button-cursor-loop
+# In the Library the window's buttons sit lower and hang below AppKit's title bar, over the rail. The rail's hit test
+# answered with the button there, and AppKit's title bar passes the cursor update for the pointer on to what the content's
+# hit test finds: the button, in that same title bar, round and round until the stack ran out and Cra quit. The rail
+# answers for itself now, and a click on that part still closes the window (#2507).
+budget rss=1100 stalls50=40
+pace 0.4
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?url=${PAGE}?n=second
+wait 1
+cra://action/openLibrary
+wait 1
+cra://debug?windowButtons=open
+expect-log window buttons open: main[0-9]+ left,centerY=16,28\.0 
+# The middle of each button, then its lowest points.
+cra://debug?cursorAt=23,28
+expect-log cursor at 23,28: \S+ done
+cra://debug?cursorAt=23,34
+expect-log cursor at 23,34: LibraryRailView done
+cra://debug?cursorAt=43,34
+expect-log cursor at 43,34: LibraryRailView done
+until-log cra://debug?windowsHeld=two windows held two: 2 in memory, 2 open$
+cra://debug?clickAt=23,34
+until-log cra://debug?windowsHeld=one windows held one: 1 in memory, 1 open$
+reject-log fault:

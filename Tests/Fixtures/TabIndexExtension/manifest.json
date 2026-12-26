@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Tab Index Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: moves, opens, highlights and groups tabs by index, and reports the indexes Chrome gives back.",
+  "permissions": [
+    "tabs",
+    "tabGroups"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [{
+    "matches": ["http://127.0.0.1/*", "http://localhost/*"],
+    "js": ["content.js"]
+  }]
+}

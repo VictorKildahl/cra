@@ -1,0 +1,54 @@
+Cra: skip unused background component downloads (SubresourceFilter,
+OnDeviceHeadSuggest, ActorSafetyLists, MediaEngagementPreload,
+AmountExtractionHeuristicRegexes, WasmTtsEngine, CaptchaProvider). Cra uses
+its own content blocker and command bar and does not run Chrome Actor, Read
+Aloud WASM TTS, or Chrome Pay BNPL heuristics. Security and compatibility
+components (CRLSet, PKIMetadata, SafetyTips, CrowdDeny, FileTypePolicies,
+SSLErrorAssistant, OriginTrials, WidevineCdm) stay registered, and so does
+ZxcvbnData: the password manager's Checkup finds weak passwords with it.
+
+diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
+--- a/chrome/browser/component_updater/registration.cc
++++ b/chrome/browser/component_updater/registration.cc
+@@ -153,13 +153,10 @@ void RegisterComponentsForUpdate() {
+   RegisterWidevineCdmComponent(cus);
+ #endif  // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+ 
+-  RegisterSubresourceFilterComponent(cus);
+-  RegisterOnDeviceHeadSuggestComponent(
+-      cus, g_browser_process->GetApplicationLocale());
++  // Cra: skip unused SubresourceFilter, OnDeviceHeadSuggest, and ActorSafetyLists components.
+   RegisterOptimizationHintsComponent(cus);
+   RegisterTrustTokenKeyCommitmentsComponentIfTrustTokensEnabled(cus);
+   RegisterPrivateVerificationTokensComponentIfEnabled(cus);
+-  RegisterActorSafetyListsComponent(cus, base::OnceClosure());
+   RegisterSSLErrorAssistantComponent(cus);
+ 
+   RegisterIndigoComponent(cus);
+@@ -171,7 +168,6 @@ void RegisterComponentsForUpdate() {
+   RegisterCRLSetComponent(cus);
+ 
+   RegisterOriginTrialsComponent(cus);
+-  RegisterMediaEngagementPreloadComponent(cus, base::OnceClosure());
+ 
+   MaybeRegisterPKIMetadataComponent(cus);
+ 
+@@ -215,17 +211,7 @@ void RegisterComponentsForUpdate() {
+       cus, g_browser_process->local_state());
+ #endif  // BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
+ 
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+-    BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
+-  RegisterAmountExtractionHeuristicRegexesComponent(cus);
+-#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
+-        // BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
+-
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+-  RegisterWasmTtsEngineComponent(cus, g_browser_process->local_state());
+-#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+-
+-  RegisterCaptchaProviderComponent(cus);
++  // Cra: skip unused AmountExtractionHeuristicRegexes, WasmTtsEngine, and CaptchaProvider components.
+ 
+   MaybeRegisterPlatformRuntimeComponent(cus);
+ 

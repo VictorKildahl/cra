@@ -8,10 +8,11 @@ import Foundation
 /// by the link's address, then Open Link, Open in New Tab, Open in Background Tab, Copy Link and
 /// Share Link, each with its symbol on the left, and the page left sharp behind it. "Open in
 /// Incognito" is Victor's addition, in the word the search field uses for the mode, after the
-/// background tab.
+/// background tab. "Download Linked File" is another, in Safari's words and place (discussion
+/// #2670): a PDF opens as a page, so nothing else on the phone downloaded one.
 public enum MobileLinkMenu {
     public enum Item: String, CaseIterable {
-        case open, openInNewTab, openInBackgroundTab, openInIncognito, copyLink, share
+        case open, openInNewTab, openInBackgroundTab, openInIncognito, download, copyLink, share
 
         public var title: String {
             switch self {
@@ -19,19 +20,22 @@ public enum MobileLinkMenu {
             case .openInNewTab: return L10n.tr("Open in New Tab")
             case .openInBackgroundTab: return L10n.tr("Open in Background Tab")
             case .openInIncognito: return L10n.tr("Open in Incognito")
+            case .download: return L10n.tr("Download Linked File")
             case .copyLink: return L10n.tr("Copy Link")
             case .share: return L10n.tr("Share Link")
             }
         }
 
         /// The SF Symbol left of the title: Arc Search's compass, tab plus, tab with a plus
-        /// badge, chain and paper plane (#2269); Cra's eyes for incognito, as the search field's.
+        /// badge, chain and paper plane (#2269); Cra's eyes for incognito, as the search field's, and
+        /// Safari's arrow in a circle for the download, as the "Downloaded" note's.
         public var symbol: String {
             switch self {
             case .open: return "safari"
             case .openInNewTab: return "plus.square.on.square"
             case .openInBackgroundTab: return "square.badge.plus"
             case .openInIncognito: return "eyes"
+            case .download: return "arrow.down.circle"
             case .copyLink: return "link"
             case .share: return "paperplane"
             }
@@ -40,9 +44,15 @@ public enum MobileLinkMenu {
 
     /// The rows for a link on a page. On an incognito page every tab a link opens is incognito
     /// already, so "Open in Incognito" is left out; its background tab waits in the private
-    /// session (`MobileTabsDocument.addInBackground`).
-    public static func items(incognito: Bool) -> [Item] {
-        Item.allCases.filter { $0 != .openInIncognito || !incognito }
+    /// session (`MobileTabsDocument.addInBackground`). A link that isn't to a web address
+    /// (`downloads`) has no file to fetch, so no download row.
+    public static func items(incognito: Bool, downloads: Bool = true) -> [Item] {
+        Item.allCases.filter { ($0 != .openInIncognito || !incognito) && ($0 != .download || downloads) }
+    }
+
+    /// Whether what `link` points to can be downloaded: a web address.
+    public static func downloads(_ link: URL) -> Bool {
+        ["http", "https"].contains(link.scheme?.lowercased() ?? "") && link.host?.isEmpty == false
     }
 
     /// The menu's header: the link's address as Arc Search writes it, without its scheme, a

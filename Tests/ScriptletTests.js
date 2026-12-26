@@ -31,7 +31,7 @@ function encode(calls, exceptions, excluded, paused) {
 }
 
 // A page's global on `host` with the table's calls run; `responses` answers its fetch and XHR by URL.
-function page(host, calls, { exceptions = {}, excluded = {}, paused = [], responses = {} } = {}) {
+function page(host, calls, { exceptions = {}, excluded = {}, paused = [], responses = {}, before = () => {}, document } = {}) {
     const requests = [];
     class FakeXHR {
         open(method, url) { this._url = url; }
@@ -49,9 +49,10 @@ function page(host, calls, { exceptions = {}, excluded = {}, paused = [], respon
     const PageResponse = class extends Response {};
     const context = vm.createContext({
         location: { hostname: host, href: 'https://' + host + '/', pathname: '/', search: '' },
-        URL, Response: PageResponse, WeakMap, Promise, setTimeout, Event: class {}, XMLHttpRequest: FakeXHR,
+        URL, Response: PageResponse, document, WeakMap, Promise, setTimeout, clearTimeout, Event: class {}, XMLHttpRequest: FakeXHR,
         fetch: async url => { requests.push(String(url)); return new PageResponse(responses[String(url)] || '{}'); },
     });
+    before(context);
     const table = encode(calls, exceptions, excluded, paused);
     vm.runInContext('(' + source + ')(' + JSON.stringify(table) + ', globalThis)', context);
     context.requests = requests;
@@ -175,6 +176,104 @@ test('several set-constant rules under one object all hold, as uBlock filters se
     assert.equal(vm.runInContext('ytInitialPlayerResponse.videoDetails.videoId', g), 'v');
 });
 
+// YouTube shows some signed-in accounts an inline script that takes an untouched fetch out of an empty frame, to see
+// whether an ad blocker changed the page's own, and then refuses to play (GitHub #2667). What uBlock filters' rules do
+// about it, on stand-ins for the page's DOM.
+function domPage(calls) {
+    const observers = [];
+    const g = page('www.youtube.com', { 'www.youtube.com': calls }, { before: context => {
+        context.MutationObserver = class { constructor(f) { observers.push(f); } observe() {} disconnect() {} };
+        context.document = { readyState: 'loading', addEventListener() {} };
+        vm.runInContext(`
+            globalThis.Node = class { appendChild(node) {
+                for (const n of node.nodeType === 11 ? node.kids : [node]) {
+                    if (n.nodeName === 'IFRAME') n.contentWindow = n.makeWindow();
+                    for (const k of n.kids || []) if (k.nodeName === 'IFRAME') k.contentWindow = k.makeWindow();
+                }
+                return node;
+            } };
+            globalThis.Element = class extends Node {
+                nodeType = 1; kids = [];
+                constructor(name) { super(); this.nodeName = name; }
+                querySelectorAll() { return this.kids.filter(k => k.nodeName === 'IFRAME'); }
+            };
+            globalThis.DocumentFragment = class extends Node {
+                nodeType = 11; kids = [];
+                querySelectorAll() { return this.kids.filter(k => k.nodeName === 'IFRAME'); }
+            };
+            globalThis.frame = (href, real) => {
+                const f = new Element('IFRAME');
+                f.makeWindow = () => ({ fetch: real, JSON: { parse: real }, location: { get href() {
+                    if (href === 'cross-origin') throw new Error('SecurityError'); return href; } } });
+                return f;
+            };`, context);
+    } });
+    return { g, insert: node => { for (const f of observers) f([{ addedNodes: [node] }]); } };
+}
+const checkScript = '(function(w,f){w.checked=w[f]})(window,"fetch");more()';
+
+test('remove-node-text empties the script it names, as uBlock Origin’s, and leaves the others', () => {
+    const { insert } = domPage([['remove-node-text', 'script', 'window,"fetch"']]);
+    const check = { nodeType: 1, nodeName: 'SCRIPT', textContent: checkScript };
+    const other = { nodeType: 1, nodeName: 'SCRIPT', textContent: 'play()' };
+    insert(check); insert(other);
+    assert.equal(check.textContent, '');
+    assert.equal(other.textContent, 'play()');
+    // The parser hands a long script over in pieces: what follows the emptied part stays out too.
+    check.textContent = 'rest()';
+    insert({ nodeType: 3, nodeName: '#text', textContent: 'rest()', parentNode: check });
+    assert.equal(check.textContent, '');
+});
+
+test('replace-node-text replaces every match, a line’s start too, as uBlock Origin’s', () => {
+    const { insert } = domPage([['replace-node-text', 'script', '/^ad\\(\\);/', 'x();']]);
+    const node = { nodeType: 1, nodeName: 'SCRIPT', textContent: 'a();\nad();\nad();' };
+    insert(node);
+    assert.equal(node.textContent, 'a();\nx();\nx();');
+});
+
+test('trusted-prevent-dom-bypass gives an empty frame the page’s own fetch, whichever way it is inserted', () => {
+    const { g } = domPage([['trusted-prevent-dom-bypass', 'Node.prototype.appendChild', 'fetch JSON.parse']]);
+    const same = make => vm.runInContext(`(() => { const real = () => 'real'; const root = new Element('DIV'); let f;
+        ${make}; root.appendChild(node);
+        return [f.contentWindow.fetch === fetch, f.contentWindow.JSON.parse === JSON.parse].join(); })()`, g);
+    assert.equal(same(`f = frame('about:blank', real); const node = f`), 'true,true');
+    assert.equal(same(`f = frame('about:blank', real); const node = new Element('DIV'); node.kids.push(f)`), 'true,true');
+    assert.equal(same(`f = frame('about:blank', real); const node = new DocumentFragment(); node.kids.push(f)`), 'true,true');
+    // A frame with a page of its own, or another site's, stays as it is.
+    assert.equal(same(`f = frame('https://www.youtube.com/embed/x', real); const node = f`), 'false,false');
+    assert.equal(same(`f = frame('cross-origin', real); const node = f`), 'false,false');
+});
+
+test('trusted-prevent-dom-bypass without names makes the empty frame’s window the page’s', () => {
+    const { g } = domPage([['trusted-prevent-dom-bypass', 'Node.prototype.appendChild']]);
+    assert.equal(vm.runInContext(`(() => { const f = frame('about:blank', () => {}); new Element('DIV').appendChild(f);
+        return f.contentWindow === globalThis; })()`, g), true);
+});
+
+test('a function a scriptlet wraps prints as the page’s own', () => {
+    const g = page('www.youtube.com', { 'www.youtube.com': [
+        ['json-prune', 'adSlots'], ['json-prune-xhr-response', 'adSlots'],
+        ['trusted-edit-inbound-object', 'JSON.stringify', '0', '[?.a]+={"b":1}'],
+        ['trusted-edit-inbound-object', 'JSON.stringify', '0', '[?.c]+={"d":1}'],
+    ] });
+    const print = f => vm.runInContext(`[${f}.toString(), Function.prototype.toString.call(${f}), String(${f})].join('|')`, g);
+    const native = name => Array(3).fill(`function ${name}() { [native code] }`).join('|');
+    assert.equal(print('JSON.parse'), native('parse'));
+    assert.equal(print('JSON.stringify'), native('stringify'));  // wrapped twice
+    assert.equal(print('Function.prototype.toString'), native('toString'));
+    assert.equal(vm.runInContext('(function own() { return 1 }).toString()', g), 'function own() { return 1 }');
+    assert.throws(() => vm.runInContext('Function.prototype.toString.call({})', g));
+});
+
+test('a fetch rule reads the address as the page wrote it too, as uBlock Origin', async () => {
+    const calls = { 'www.youtube.com': [['trusted-replace-fetch-response', '"adSlots"', '"no_ads"', '/^\\W+$/']] };
+    const responses = { '?': '{"adSlots":1}', '/player': '{"adSlots":1}' };
+    const read = url => vm.runInContext(`fetch(${JSON.stringify(url)}).then(r => r.text())`, page('www.youtube.com', calls, { responses }));
+    assert.equal(await read('?'), '{"no_ads":1}');
+    assert.equal(await read('/player'), '{"adSlots":1}');
+});
+
 // Mirrors ScriptletTable.hostGateExpression so Tests/ScriptletTests.js exercises the checked-in gate resource directly.
 function buildHostGate(table) {
     if (!table || typeof table.h !== 'string') return null;
@@ -253,4 +352,195 @@ test('host gate resource matches every host the scriptlets runtime runs on and r
     for (const miss of ['notyoutube.com', 'fake-youtube.com', 'youtube.com.evil.org', 'notfoo.com', 'fooish.com', 'notparent.example', '']) {
         assert.equal(runHostGate(expr, miss), false, `expected gate to skip ${JSON.stringify(miss)}`);
     }
+});
+
+// Cra's own: Prime Video's HLS stream on Safari's engine, ads as segments under /interstitial/.
+test('hls-skip jumps over the ad segments once, with picture and sound off until it lands', async () => {
+    const listeners = {};
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    const master = 'https://cdn.example/show/a.m3u8';
+    const media = ['#EXTM3U', '#EXTINF:10,', 'https://cdn.example/interstitial/1.ts', '#EXTINF:5,', 'https://cdn.example/interstitial/2.ts',
+        '#EXT-X-DISCONTINUITY', '#EXTINF:30,', 'show.mp4', '#EXT-X-DISCONTINUITY', '#EXTINF:8,', 'https://cdn.example/interstitial/3.ts',
+        '#EXTINF:20,', 'show.mp4', '#EXT-X-ENDLIST'].join('\n');
+    page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, {
+        document,
+        responses: { [master]: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv1.m3u8\n', 'https://cdn.example/show/v1.m3u8': media },
+    });
+    let at = 0.2;
+    // As a real video: moving the playhead is a seek under way until 'seeked'.
+    const video = {
+        currentSrc: master, muted: false, paused: true, seeking: false, style: { opacity: '' },
+        get currentTime() { return at; }, set currentTime(t) { at = t; this.seeking = true; },
+    };
+    const event = async type => {
+        listeners[type]({ target: video });
+        await new Promise(r => setTimeout(r, 5));
+        return video.currentTime;
+    };
+    assert.equal(await event('timeupdate'), 15.1);
+    assert.deepEqual([video.style.opacity, video.muted], ['0', true]);
+    video.seeking = false;
+    await event('seeked');
+    assert.deepEqual([video.style.opacity, video.muted], ['', false]);
+    // Not while the person is still dragging; on where the drag ends.
+    video.currentTime = 46;
+    assert.equal(await event('timeupdate'), 46);
+    // Already out of sight and silent while it gets there: the ad's first frame there never shows.
+    assert.equal(await event('seeking'), 46);
+    assert.deepEqual([video.style.opacity, video.muted], ['0', true]);
+    video.seeking = false;
+    assert.equal(await event('seeked'), 53.1);
+});
+
+// The jump must never leave the player black, silent or stopped: no frame may arrive for a hidden video.
+test('hls-skip turns picture and sound back on and resumes, also when no frame callback comes', async () => {
+    const listeners = {};
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    const master = 'https://cdn.example/show/a.m3u8';
+    const media = ['#EXTM3U', '#EXTINF:10,', 'https://cdn.example/interstitial/1.ts', '#EXTINF:30,', 'show.mp4', '#EXT-X-ENDLIST'].join('\n');
+    page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, { document, responses: { [master]: media } });
+    let at = 0, plays = 0;
+    const video = {
+        currentSrc: master, muted: false, paused: false, seeking: false, style: { opacity: '' },
+        requestVideoFrameCallback() {}, play() { plays++; this.paused = false; return Promise.resolve(); },
+        get currentTime() { return at; }, set currentTime(to) { at = to; this.seeking = true; },
+    };
+    listeners.timeupdate({ target: video });
+    await new Promise(r => setTimeout(r, 5));
+    assert.deepEqual([at, video.style.opacity, video.muted], [10.1, '0', true]);
+    // The player stopped during the seek.
+    Object.assign(video, { seeking: false, paused: true });
+    listeners.seeked({ target: video });
+    await new Promise(r => setTimeout(r, 600));
+    assert.deepEqual([video.style.opacity, video.muted, plays], ['', false, 1]);
+});
+
+// The picture is off while the playlist is read. One that never answers must not leave the video black and silent.
+test('hls-skip shows the video when its playlist never answers', async () => {
+    const listeners = {}, waits = [];
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, {
+        document,
+        before: context => {
+            context.fetch = () => new Promise(() => {});
+            context.setTimeout = (f, ms) => { waits.push({ f, ms }); return waits.length; };
+        },
+    });
+    const video = {
+        currentSrc: 'https://cdn.example/show/a.m3u8', muted: false, paused: false, seeking: false, style: { opacity: '' }, currentTime: 0,
+        play() { return Promise.resolve(); },
+    };
+    listeners.loadstart({ target: video });
+    assert.deepEqual([video.style.opacity, video.muted], ['0', true]);
+    const limit = waits.find(w => w.ms >= 1000 && w.ms <= 5000);
+    assert.ok(limit, 'a limit on the wait for the playlist');
+    limit.f();
+    assert.deepEqual([video.style.opacity, video.muted], ['', false]);
+});
+
+// Review of the skipper: nothing left over from an earlier stream or jump may turn the picture on.
+function hlsPage() {
+    const listeners = {};
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    const context = page('www.primevideo.com', { 'primevideo.com': [['hls-skip', '/interstitial/']] }, { document });
+    const answers = {};
+    context.fetch = url => new Promise(answer => { answers[url] = text => answer({ text: async () => text }); });
+    let at = 0;
+    const video = {
+        currentSrc: '', muted: false, paused: false, seeking: false, style: { opacity: '' }, frames: [],
+        requestVideoFrameCallback(f) { this.frames.push(f); }, play: () => Promise.resolve(),
+        get currentTime() { return at; }, set currentTime(to) { at = to; this.seeking = true; },
+    };
+    const settle = (ms = 5) => new Promise(r => setTimeout(r, ms));
+    const event = async type => { listeners[type]({ target: video }); await settle(); };
+    return { video, answers, event, settle, hidden: () => [video.style.opacity, video.muted] };
+}
+const hlsMedia = ['#EXTM3U', '#EXTINF:10,', 'show.mp4', '#EXTINF:10,', 'https://cdn.example/interstitial/1.ts',
+    '#EXTINF:10,', 'show.mp4', '#EXTINF:10,', 'https://cdn.example/interstitial/2.ts', '#EXTINF:10,', 'show.mp4', '#EXT-X-ENDLIST'].join('\n');
+
+test('hls-skip ignores a late answer about the stream the video has left', async () => {
+    const { video, answers, event, settle, hidden } = hlsPage();
+    video.currentSrc = 'https://cdn.example/1.m3u8';
+    await event('loadstart');
+    video.currentSrc = 'https://cdn.example/2.m3u8';
+    await event('loadstart');
+    answers['https://cdn.example/1.m3u8'](hlsMedia);
+    await settle(600);
+    video.frames.splice(0).forEach(f => f());
+    assert.deepEqual(hidden(), ['0', true]);
+});
+
+test('hls-skip keeps a jump hidden when the reveal of the one before is still pending', async () => {
+    const { video, answers, event, settle, hidden } = hlsPage();
+    video.currentSrc = 'https://cdn.example/1.m3u8';
+    await event('timeupdate');
+    answers[video.currentSrc](hlsMedia);
+    await settle(600);
+    video.currentTime = 10;
+    video.seeking = false;
+    await event('timeupdate');
+    video.seeking = false;
+    await event('seeked');
+    const stale = video.frames.splice(0);
+    stale.forEach(f => f());
+    assert.deepEqual(hidden(), ['', false]);
+    // The next break, within the first reveal's half second.
+    video.currentTime = 30;
+    video.seeking = false;
+    await event('timeupdate');
+    stale.forEach(f => f());
+    await settle(600);
+    assert.deepEqual(hidden(), ['0', true]);
+});
+
+// A person's own pause or mute during a jump is theirs: the end of the jump must not undo it.
+function hlsJump(rule = ['hls-skip', '/interstitial/'], currentSrc = 'https://cdn.example/1.m3u8') {
+    const listeners = {}, asked = [];
+    const document = { addEventListener: (type, f) => { listeners[type] = f; } };
+    let context;
+    class HTMLMediaElement {
+        constructor() { Object.assign(this, { native: false, paused: false, seeking: false, at: 10, plays: 0, style: { opacity: '' }, currentSrc }); }
+        get muted() { return this.native; } set muted(on) { this.native = !!on; }
+        get currentTime() { return this.at; } set currentTime(to) { this.at = to; this.seeking = true; }
+        play() { this.plays++; this.paused = false; return Promise.resolve(); }
+    }
+    page('www.amazon.com', { 'amazon.com': [rule] }, {
+        document, before: c => { context = c; c.HTMLMediaElement = HTMLMediaElement; c.fetch = async url => { asked.push(url); return { text: async () => hlsMedia }; }; },
+    });
+    const video = new HTMLMediaElement();
+    const event = async (type, more = {}) => { if (listeners[type]) listeners[type]({ target: video, ...more }); await new Promise(r => setTimeout(r, 5)); };
+    const land = async () => { video.seeking = false; await event('seeked'); await new Promise(r => setTimeout(r, 20)); };
+    return { video, event, land, asked };
+}
+
+test('hls-skip leaves the player its own mute state during a jump, and keeps a mute made then', async () => {
+    const { video, event, land } = hlsJump();
+    await event('timeupdate');
+    assert.deepEqual([video.at, video.style.opacity, video.native, video.muted], [20.1, '0', true, false], 'silent, and the page reads it as not muted');
+    video.muted = true;
+    await land();
+    assert.deepEqual([video.style.opacity, video.native, video.muted], ['', true, true]);
+    video.muted = false;
+    assert.equal(video.native, false, 'the page\'s own switch works again');
+});
+
+test('hls-skip keeps a pause made during a jump, and resumes a player that stopped by itself', async () => {
+    for (const person of [true, false]) {
+        const { video, event, land } = hlsJump();
+        await event('timeupdate');
+        assert.equal(video.style.opacity, '0');
+        if (person) await event('keydown', { isTrusted: true });
+        video.paused = true;
+        await event('pause');
+        await land();
+        assert.deepEqual([video.style.opacity, video.native, video.plays], ['', false, person ? 0 : 1]);
+    }
+});
+
+test('hls-skip never touches a stream the rule leaves out (the shop\'s own videos)', async () => {
+    const shop = 'https://m.media-amazon.com/images/S/clip/default.jobtemplate.hls.m3u8';
+    const { video, event, asked } = hlsJump(['hls-skip', '/interstitial/', 'm.media-amazon.com/images/'], shop);
+    await event('loadstart');
+    await event('timeupdate');
+    assert.deepEqual([video.at, video.style.opacity, video.native, asked.length], [10, '', false, 0]);
 });

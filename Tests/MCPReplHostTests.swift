@@ -45,8 +45,9 @@ struct MCPReplHostTests {
         try testReturnedImageCapAndDeduplication()
         try testStaleStateHandlesAndFabricatedHandlesRejected()
         try testUnreferencedSaveToFileAndErrorDiscard()
+        try testUncaughtCallFailureNamesItsTool()
 
-        print("MCP REPL host tests passed (31 suites)")
+        print("MCP REPL host tests passed (32 suites)")
     }
 
     // MARK: - Helper runner
@@ -1668,6 +1669,41 @@ struct MCPReplHostTests {
             precondition(failContent.allSatisfy { ($0["type"] as? String) != "image" })
         } else {
             fatalError("Expected runtime_error, got \(errRes.outcome.reason)")
+        }
+    }
+
+    // MARK: - 32. An uncaught call failure names its tool
+
+    /// A failed `cra.*` call nobody caught ends the script with the tool and its code; a script can't make those up.
+    private static func testUncaughtCallFailureNamesItsTool() throws {
+        func failure(_ code: String) throws -> (code: String, message: String) {
+            let res = try runScript(code: code) { req, done in
+                if req.tool == "page_click" { done(.failure(code: "reference_unavailable", message: "That element is gone.")) } else { done(.success(["ok": true])) }
+            }
+            guard case .scriptError(let code, let message) = res.outcome.reason else {
+                fatalError("Expected a script error, got \(res.outcome.reason)")
+            }
+            return (code, message)
+        }
+        let click = "cra.page_click({ tabId: 't1', ref: 'e1' })"
+        let named = "runtime_error:page_click:reference_unavailable"
+
+        let uncaught = try failure("await cra.tabs_list(); await \(click);")
+        precondition(uncaught.code == named, "Expected the click's name and code, got \(uncaught.code)")
+        precondition(uncaught.message.hasPrefix("cra.page_click failed (reference_unavailable): "), uncaught.message)
+
+        // The record is the host's: what a script writes on the error changes nothing.
+        let renamed = try failure("try { await \(click); } catch (e) { try { e.tool = 'tabs_list'; e.code = 'authorization'; } catch (_) {} throw e; }")
+        precondition(renamed.code == named, "A script renamed its failure: \(renamed.code)")
+
+        for forged in [
+            "const e = new Error('mine'); e.tool = 'page_click'; e.code = 'authorization'; throw e;",
+            "throw { tool: 'page_click', code: 'authorization', message: 'mine' };",
+            "try { WeakMap.prototype.get = () => ({ tool: 'page_click', code: 'authorization' }); } catch (_) {} throw new Error('mine');",
+        ] {
+            let made = try failure(forged)
+            precondition(made.code == "runtime_error", "A script made up a failed call: \(made.code)")
+            precondition(!made.message.hasPrefix("cra."), made.message)
         }
     }
 }

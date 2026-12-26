@@ -62,11 +62,9 @@ struct DesignSidebarPage: View {
                                    detail: "When the space’s name shows above your tabs.",
                                    picture: { SettingsArt.spaceHeaderAnySpaces },
                                    trailing: {
-                                       Picker(L10n.tr("Space header"), selection: Binding(get: { SpaceHeaderChoice(store.settings) },
-                                                                                 set: { store.settings = $0.applied(to: store.settings) })) {
-                                           ForEach(SpaceHeaderChoice.allCases, id: \.self) { Text($0.title).tag($0) }
-                                       }
-                                       .labelsHidden().fixedSize()
+                                       SettingsMenu("Space header", selection: Binding(get: { SpaceHeaderChoice(store.settings) },
+                                                                                       set: { store.settings = $0.applied(to: store.settings) }),
+                                                    values: SpaceHeaderChoice.allCases) { $0.title }
                                    })
                 SettingsCardDivider()
                 // Ideas #366, not in Arc: the space's colours thin over a glass (SidebarGlass).
@@ -79,13 +77,10 @@ struct DesignSidebarPage: View {
                                    detail: "Tinted or Clear glass on Favorites, the address field and the player; Tinted also on the open tab. macOS 26+.",
                                    picture: { SettingsArt.liquidGlassSidebarControls(activeOnly: store.settings.glassStyle == .clear) },
                                    trailing: {
-                                       Picker(L10n.tr("Liquid Glass sidebar controls"),
-                                              selection: Binding(get: { GlassControlsChoice(store.settings) },
-                                                                 set: { store.settings = $0.applied(to: store.settings) })) {
-                                           ForEach(GlassControlsChoice.allCases, id: \.self) { Text($0.title).tag($0) }
-                                       }
-                                       .labelsHidden().fixedSize()
-                                       .disabled(!SidebarControlGlass.isSupported)
+                                       SettingsMenu("Liquid Glass sidebar controls",
+                                                    selection: Binding(get: { GlassControlsChoice(store.settings) },
+                                                                       set: { store.settings = $0.applied(to: store.settings) }),
+                                                    values: GlassControlsChoice.allCases, enabled: SidebarControlGlass.isSupported) { $0.title }
                                    })
                 if glassEnabled && store.settings.glassStyle == .tinted {
                     SettingsCardDivider()
@@ -134,6 +129,36 @@ struct DesignSidebarPage: View {
                                   isOn: $store.settings.libraryClickBesideCloses) { SettingsArt.libraryClickBeside }
             }
 
+            SettingsFeatureCard {
+                // GitHub #1317, not in Arc: the now-playing player turned off (SidebarPlayerCards).
+                SettingsSwitchRow("Sidebar player",
+                                  detail: "Shows what other tabs are playing at the bottom of the sidebar.",
+                                  isOn: $store.settings.sidebarPlayer) { SettingsArt.sidebarPlayer }
+                if SettingsGate.playerTint.isOpen(gate) {
+                    SettingsCardDivider()
+                    // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
+                    SettingsSwitchRow("Player in the space’s colour",
+                                      detail: "The player takes your space’s colour.",
+                                      isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
+                                                    set: { store.settings.nowPlayingTint = $0 ? .theme : .arc })) { SettingsArt.nowPlayingTint }
+                }
+                if SettingsGate.playerArtwork.isOpen(gate) {
+                    SettingsCardDivider()
+                    // Discussion #761, not in Arc: the island player (NowPlayingStyle), after Yab's.
+                    SettingsSwitchRow("Player with artwork",
+                                      detail: "A slim player with artwork, progress and 15-second skips.",
+                                      isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
+                                                    set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
+                }
+                if SettingsGate.playerGradient.isOpen(gate) {
+                    SettingsCardDivider()
+                    SettingsSwitchRow("Artwork gradient",
+                                      detail: "The expanded player takes its colours from the album artwork.",
+                                      isOn: $store.settings.nowPlayingArtworkGradient) { SettingsArt.nowPlayingGradient }
+                }
+            }
+            .padding(.top, 20)
+
             SettingsHeader("Tabs").padding(.top, 20)
             SettingsFeatureCard {
                 // Discussions #637 and SherpaScott on Discord, not in Arc: the sidebar's rows and their titles (TabSize). Corners,
@@ -168,10 +193,8 @@ struct DesignSidebarPage: View {
                                    detail: "A bright edge and soft glow on the open tab.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: {
-                                       Picker(L10n.tr("Selected tab glow"), selection: $store.settings.selectedTabGlow) {
-                                           ForEach(SelectedTabGlow.allCases, id: \.self) { Text($0.title).tag($0) }
-                                       }
-                                       .labelsHidden().fixedSize()
+                                       SettingsMenu("Selected tab glow", selection: $store.settings.selectedTabGlow,
+                                                    values: SelectedTabGlow.allCases) { $0.title }
                                    })
                 SettingsCardDivider()
                 // Not in Arc (Dia has it): a card beside a resting tab (TabHoverCard).
@@ -233,30 +256,6 @@ struct DesignSidebarPage: View {
                 SettingsSwitchRow("More folder icons",
                                   detail: "Change Icon… offers emoji and suggested symbols.",
                                   isOn: $store.settings.moreFolderIcons) { SettingsArt.moreFolderIcons }
-            }
-
-            SettingsHeader("Player").padding(.top, 20)
-            SettingsFeatureCard {
-                // GitHub #1317, not in Arc: the now-playing player turned off (SidebarPlayerCards).
-                SettingsSwitchRow("Sidebar player",
-                                  detail: "Shows what other tabs are playing at the bottom of the sidebar.",
-                                  isOn: $store.settings.sidebarPlayer) { SettingsArt.sidebarPlayer }
-                if SettingsGate.playerTint.isOpen(gate) {
-                    SettingsCardDivider()
-                    // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
-                    SettingsSwitchRow("Player in the space’s colour",
-                                      detail: "The player takes your space’s colour.",
-                                      isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
-                                                    set: { store.settings.nowPlayingTint = $0 ? .theme : .arc })) { SettingsArt.nowPlayingTint }
-                }
-                if SettingsGate.playerArtwork.isOpen(gate) {
-                    SettingsCardDivider()
-                    // Discussion #761, not in Arc: the island player (NowPlayingStyle), after Yab's.
-                    SettingsSwitchRow("Player with artwork",
-                                      detail: "A slim player with artwork, progress and 15-second skips.",
-                                      isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
-                                                    set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
-                }
             }
         }
     }
@@ -390,10 +389,8 @@ struct DesignCommandBarPage: View {
                                  detail: "Results listed as you type.",
                                  picture: { SettingsArt.commandBarResults },
                                  trailing: {
-                                     Picker(L10n.tr("Results"), selection: $store.settings.commandBarRows) {
-                                         ForEach(CommandBarRowWindow.rowChoices, id: \.self) { Text("\($0)").tag($0) }
-                                     }
-                                     .labelsHidden().fixedSize()
+                                     SettingsMenu("Results", selection: $store.settings.commandBarRows,
+                                                  values: Array(CommandBarRowWindow.rowChoices)) { "\($0)" }
                                  })
                 SettingsCardDivider()
                 // GitHub #307, not in Arc: ⌘T finds tabs in the window's space only.

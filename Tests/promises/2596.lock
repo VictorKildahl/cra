@@ -1,0 +1,8 @@
+#2596  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::aClickInStageManagersStripIsNoLink  c1c7802a7297
+#2596  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::aWindowPickedInMissionControlIsNoLink  e6cd3a739bec
+#2596  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::ofTwoLittleWindowsOnlyTheOnePickedComesBack  269019de9541
+#2596  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::theClicksMeasuredInTheStripAreNoLink  2d5705e22e51
+#2596  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::theWindowPutBehindComesBackWhenNoLinkFollows  3f8b3e343c33
+#2596  Packages/CraCore/Tests/CraCoreTests/MissionControlCoverageTests.swift::missionControlIsUpOnMacOS27  54a47a1a8f08
+#2596  Packages/CraCore/Tests/CraCoreTests/MissionControlCoverageTests.swift::missionControlIsUpOnTwoDisplays  fc1e9bef23b3
+#2596  Tests/Scenarios/link-that-never-comes.scenario  d877b2d93c75

@@ -1,3 +1,4 @@
+# promise: #2714
 # Settings ▸ AI ▸ Agents ▸ Show what agents do ▸ Open them ▸ In the background: a page an agent opens is a sidebar tab behind
 # the one the user is on, whatever the agent asked (hidden, behind or in front), and so is a tab that opens from an agent's
 # click in a hidden tab. In front, that click took the user to the new tab. (In front: agent-shows-work.)
@@ -25,4 +26,6 @@ expect-log GET /page\.html\?n=popup
 wait 1
 cra://debug?selectedTab=popup
 expect-log selected tab popup: \S+n=mine$
+cra://debug?activations=popup
+expect-log activations popup: active=0 background=0
 reject-log fault:

@@ -1,2 +1,5 @@
+#922   Packages/CraCore/Tests/CraCoreTests/FavoriteClickTests.swift::optionClickOpensItInSplitView  5d22b569ef6f
 #922   Packages/CraCore/Tests/CraCoreTests/SidebarRowPressTests.swift::optionClickOnAnotherTabSplitsIt  e272fae238e8
+#922   Tests/Scenarios/favorite-option-click-split.scenario  bdcf19fbfc14
 #922   Tests/Scenarios/sidebar-option-click-split.scenario  fc8d806f20bb
+#922   Tests/StoreTests.swift::splitCopyIsTheOneJustMade  964aebc41fc3

@@ -16,7 +16,7 @@ public enum ChatGPTCommandBar {
     /// The scoped field's placeholder.
     public static let placeholder = L10n.tr("Send a Message…")
     public static let actionID = "newChatGPTMessage"
-    public static let actionName = "New ChatGPT Message"
+    public static let actionName = L10n.key("New ChatGPT Message")
 
     public static let settingsTitle = L10n.tr("ChatGPT in the Command Bar")
     /// Arc's two texts: with a shortcut set for the action it names it, without one it says to type ChatGPT and Tab.
@@ -25,8 +25,9 @@ public enum ChatGPTCommandBar {
         return L10n.tr("Add ChatGPT to your Search suggestions, or start typing ChatGPT, hit Tab, to ask any question instantly.")
     }
 
-    /// The site searches Tab can offer: Arc's list, and ChatGPT while the switch is on.
-    public static func sites(enabled: Bool) -> [SiteSearch] { enabled ? SiteSearch.all + [site] : SiteSearch.all }
+    /// The site searches Tab can offer: Arc's list, or the profile's rows for it once seeded, with the addresses changed in
+    /// Settings (SiteSearchSeed.sites, #2563), and ChatGPT while the switch is on.
+    public static func sites(enabled: Bool, among sites: [SiteSearch] = SiteSearch.all) -> [SiteSearch] { enabled ? sites + [site] : sites }
 
     /// Whether the plain bar gets Arc's "Ask ChatGPT" row for what is typed: on, with words typed, not an address.
     public static func offersAskRow(query: String, enabled: Bool, looksLikeURL: Bool) -> Bool {

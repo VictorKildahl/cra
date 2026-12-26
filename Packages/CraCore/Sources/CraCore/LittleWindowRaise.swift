@@ -43,6 +43,42 @@ public enum LittleWindowRaise {
     /// 0x440 for a link, 0x40 for another app's activate or a reopen); without it the windows go back as the link arrives.
     public static func comesForwardForLink(activationFlags: Int) -> Bool { activationFlags & 0x400 != 0 }
 
+    /// Whether the windows go back behind the other app as Cra comes forward. A window picked in Mission Control brings
+    /// Cra forward with the link's flag too (0x440, measured on macOS 26.7, 24 Dec 2026), Mission Control still on screen:
+    /// the user picked that window, and it stays in front (#2596). A link can't be clicked there.
+    public static func staysBehindForLink(activationFlags: Int, missionControl: Bool) -> Bool {
+        comesForwardForLink(activationFlags: activationFlags) && !missionControl
+    }
+
+    /// Whether the user clicked one of Cra's windows in Stage Manager's strip, which brings Cra forward with the link's flag
+    /// too (#2596). The window server lists a window in the strip at its thumbnail's size, `realSizes` has its own, and the
+    /// pointer is on it or on the app icon WindowManager draws at its corner. A link's click has the pointer in the other
+    /// app's window. `pointer` and `stack` count from the top left of the main display, as Cra begins to come forward.
+    public static func pickedInStageManager(pointer: CGPoint, stack: [StackedWindow], realSizes: [Int: CGSize], pid: Int32) -> Bool {
+        stack.contains { thumbnail in
+            guard thumbnail.pid == pid, let real = realSizes[thumbnail.number],
+                  thumbnail.bounds.width < real.width / 2, thumbnail.bounds.height < real.height / 2 else { return false }
+            // The strip's own windows are no larger than about a thumbnail; anything larger over it is another app's window.
+            func ofTheStrip(_ w: StackedWindow) -> Bool {
+                w.bounds.width <= thumbnail.bounds.width * 1.5 && w.bounds.height <= thumbnail.bounds.height * 1.5
+                    && w.bounds.intersects(thumbnail.bounds)
+            }
+            guard let top = stack.first(where: { $0.layer == 0 && $0.bounds.contains(pointer) }) else { return false }
+            return top.number == thumbnail.number || ofTheStrip(top)
+        }
+    }
+
+    /// How long the windows wait behind the other app for the link: it came 1 to 54 ms after Cra was in front.
+    public static let linkWait: TimeInterval = 0.25
+
+    /// Whether the window with the keyboard comes back in front once `linkWait` is over and no link came: it was put
+    /// behind for one, and Cra is still the app in front. Cra was brought forward for itself then (a window switcher's
+    /// pick, say), and would be in front with its window behind the other app (#2596).
+    public static func comesBackWithoutLink(craActive: Bool, window: Int?, putBehind: [Int]) -> Bool {
+        guard craActive, let window else { return false }
+        return putBehind.contains(window)
+    }
+
     /// Other apps' normal windows in front of window `number` that overlap it.
     public static func othersOver(_ number: Int, in stack: [StackedWindow], pid: Int32) -> Int {
         guard let i = stack.firstIndex(where: { $0.number == number }) else { return 0 }

@@ -81,6 +81,26 @@ struct CommandBarClosingTests {
         #expect(CommandBarClosing.keysOnCraBack(barInPage: true, barsWindowShowsOrHasKeys: false, otherWindowShows: true) == .pageField)
     }
 
+    /// The bar open, then a clipboard history opened by its own hotkey (softwarefollower, #2793, Tinycast): its panel takes
+    /// the keyboard while Cra stays the active app, and AppKit still names Cra's window as the key one. The bar took that
+    /// for a click on its own window and closed, with nothing left to paste into.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2793"))
+    func anotherAppsPanelKeepsTheBarOpen() {
+        #expect(CommandBarClosing.otherAppsPanelHasKeys(craActive: true, keyWindowHasKeys: false))
+        #expect(!CommandBarClosing.closesBar(lostKeysTo: .otherAppsPanel))
+        // Cra's own window has them, or nothing has yet, or another app is in front (#551).
+        #expect(!CommandBarClosing.otherAppsPanelHasKeys(craActive: true, keyWindowHasKeys: true))
+        #expect(!CommandBarClosing.otherAppsPanelHasKeys(craActive: true, keyWindowHasKeys: nil))
+        #expect(!CommandBarClosing.otherAppsPanelHasKeys(craActive: false, keyWindowHasKeys: false))
+    }
+
+    /// The same right after ⌘T: the bar, still in its grace, doesn't take the keyboard from the panel, which would close it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2793"))
+    func anotherAppsPanelKeepsTheKeysRightAfterOpening() {
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: false, craActive: true, otherAppsPanel: true))
+        #expect(CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: false, craActive: true, otherAppsPanel: false))
+    }
+
     /// A click on the bar's window or another Cra window still closes it.
     @Test func aClickInCraClosesTheBar() {
         #expect(CommandBarClosing.closesBar(lostKeysTo: .barsWindow))

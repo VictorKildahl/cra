@@ -6,9 +6,15 @@ Runner of type hosted even after multiple attempts", before any step runs (7 Dec
 that). Such a run is retried when every job that did not pass is one of those, and nothing failed or was cancelled
 while running. Reads the run attempt's jobs as GitHub's API lists them (a file, or `-` for stdin); exits 0 to retry,
 1 not to, and says why.
+
+`--docs-only <file>` answers another question: GitHub's comparison of the run's commit with main's newest. Exits 0 when
+main has only gained changes that start no CI run, so nothing newer covers the run's commit; 1 otherwise.
 """
 import json
 import sys
+
+DOCS = ("**.md", "docs/**", "LICENSE")  # ci.yml's paths-ignore; the test holds them equal
+COMPARE_LIMIT = 300  # GitHub lists no more files than this in a comparison
 
 
 def started(job):
@@ -28,7 +34,31 @@ def decide(jobs):
     return True, "retrying, no runner took: " + ", ".join(unstarted)
 
 
+def is_docs(path):
+    """Whether ci.yml's paths-ignore leaves this path out."""
+    return path.endswith(".md") or path.startswith("docs/") or path == "LICENSE"
+
+
+def docs_only(comparison):
+    """(yes, reason) for GitHub's comparison of a run's commit (base) with main (head)."""
+    if comparison.get("status") != "ahead":
+        return False, "not retried, its commit is no longer behind main in a straight line"
+    files = comparison.get("files") or []
+    if len(files) >= COMPARE_LIMIT:
+        return False, "not retried, main has moved on by too many files to tell"
+    # A file moved out of the code into docs/ changed the code too.
+    paths = [p for f in files for p in (f["filename"], f.get("previous_filename")) if p]
+    code = [p for p in paths if not is_docs(p)]
+    if code:
+        return False, "not retried, main has moved on (its own run covers it): " + ", ".join(code[:3])
+    return True, "main has only gained docs, which start no run"
+
+
 def main(argv):
+    if argv[1] == "--docs-only":
+        yes, reason = docs_only(json.load(open(argv[2])))
+        print(reason)
+        return 0 if yes else 1
     text = sys.stdin.read() if argv[1] == "-" else open(argv[1]).read()
     data = json.loads(text)
     retry, reason = decide(data["jobs"] if isinstance(data, dict) else data)

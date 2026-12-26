@@ -464,8 +464,13 @@ try:
     eventually(lambda:len(uploaded)==2)
     check('uploaded bytes reach HTTP server exactly',uploaded['/upload/sample.txt']==files[0].read_bytes() and uploaded['/upload/other.txt']==files[1].read_bytes())
     # Wait for actual off-main staging, then cancel before Chromium selection.
+    # A clone is instant, so the copies are written out here, as for a file on another disk (#2660).
+    # Commands run in order, so an answer to the next one says this one took effect: a first upload that is still
+    # cloned would be in the page before its cancellation, and Cra keeps the files a page holds.
+    command('cra://debug?mcpUploadsWrite=1');live_count()
     large=folder/'staging-cancel.bin'
-    with large.open('wb') as output_file: output_file.truncate(16*1024*1024)
+    with large.open('wb') as output_file: output_file.truncate(512*1024*1024)
+    most_staged=0
     for attempt in range(17):
         staged_before=set((profile/'mcp-transfers').glob('upload-*'))
         client.next_id+=1;request_id=client.next_id
@@ -481,9 +486,29 @@ try:
         response=json.loads(client.stdout.readline())
         assert response['id']==request_id and response['result'].get('isError'),response
         def staging_restored(expected: set[Path] = staged_before) -> bool:
-            return set((profile/'mcp-transfers').glob('upload-*')) == expected
-        eventually(staging_restored)
+            global most_staged
+            staged=set((profile/'mcp-transfers').glob('upload-*'))
+            written=0
+            for copy in (f for folder_ in staged-expected for f in folder_.rglob('*.bin')):
+                try: written+=copy.stat().st_size
+                except FileNotFoundError: pass
+            most_staged=max(most_staged,written)
+            return staged == expected
+        try: eventually(staging_restored)
+        except AssertionError:
+            left=set((profile/'mcp-transfers').glob('upload-*'))
+            raise AssertionError(f'cancelled upload {attempt+1}: left {[str(f.relative_to(profile)) for d in left-staged_before for f in d.rglob("*")]}, lost {len(staged_before-left)}, answer {response["result"]}') from None
     check('17 cancellations during real staging release files and quota',True)
+    # The copy itself stops: it doesn't write all 2 GiB nobody waits for (#2660).
+    check('a cancelled upload stops copying',most_staged<1024*1024*1024)
+    command('cra://debug?mcpUploadsWrite=0');live_count()
+    # A file far over the old 16 MiB reaches the page whole: its size, and its last bytes as the page reads them (#2660).
+    video=folder/'video.mov'
+    with video.open('wb') as output_file:
+        output_file.seek(2*1024*1024*1024-4);output_file.write(b'last')
+    result=value(client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(video)]}))
+    check('2 GiB upload accepted',len(result['files'])==1 and result['files'][0].get('size')==2*1024*1024*1024)
+    check('page reads the end of a 2 GiB upload',js(client,agent,'(async()=>{const f=document.querySelector("#upload").files[0];return await f.slice(f.size-4).text()})()')=='last')
     value(client.tool('page_upload',{'tabId':agent,'selector':'#hidden-upload','paths':[str(files[0])]}))
     check('hidden file input uses native selection',js(client,agent,'document.querySelector("#hidden-upload").files[0].name')=='sample.txt')
     fail('single input refuses multiple files',client.tool('page_upload',{'tabId':agent,'selector':'#hidden-upload','paths':[str(f) for f in files]}))
@@ -531,6 +556,20 @@ try:
     fail('two inputs behind one button refused',client.tool('page_upload',{'tabId':shadow,'ref':shadow_ref('Browse either'),'paths':[str(files[0])]}))
     fail('text field near no uploader refused',client.tool('page_upload',{'tabId':shadow,'selector':'#note','paths':[str(files[0])]}))
     fail('plain text refused',client.tool('page_upload',{'tabId':shadow,'selector':'#plain-text','paths':[str(files[0])]}))
+    # Invalid paths on a chooser-opening button must fail during staging before any click or chooser interception.
+    js(client,shadow,'window.__lateButtonClicks=0;document.querySelector("#late-button").addEventListener("click",()=>{window.__lateButtonClicks++},true);')
+    late_symlink=folder/'late-symlink.txt'
+    late_symlink.symlink_to(files[0])
+    for label,bad_path in [('nonexistent',folder/'does-not-exist.txt'),('symlink',late_symlink)]:
+        bad_reply=client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(bad_path)]})
+        fail(f'chooser upload with {label} path refused',bad_reply)
+        bad_input=bad_reply.get('result',{}).get('structuredContent',{}).get('input',{})
+        check(f'chooser upload with {label} path did not click or dispatch',
+              js(client,shadow,'window.__lateButtonClicks')==0
+              and shown('#late-result')=='No file'
+              and bad_input.get('status')=='not_dispatched'
+              and bad_input.get('dispatchAttempted') is False,
+              detail=bad_reply)
     # A button that makes its input only on click (github.com's comment uploader): its chooser gets the files.
     result=value(client.tool('page_upload',{'tabId':shadow,'selector':'#late-button','paths':[str(f) for f in files]}))
     check('button that opens a file chooser on click gets the files',shown('#late-result')=='trusted sample.txt,other.txt'
@@ -781,7 +820,7 @@ try:
     fail('upload directory refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(folder)]}))
     fail('upload relative path refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':['sample.txt']}))
     huge=folder/'huge.bin'
-    with huge.open('wb') as oversized_file: oversized_file.truncate(16*1024*1024+1)
+    with huge.open('wb') as oversized_file: oversized_file.truncate(2*1024*1024*1024+1)
     fail('oversize upload refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(huge)]}))
     fail('downloads cannot redirect user tab downloads',client.tool('page_download',{'tabId':normal,'url':url+'/download/auth.txt'}))
     started=value(client.tool('page_download',{'tabId':agent,'url':url+'/download/redirect'}))

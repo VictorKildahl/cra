@@ -1,8 +1,38 @@
 import Foundation
+import Observation
 import Testing
 import CraCore
 
 @Suite struct SidebarPlayerCardsTests {
+    @MainActor @Test func compactReadsFollowVisibilityAndIgnoreUnchangedOrLateReplies() throws {
+        let artwork = CompactPlayerArtwork()
+        let front = UUID(), back = UUID()
+        #expect(artwork.beginRead(front) == nil)
+        #expect(artwork.show([front, back]) == [front, back])
+        let old = try #require(artwork.beginRead(front))
+        let latest = try #require(artwork.beginRead(front))
+        #expect(artwork.receive("cover", for: front, request: latest))
+        #expect(!artwork.receive("old", for: front, request: old))
+        final class Change: @unchecked Sendable { var fired = false }
+        let change = Change()
+        _ = withObservationTracking { artwork.urls[front] } onChange: { change.fired = true }
+        let poll = try #require(artwork.beginRead(front))
+        #expect(artwork.receive("cover", for: front, request: poll))
+        #expect(!change.fired)
+        #expect(artwork.urls[front] == "cover")
+        let pending = try #require(artwork.beginRead(back))
+        #expect(artwork.show([front]).isEmpty)
+        #expect(artwork.beginRead(back) == nil)
+        #expect(artwork.show([front, back]) == [back])
+        #expect(!artwork.receive("late", for: back, request: pending))
+        let noArt = try #require(artwork.beginRead(front))
+        #expect(artwork.receive(nil, for: front, request: noArt))
+        #expect(change.fired)
+        #expect(artwork.urls.isEmpty)
+        _ = artwork.show([])
+        #expect(artwork.beginRead(front) == nil)
+    }
+
     /// On, as Arc's: tabs in the window's panes and in Picture in Picture have no card, the rest keep their order.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1317"))
     func onShowsTabsOutOfSight() {

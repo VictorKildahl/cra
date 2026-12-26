@@ -246,6 +246,20 @@ struct MobileChromeTests {
         #expect(frames.pill.midX == 187.5)
     }
 
+    /// An iPad 9 (1080 × 810) and an iPhone SE have a Home button and no bottom safe area: the plus and the round
+    /// buttons ran off the screen's bottom edge (#2706).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2706"),
+          arguments: [CGSize(width: 1080, height: 810), CGSize(width: 810, height: 1080), CGSize(width: 375, height: 667)])
+    func theBarsButtonsStayOnAScreenWithAHomeButton(size: CGSize) {
+        let frames = MobileBottomBar.frames(in: size, safeBottom: MobileBottomBar.addedSafeBottom(own: 0))
+        for control in [frames.tabs, frames.pill, frames.menu] { #expect(control.maxY <= size.height - 8) }
+    }
+
+    @Test func aScreenWithAHomeIndicatorKeepsItsOwnBottom() {
+        for own: CGFloat in [20, 21, 34] { #expect(MobileBottomBar.addedSafeBottom(own: own) == 0) }
+        #expect(MobileBottomBar.addedSafeBottom(own: 10) == 7, "topped up, never added on top")
+    }
+
     /// Dragged down, the bar's top edge runs from its open place to the safe area's line: 776 to
     /// 818 on this phone, its own 42 pt of travel, and no further.
     @Test func theBarsTopEdgeRidesItsTravel() {
@@ -2032,6 +2046,24 @@ struct MobileBrowseForMeTests {
 }
 
 struct MobileSpacesTests {
+    @Test func unpinnedTabsHaveTheirOwnLabel() {
+        let document = Self.sidebar().0
+        let french = L10nCatalog(language: "fr", strings: [
+            "Today": "Aujourd’hui", "Today tab group": "Onglets non épinglés", "Today in %@": "Non épinglé dans %@"
+        ])
+        L10n.using(french) {
+            let header = MobileSpaces.spaces(in: document)[0].rows.first { $0.kind == .todayHeader }
+            #expect(header?.title == "Onglets non épinglés")
+            let site = MobileSuggestions.macSites(in: document).first { $0.url == "https://news.example/story" }
+            #expect(site?.place?.text == "Non épinglé dans Personal")
+
+            let tab = MobileArchiveTests.tab("News", hoursAgo: 1)
+            let archive = MobileArchive.sections([tab], matching: "", now: MobileArchiveTests.now,
+                                                 calendar: MobileArchiveTests.calendar, locale: Locale(identifier: "fr_FR"))
+            #expect(archive.first?.title == "AUJOURD’HUI")
+        }
+    }
+
     /// A Mac sidebar: one space with a pinned tab, a folder holding a tab, and a Today tab; and
     /// a second, empty space.
     static func sidebar() -> (SidebarDocument, folder: UUID) {

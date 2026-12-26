@@ -263,23 +263,31 @@ import FoundationModels
 
     @available(macOS 26.0, *)
     private static func modelRetryErrorsAndDeadline() async {
-        let errors: [Error] = [CancellationError(), CocoaError(.coderReadCorrupt),
+        var errors: [Error] = [CancellationError(), CocoaError(.coderReadCorrupt),
                               NSError(domain: "exceededContextWindowSize", code: 1),
                               LanguageModelSession.GenerationError.guardrailViolation(.init(debugDescription: "guardrail")),
                               LanguageModelSession.GenerationError.decodingFailure(.init(debugDescription: "schema")),
                               LanguageModelSession.GenerationError.unsupportedLanguageOrLocale(.init(debugDescription: "language")),
                               LanguageModelSession.GenerationError.assetsUnavailable(.init(debugDescription: "unavailable")),
                               LanguageModelSession.GenerationError.refusal(.init(transcriptEntries: []), .init(debugDescription: "refusal"))]
+        var overflows: [Error] = [overflow()]
+        // What macOS 27's model throws instead.
+        if #available(macOS 27.0, *) {
+            errors.append(LanguageModelError.guardrailViolation(.init(debugDescription: "guardrail")))
+            overflows.append(LanguageModelError.contextSizeExceeded(.init(contextSize: 4_096, tokenCount: 5_000, debugDescription: "controlled context overflow")))
+        }
         for error in errors {
             var calls = 0, resets = 0
             let clock = ManualScheduler()
             let result = await LinkSummaryService.ask(url: link, content: .init(bodyText: "Useful text"), searchQuery: nil, language: "English", partial: { if $0 == nil { resets += 1 } }, respond: { _, _ in calls += 1; throw error }, clock: clock)
             expect(result == nil && calls == 1 && resets == 0 && clock.pendingCount == 0, "non-overflow errors neither retry nor retain model work: \(type(of: error))")
         }
-        var calls = 0, resets = 0
-        let twice = await LinkSummaryService.ask(url: link, content: .init(bodyText: "Useful text"), searchQuery: nil, language: "English", partial: { if $0 == nil { resets += 1 } }, respond: { _, _ in calls += 1; throw overflow() }, clock: ManualScheduler())
-        expect(twice == nil && calls == 2 && resets == 1, "a second typed overflow is terminal, with no third attempt")
-        calls = 0
+        for error in overflows {
+            var calls = 0, resets = 0
+            let twice = await LinkSummaryService.ask(url: link, content: .init(bodyText: "Useful text"), searchQuery: nil, language: "English", partial: { if $0 == nil { resets += 1 } }, respond: { _, _ in calls += 1; throw error }, clock: ManualScheduler())
+            expect(twice == nil && calls == 2 && resets == 1, "a second typed overflow is terminal, with no third attempt: \(type(of: error))")
+        }
+        var calls = 0
         let cancelled = await LinkSummaryService.ask(url: link, content: .init(), searchQuery: nil, language: "English", partial: { _ in preconditionFailure("cancelled overflow cannot reset") }, respond: { _, _ in
             calls += 1
             withUnsafeCurrentTask { $0?.cancel() }

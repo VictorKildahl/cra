@@ -14,6 +14,8 @@ final class SidebarMorePanel: NSPanel {
         let keys: [String]
         let enabled: Bool
         let run: () -> Void
+
+        var shortcut: String { keys.joined(separator: " ") }
     }
 
     /// Called once the panel has closed, however it closed.
@@ -25,7 +27,7 @@ final class SidebarMorePanel: NSPanel {
     private var closing = false
 
     init(items: [Item], colors: SidebarCreationMenuColors) {
-        let size = NSSize(width: SidebarMoreMenu.width,
+        let size = NSSize(width: SidebarMoreMenu.width(for: items.map(SidebarMoreMenuView.widths)),
                           height: SidebarMoreMenu.height(rows: items.count) + SidebarMoreMenu.arrowHeight)
         super.init(contentRect: NSRect(origin: .zero, size: size),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -46,11 +48,15 @@ final class SidebarMorePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    /// Opens under `button` (a rect on screen), centred on it, the arrow's tip 10 pt below it.
+    /// Opens under `button` (a rect on screen), the arrow's tip 10 pt below it.
     func show(under button: NSRect, in parent: NSWindow) {
         anchor = button
-        let tipY = button.minY - SidebarMoreMenu.arrowGap
-        setFrameOrigin(NSPoint(x: (button.midX - frame.width / 2).rounded(), y: tipY - frame.height))
+        let centre = NSPoint(x: button.midX, y: button.midY)
+        let screen = NSScreen.screens.first { $0.frame.contains(centre) } ?? parent.screen
+        let placement = SidebarMoreMenu.placement(button: button, size: frame.size, window: parent.frame,
+                                                  screen: screen?.visibleFrame ?? parent.frame)
+        setFrameOrigin(placement.origin)
+        (contentView as? SidebarMoreMenuView)?.arrowX = placement.arrowX
         parent.addChildWindow(self, ordered: .above)
         orderFront(nil)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] e in
@@ -102,12 +108,19 @@ final class SidebarMorePanel: NSPanel {
 /// Draws the panel: the arrow, the rounded body, the rows; tracks the hovered row.
 private final class SidebarMoreMenuView: NSView {
     var onPick: ((SidebarMorePanel.Item) -> Void)?
+    var arrowX: CGFloat? { didSet { needsDisplay = true } }
     private let items: [SidebarMorePanel.Item]
     private let colors: SidebarCreationMenuColors
     private var hovered: Int? { didSet { if hovered != oldValue { needsDisplay = true } } }
 
     private static let titleFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     private static let keyFont = NSFont.systemFont(ofSize: 13)
+
+    static func widths(_ item: SidebarMorePanel.Item) -> (title: Double, shortcut: Double) {
+        ((item.title as NSString).size(withAttributes: [.font: titleFont]).width,
+         (item.shortcut as NSString).size(withAttributes: [.font: keyFont]).width)
+    }
+
     init(frame: NSRect, items: [SidebarMorePanel.Item], colors: SidebarCreationMenuColors) {
         self.items = items
         self.colors = colors
@@ -157,7 +170,7 @@ private final class SidebarMoreMenuView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let m = SidebarMoreMenu.self
-        let w = bounds.width, mid = w / 2
+        let w = bounds.width, mid = arrowX ?? w / 2
         let body = NSBezierPath(roundedRect: NSRect(x: 0, y: m.arrowHeight, width: w, height: bounds.height - m.arrowHeight),
                                 xRadius: m.cornerRadius, yRadius: m.cornerRadius)
         let arrow = NSBezierPath()
@@ -184,7 +197,7 @@ private final class SidebarMoreMenuView: NSView {
             let title = NSAttributedString(string: item.title, attributes: [.font: Self.titleFont, .foregroundColor: ink])
             let ts = title.size()
             title.draw(at: NSPoint(x: m.titleX, y: (r.midY - ts.height / 2).rounded()))
-            let keys = NSAttributedString(string: item.keys.joined(separator: " "),
+            let keys = NSAttributedString(string: item.shortcut,
                                           attributes: [.font: Self.keyFont, .foregroundColor: item.enabled ? colors.shortcut : colors.disabled])
             let ks = keys.size()
             keys.draw(at: NSPoint(x: (w - m.shortcutTrailing - ks.width).rounded(), y: (r.midY - ks.height / 2).rounded()))

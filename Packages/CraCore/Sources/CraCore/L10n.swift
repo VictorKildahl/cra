@@ -49,6 +49,12 @@ public enum L10n {
         catalog.text(english)
     }
 
+    /// `english` in a language that translates it, else `otherwise`: a whole sentence that took over from one put
+    /// together, `L10n.tr("Export “\(name)” into Folder", otherwise: L10n.tr("Export “\(name)” into \(folder)"))`.
+    public static func tr(_ english: L10nString, otherwise: @autoclosure () -> String) -> String {
+        catalog.translation(of: english) ?? otherwise()
+    }
+
     /// English written somewhere else (a command's name, a Settings row's title, passed as a `String`) in Cra's
     /// language, or itself without a translation.
     public static func lookup(_ english: String) -> String {
@@ -57,6 +63,7 @@ public enum L10n {
 
     /// Text whose English is one word with two meanings ("Open", a button and a state), under a key of its own:
     /// `L10n.lookup(L10n.key("Open state"), english: "Open")` shows `Open` until a language translates `Open state`.
+    /// A key split off from a translated text gives that text as `english`, `L10n.tr("Open")`, so no language loses it.
     public static func lookup(_ key: String, english: String) -> String {
         catalog.lookup(key, english: english)
     }
@@ -83,11 +90,47 @@ public enum L10n {
         text.uppercased(with: Locale(identifier: language))
     }
 
+    /// The locale for formatting dates, times and numbers in Cra's language (`en_US` in English or pseudo mode).
+    public static var locale: Locale {
+        let catalog = catalog
+        return Locale(identifier: catalog.isPseudo || catalog.language == "en" ? "en_US" : catalog.language)
+    }
+
+    /// The locale for the Mac's own dates and times inside Cra's text: Cra's language with the Mac's region and its 12- or
+    /// 24-hour clock, so a Japanese Mac's Cra in English doesn't mix the two (#240). `mac` is the Mac's own.
+    public static func dateLocale(mac: Locale = .current) -> Locale {
+        let language = catalog.isPseudo ? "en" : language
+        // Its language and script, which "zh-CN" leaves out: Simplified and Traditional Chinese write dates differently.
+        func written(_ l: Locale.Language) -> [String?] {
+            let whole = Locale.Language(identifier: l.maximalIdentifier)
+            return [whole.languageCode?.identifier, whole.script?.identifier]
+        }
+        if written(mac.language) == written(Locale.Language(identifier: language)) { return mac }
+        var parts = Locale.Components(locale: mac)
+        let region = parts.languageComponents.region
+        parts.languageComponents = Locale.Language.Components(identifier: language)
+        parts.languageComponents.region = region
+        return Locale(components: parts)
+    }
+
+    /// Writes how long ago something was in Cra's language: "3 minutes ago", and "1 day ago" or, `named`, "yesterday".
+    public static func ago(named: Bool = false) -> RelativeDateTimeFormatter {
+        let f = RelativeDateTimeFormatter()
+        f.locale = locale
+        f.unitsStyle = .full
+        f.dateTimeStyle = named ? .named : .numeric
+        return f
+    }
+
+    /// "3 minutes ago" in Cra's language.
+    public static func ago(_ date: Date, now: Date = Date()) -> String {
+        ago().localizedString(for: date, relativeTo: now)
+    }
+
     /// A language's name in Cra's language, as the system has it: "de" is "German", and "Almanca" in Turkish (#2469).
     /// Nil for a code the system doesn't know.
     public static func languageName(_ code: String) -> String? {
-        let catalog = catalog
-        let locale = Locale(identifier: catalog.isPseudo || catalog.language == "en" ? "en_US" : catalog.language)
+        let locale = locale
         return locale.localizedString(forIdentifier: code) ?? locale.localizedString(forLanguageCode: code)
     }
 

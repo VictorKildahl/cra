@@ -3,8 +3,9 @@ import JavaScriptCore
 import Darwin
 
 // Runs either:
-// 1. Zero-arg mode (live folder plugins & quick actions): unchanged single-request synchronous host.
-// 2. `--mcp-repl --ppid <pid>` mode: isolated async JavaScriptCore sandbox for `browser_repl`.
+// 1. Zero-arg mode (Live Folder plugins): unchanged single-request synchronous host.
+// 2. `--worker --ppid <pid>` mode: persistent sandboxed Quick Action host with a fresh JSContext per request.
+// 3. `--mcp-repl --ppid <pid>` mode: isolated async JavaScriptCore sandbox for `browser_repl`.
 
 /// <sandbox.h>, which Swift doesn't import. Chromium's helpers use the same call.
 @_silgen_name("sandbox_init")
@@ -13,7 +14,6 @@ private func sandbox_init(_ profile: UnsafePointer<CChar>, _ flags: UInt64,
 
 // MARK: - Zero-arg Live Folder Plugin Host (unchanged)
 
-private var errorState: [String: String] = [:]
 
 private func send(_ value: [String: Any]) throws {
     let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
@@ -36,32 +36,24 @@ private func enterSandbox(_ context: JSContext) throws {
     }
 }
 
-private func runLiveFolderPlugin() -> Never {
+private func executePluginRequest(_ line: String, sendFetch: @escaping (String) -> String) -> Bool {
+    var localErrorState: [String: String] = [:]
     do {
-        guard let context = JSContext() else {
-            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
-        }
-        try enterSandbox(context)
-        guard let line = readLine(), let data = line.data(using: .utf8),
+        guard let data = line.data(using: .utf8),
               let request = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let script = request["script"] as? String,
               let method = request["method"] as? String else {
             throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
         }
+        guard let context = JSContext() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
         var exception: String?
         context.exceptionHandler = { _, value in
             exception = value?.toString() ?? "JavaScript exception"
-            errorState = value?.forProperty("state")?.toDictionary() as? [String: String] ?? [:]
+            localErrorState = value?.forProperty("state")?.toDictionary() as? [String: String] ?? [:]
         }
-        let fetch: @convention(block) (String) -> String = { request in
-            do {
-                try send(["type": "fetch", "request": request])
-                guard let response = readLine() else { return "{\"error\":\"Session transport closed\"}" }
-                return response
-            } catch {
-                return "{\"error\":\"Session transport failed\"}"
-            }
-        }
+        let fetch: @convention(block) (String) -> String = { sendFetch($0) }
         context.setObject(fetch, forKeyedSubscript: "__sessionFetch" as NSString)
         context.evaluateScript("""
             const cra = Object.freeze({session: Object.freeze({fetch(url, options = {}) {
@@ -92,11 +84,70 @@ private func runLiveFolderPlugin() -> Never {
             throw NSError(domain: "CraPluginHost", code: 4, userInfo: [NSLocalizedDescriptionKey: "Plugin returned no result"])
         }
         try send(["type": "result", "json": json])
-        exit(0)
+        return true
     } catch {
-        try? send(["type": "error", "message": error.localizedDescription, "state": errorState])
+        try? send(["type": "error", "message": error.localizedDescription, "state": localErrorState])
+        return false
+    }
+}
+
+private func runSessionFetch(_ request: String) -> String {
+    do {
+        try send(["type": "fetch", "request": request])
+        guard let response = readLine() else { return "{\"error\":\"Session transport closed\"}" }
+        return response
+    } catch {
+        return "{\"error\":\"Session transport failed\"}"
+    }
+}
+
+private func runLiveFolderPlugin() -> Never {
+    do {
+        guard let context = JSContext() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
+        try enterSandbox(context)
+        guard let line = readLine() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
+        let outcome = executePluginRequest(line, sendFetch: runSessionFetch)
+        exit(outcome ? 0 : 1)
+    } catch {
+        try? send(["type": "error", "message": error.localizedDescription, "state": [:]])
         exit(1)
     }
+}
+
+private func runPluginWorker() -> Never {
+    // Expect exact arguments: [exe, "--worker", "--ppid", "<pid>"]
+    guard CommandLine.arguments.count == 4,
+          CommandLine.arguments[1] == "--worker",
+          CommandLine.arguments[2] == "--ppid",
+          let expectedPPID = pid_t(CommandLine.arguments[3]) else {
+        Darwin._exit(1)
+    }
+
+    installParentDeathWatchdog(expectedPPID: expectedPPID)
+    _ = Darwin.fcntl(STDOUT_FILENO, F_SETNOSIGPIPE, 1)
+
+    do {
+        guard let warmup = JSContext() else {
+            throw NSError(domain: "CraPluginHost", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid plugin invocation"])
+        }
+        try enterSandbox(warmup)
+    } catch {
+        try? send(["type": "error", "message": error.localizedDescription, "state": [:]])
+        exit(1)
+    }
+
+    while let line = readLine() {
+        autoreleasepool {
+            _ = executePluginRequest(line) { _ in
+                #"{"error":"Quick Actions cannot fetch"}"#
+            }
+        }
+    }
+    exit(0)
 }
 
 // MARK: - MCP REPL Helper Mode (`--mcp-repl --ppid <pid>`)
@@ -402,6 +453,7 @@ private let replBootstrapSource = #"""
     const _create = Object.create;
     const _getPrototypeOf = Object.getPrototypeOf;
     const _getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+    const _defineProperty = Object.defineProperty;
     const _objectProto = Object.prototype;
     const _arrayProto = Array.prototype;
     const _hasOwn = _uncurry(Object.prototype.hasOwnProperty);
@@ -426,6 +478,10 @@ private let replBootstrapSource = #"""
     const _setHas = _uncurry(Set.prototype.has);
     const _setAdd = _uncurry(Set.prototype.add);
     const _setDelete = _uncurry(Set.prototype.delete);
+    const _WeakMap = WeakMap;
+    const _weakMapGet = _uncurry(WeakMap.prototype.get);
+    const _weakMapSet = _uncurry(WeakMap.prototype.set);
+    const _subcallErrors = new _WeakMap();
     const _String = String;
     const _MathRound = Math.round;
     const _AsyncFunction = _getPrototypeOf(async function () {}).constructor;
@@ -591,11 +647,45 @@ private let replBootstrapSource = #"""
     const pendingCallMap = new _Map();
     const pendingSleepMap = new _Map();
 
-    function finishWithError(code, message) {
+    function setOwnDataProperty(obj, key, value) {
+        const desc = _create(null);
+        desc.value = value;
+        desc.writable = true;
+        desc.enumerable = true;
+        desc.configurable = true;
+        _defineProperty(obj, key, desc);
+    }
+
+    function recordSubcallError(errObj, tool, code) {
+        if (errObj === null || (typeof errObj !== "object" && typeof errObj !== "function")) {
+            return;
+        }
+        if (_weakMapGet(_subcallErrors, errObj)) {
+            return;
+        }
+        const meta = _create(null);
+        meta.tool = tool;
+        meta.code = code;
+        _weakMapSet(_subcallErrors, errObj, _freeze(meta));
+    }
+
+    function extractSubcallError(err) {
+        if (err === null || (typeof err !== "object" && typeof err !== "function")) {
+            return undefined;
+        }
+        return _weakMapGet(_subcallErrors, err);
+    }
+
+    function finishWithError(code, message, subcall) {
         if (finished) return;
         finished = true;
         const msg = typeof message === "string" ? message : "browser_repl script failed.";
-        _emitTerminal("{\"kind\":\"error\",\"code\":" + _jsonStringify(code) + ",\"message\":" + _jsonStringify(msg) + "}");
+        let payload = "{\"kind\":\"error\",\"code\":" + _jsonStringify(code) + ",\"message\":" + _jsonStringify(msg);
+        if (subcall && typeof subcall.tool === "string" && typeof subcall.code === "string") {
+            payload += ",\"tool\":" + _jsonStringify(subcall.tool) + ",\"subcallCode\":" + _jsonStringify(subcall.code);
+        }
+        payload += "}";
+        _emitTerminal(payload);
     }
 
     function dispatchToolCall(tool, argumentsObj, rawMode) {
@@ -605,6 +695,17 @@ private let replBootstrapSource = #"""
                     ok: false,
                     error: { code: "invalid_argument", message: extractErrorMessage(errObj) },
                 });
+            }
+            if (typeof tool === "string" && tool.length > 0 &&
+                errObj !== null && (typeof errObj === "object" || typeof errObj === "function") &&
+                !_weakMapGet(_subcallErrors, errObj)) {
+                try {
+                    setOwnDataProperty(errObj, "tool", tool);
+                    setOwnDataProperty(errObj, "code", "invalid_argument");
+                } catch (_) {
+                    // Frozen or hostile error objects still keep their identity record.
+                }
+                recordSubcallError(errObj, tool, "invalid_argument");
             }
             return _promiseReject(errObj);
         }
@@ -641,8 +742,9 @@ private let replBootstrapSource = #"""
                     resolve({ ok: false, error: { code: "ipc_error", message: msg } });
                 } else {
                     const err = new _Error(msg);
-                    err.code = "ipc_error";
-                    err.tool = tool;
+                    setOwnDataProperty(err, "code", "ipc_error");
+                    setOwnDataProperty(err, "tool", tool);
+                    recordSubcallError(err, tool, "ipc_error");
                     reject(err);
                 }
             }
@@ -693,6 +795,10 @@ private let replBootstrapSource = #"""
 
     function formatScriptError(err) {
         let base = extractErrorMessage(err);
+        const subcall = extractSubcallError(err);
+        if (subcall) {
+            return "cra." + subcall.tool + " failed (" + subcall.code + "): " + base;
+        }
         try {
             if (err && typeof err === "object") {
                 if (typeof err.line === "number" && _isFinite(err.line)) {
@@ -821,7 +927,7 @@ private let replBootstrapSource = #"""
             try {
                 runPromise = userFn({ cra: frozenCra, args: args, state: state, console: consoleObj });
             } catch (err) {
-                finishWithError("runtime_error", formatScriptError(err));
+                finishWithError("runtime_error", formatScriptError(err), extractSubcallError(err));
                 return;
             }
 
@@ -861,12 +967,19 @@ private let replBootstrapSource = #"""
             if (resp.ok) {
                 entry.resolve(resp.result);
             } else {
-                const errObj = resp.error || {};
-                const error = new _Error(typeof errObj.message === "string" ? errObj.message : (entry.tool + " failed."));
-                error.code = typeof errObj.code === "string" ? errObj.code : "failed";
-                error.tool = entry.tool;
-                if (typeof errObj.setting === "string") error.setting = errObj.setting;
-                if (_hasOwn(resp, "result")) error.result = resp.result;
+                const errObj = (_hasOwn(resp, "error") && resp.error && typeof resp.error === "object") ? resp.error : null;
+                const errMsg = (errObj && _hasOwn(errObj, "message") && typeof errObj.message === "string")
+                    ? errObj.message
+                    : (entry.tool + " failed.");
+                const errCode = (errObj && _hasOwn(errObj, "code") && typeof errObj.code === "string" && errObj.code.length > 0)
+                    ? errObj.code
+                    : "failed";
+                const error = new _Error(errMsg);
+                setOwnDataProperty(error, "code", errCode);
+                setOwnDataProperty(error, "tool", entry.tool);
+                if (errObj && _hasOwn(errObj, "setting") && typeof errObj.setting === "string") setOwnDataProperty(error, "setting", errObj.setting);
+                if (_hasOwn(resp, "result")) setOwnDataProperty(error, "result", resp.result);
+                recordSubcallError(error, entry.tool, errCode);
                 entry.reject(error);
             }
         },
@@ -892,7 +1005,7 @@ private let replBootstrapSource = #"""
             if (finished) return;
             if (settled) {
                 if (settledRejected) {
-                    finishWithError("runtime_error", formatScriptError(settledError));
+                    finishWithError("runtime_error", formatScriptError(settledError), extractSubcallError(settledError));
                     return;
                 }
                 if (pendingCalls > 0 || pendingSleeps > 0) {
@@ -988,6 +1101,21 @@ private func runMCPRepl() -> Never {
     }
 
     let toolsObj = startObj["tools"] as? [[String: Any]] ?? []
+    let allowedToolNames: Set<String> = Set(
+        toolsObj.compactMap { entry -> String? in
+            guard let name = entry["name"] as? String, !name.isEmpty, !name.contains(":") else { return nil }
+            return name
+        }
+    )
+    let fixedTerminalCodes: Set<String> = [
+        "syntax_error", "runtime_error", "unawaited_calls",
+        "invalid_state", "invalid_result", "unsettled_promise", "protocol_error",
+    ]
+    let mcpErrorCodes: Set<String> = [
+        "tool_disabled", "authorization", "tab_unavailable", "tab_busy",
+        "page_unavailable", "reference_unavailable", "input_failed",
+        "invalid_argument", "timed_out", "failed",
+    ]
     let maxLogEntries = (startObj["maxLogEntries"] as? NSNumber)?.intValue ?? 100
     let maxLogBytes = (startObj["maxLogBytes"] as? NSNumber)?.intValue ?? 16_384
     let maxStateBytes = (startObj["maxStateBytes"] as? NSNumber)?.intValue ?? 262_144
@@ -1115,9 +1243,18 @@ private func runMCPRepl() -> Never {
             return
         }
         if kind == "error" {
-            let code = payload["code"] as? String ?? "runtime_error"
+            let rawCode = payload["code"] as? String ?? "runtime_error"
+            let baseCode = fixedTerminalCodes.contains(rawCode) ? rawCode : "runtime_error"
             let message = payload["message"] as? String ?? "browser_repl script failed."
-            emitError(code: code, message: message)
+            var wireCode = baseCode
+            if baseCode == "runtime_error",
+               let tool = payload["tool"] as? String,
+               let subcallCode = payload["subcallCode"] as? String,
+               allowedToolNames.contains(tool),
+               mcpErrorCodes.contains(subcallCode) {
+                wireCode = "runtime_error:\(tool):\(subcallCode)"
+            }
+            emitError(code: wireCode, message: message)
             return
         }
         guard kind == "result",
@@ -1235,6 +1372,8 @@ private func runMCPRepl() -> Never {
 
 if CommandLine.arguments.count >= 2 && CommandLine.arguments[1] == "--mcp-repl" {
     runMCPRepl()
+} else if CommandLine.arguments.count >= 2 && CommandLine.arguments[1] == "--worker" {
+    runPluginWorker()
 } else if CommandLine.arguments.count == 1 {
     runLiveFolderPlugin()
 } else {

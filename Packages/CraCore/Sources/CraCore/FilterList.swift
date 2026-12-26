@@ -10,7 +10,8 @@ import Foundation
 ///
 /// The iPhone compiles Cra's own list (resources/blocklist/filters.txt) into its Block Ads rule
 /// list. Lists added under Block Lists go through it too, each compiled into rule lists of its own
-/// (BlocklistRules, MobileBlocklist.customRuleLists).
+/// (BlocklistRules, MobileBlocklist.customRuleLists), their scriptlets and procedural selectors run on
+/// the page instead (ListPageRules, #2641).
 public struct FilterList: Equatable {
     public static func == (a: FilterList, b: FilterList) -> Bool {
         a.blocking == b.blocking && a.hiding == b.hiding && a.exceptions == b.exceptions
@@ -72,11 +73,8 @@ public struct FilterList: Equatable {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("!") || line.hasPrefix("[") { continue }
             if let cosmetic = Self.cosmetic(line) {
-                guard let selector = Self.usableSelector(cosmetic.selector), cosmetic.marker == "##" || cosmetic.marker == "#@#",
-                      let domains = Self.domains(cosmetic.domains, separator: ","), domains.only.isEmpty || domains.unless.isEmpty
-                else { skipped += 1; continue }
+                guard let (selector, domains) = Self.hidingRule(cosmetic) else { skipped += 1; continue }
                 if cosmetic.marker == "#@#" {
-                    guard domains.unless.isEmpty else { skipped += 1; continue }
                     if domains.only.isEmpty { notGeneric.insert(selector) } else { genericExceptions[selector, default: []] += domains.only }
                 } else if domains.only.isEmpty && domains.unless.isEmpty {
                     if genericSeen.insert(selector).inserted { generic.append(selector) }
@@ -357,16 +355,101 @@ public struct FilterList: Equatable {
 
     // MARK: Element hiding
 
-    /// "example.com##.ad" as its sites, marker and selector; nil for a line that isn't one. A
+    /// "example.com##.ad" as its sites, marker and selector slice; nil for a line that isn't one. A
     /// hosts file's "## comment" and "#####" lines aren't: a selector never starts with a space,
     /// and "###" is an id only when a name follows.
+    static func cosmeticSlice(_ line: String) -> (domains: Substring, marker: String, selector: Substring)? {
+        enum FastResult {
+            case fallback
+            case noMatch
+            case match(domains: Substring, marker: String, selector: Substring)
+        }
+        let fast: FastResult? = line.utf8.withContiguousStorageIfAvailable { buf in
+            let n = buf.count
+            var i = 0
+            var domainHasSpaceOrSlash = false
+            while i < n {
+                let b = buf[i]
+                if b >= 0x80 { return .fallback }
+                if b == 0x20 || b == 0x2F { domainHasSpaceOrSlash = true }
+                if b == 0x23, i + 1 < n { // '#'
+                    let next = buf[i + 1]
+                    if next >= 0x80 { return .fallback }
+                    let marker: String?
+                    let mLen: Int
+                    if next == 0x23 { // "##"
+                        marker = "##"; mLen = 2
+                    } else if next == 0x40, i + 2 < n { // "#@"
+                        let b2 = buf[i + 2]
+                        if b2 == 0x23 {
+                            marker = "#@#"; mLen = 3
+                        } else if i + 3 < n && buf[i + 3] == 0x23 {
+                            switch b2 {
+                            case 0x3F: marker = "#@?#"; mLen = 4
+                            case 0x24: marker = "#@$#"; mLen = 4
+                            case 0x25: marker = "#@%#"; mLen = 4
+                            default: marker = nil; mLen = 0
+                            }
+                        } else {
+                            marker = nil; mLen = 0
+                        }
+                    } else if i + 2 < n && buf[i + 2] == 0x23 {
+                        switch next {
+                        case 0x3F: marker = "#?#"; mLen = 3
+                        case 0x24: marker = "#$#"; mLen = 3
+                        case 0x25: marker = "#%#"; mLen = 3
+                        default: marker = nil; mLen = 0
+                        }
+                    } else {
+                        marker = nil; mLen = 0
+                    }
+                    if let marker {
+                        let selStart = i + mLen
+                        guard selStart < n else { return .noMatch }
+                        let first = buf[selStart]
+                        if first >= 0x80 { return .fallback }
+                        if domainHasSpaceOrSlash { return .noMatch }
+                        if first == 0x20 || first == 0x09 {
+                            if selStart + 1 < n && buf[selStart + 1] >= 0x80 { return .fallback }
+                            return .noMatch
+                        }
+                        if first == 0x23 {
+                            guard selStart + 1 < n else { return .noMatch }
+                            let second = buf[selStart + 1]
+                            if second >= 0x80 { return .fallback }
+                            if selStart + 2 < n && buf[selStart + 2] >= 0x80 { return .fallback }
+                            let validSecond = (second >= 0x61 && second <= 0x7A) || (second >= 0x41 && second <= 0x5A)
+                                || second == 0x5F || second == 0x2D
+                            guard validSecond else { return .noMatch }
+                        }
+                        let hashIdx = line.utf8.index(line.utf8.startIndex, offsetBy: i)
+                        let selIdx = line.utf8.index(hashIdx, offsetBy: mLen)
+                        return .match(domains: line[..<hashIdx], marker: marker, selector: line[selIdx...])
+                    }
+                }
+                i += 1
+            }
+            return .noMatch
+        }
+        switch fast {
+        case .match(let domains, let marker, let selector): return (domains, marker, selector)
+        case .noMatch: return nil
+        case .fallback, nil: return cosmeticUnicode(line)
+        }
+    }
+
     static func cosmetic(_ line: String) -> (domains: Substring, marker: String, selector: String)? {
+        guard let parts = cosmeticSlice(line) else { return nil }
+        return (parts.domains, parts.marker, String(parts.selector))
+    }
+
+    private static func cosmeticUnicode(_ line: String) -> (domains: Substring, marker: String, selector: Substring)? {
         let markers = ["#@?#", "#@$#", "#@%#", "#?#", "#$#", "#%#", "#@#", "##"]
         var index = line.startIndex
         while let hash = line[index...].firstIndex(of: "#") {
             let rest = line[hash...]
             if let marker = markers.first(where: { rest.hasPrefix($0) }) {
-                let selector = String(rest.dropFirst(marker.count))
+                let selector = rest.dropFirst(marker.count)
                 let domains = line[..<hash]
                 if domains.contains(where: { $0 == " " || $0 == "/" }) { return nil }
                 guard let first = selector.first, first != " ", first != "\t" else { return nil }
@@ -387,6 +470,16 @@ public struct FilterList: Equatable {
         ":others(", ":if(", ":if-not(", ":nth-ancestor(", ":remove-attr(", ":remove-class(", ":shadow(",
     ]
 
+    /// A hiding rule or exception as WebKit's rules can apply it; nil for one they can't (`ListPageRules` may).
+    static func hidingRule(_ parts: (domains: Substring, marker: String, selector: String))
+        -> (selector: String, domains: (only: [String], unless: [String]))? {
+        guard let selector = usableSelector(parts.selector), parts.marker == "##" || parts.marker == "#@#",
+              let domains = domains(parts.domains, separator: ","), domains.only.isEmpty || domains.unless.isEmpty,
+              parts.marker == "##" || domains.unless.isEmpty
+        else { return nil }
+        return (selector, domains)
+    }
+
     static func usableSelector(_ selector: String) -> String? {
         let trimmed = selector.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, !trimmed.hasPrefix("+js("), !trimmed.hasPrefix("^"),
@@ -395,18 +488,118 @@ public struct FilterList: Equatable {
         return trimmed
     }
 
+    @inline(__always)
+    private static func trimDomainEntry(_ entry: Substring) -> Substring {
+        var part = entry
+        while let first = part.first, first == " " || first == "\t" { part = part.dropFirst() }
+        while let last = part.last, last == " " || last == "\t" { part = part.dropLast() }
+        if part.utf8.contains(where: { $0 >= 0x80 }) {
+            return Substring(part.trimmingCharacters(in: .whitespaces))
+        }
+        return part
+    }
+
     /// "a.example,~b.example" or "a.example|~b.example": sites a rule is for and not for; nil when
     /// one of them isn't a plain host (uBlock's "example.*" sites, regexes).
     static func domains(_ text: Substring, separator: Character) -> (only: [String], unless: [String])? {
         var only: [String] = []
         var unless: [String] = []
         for entry in text.split(separator: separator) {
-            let trimmed = entry.trimmingCharacters(in: .whitespaces)
-            let negated = trimmed.hasPrefix("~")
-            guard let domain = ParsedBlocklist.domain(Substring(negated ? String(trimmed.dropFirst()) : trimmed)) else { return nil }
+            let trimmed = trimDomainEntry(entry)
+            let negated = trimmed.first == "~"
+            guard let domain = ParsedBlocklist.domain(negated ? trimmed.dropFirst() : trimmed) else { return nil }
             if negated { unless.append(domain) } else { only.append(domain) }
         }
         return (only, unless)
+    }
+
+    private static let localhostLocaldomainBytes = Array("localhost.localdomain".utf8)
+
+    /// Exact byte check matching `ParsedBlocklist.domain(_:) != nil` without allocating.
+    private static func isValidDomainBytes(_ buf: UnsafeBufferPointer<UInt8>, start: Int, end: Int) -> Bool {
+        let lo = start
+        var hi = end
+        while hi > lo && buf[hi - 1] == 0x2E { hi -= 1 } // strip trailing '.'
+        let len = hi - lo
+        guard len > 0, len <= 253 else { return false }
+        let first = buf[lo]
+        guard first != 0x2E && first != 0x2D else { return false }
+        var hasDot = false
+        var allDigitOrDot = true
+        var prevDot = false
+        var matchesLocalhost = (len == localhostLocaldomainBytes.count)
+        for i in lo..<hi {
+            let b = buf[i]
+            let lower: UInt8
+            if b >= 0x61 && b <= 0x7A {
+                lower = b
+                allDigitOrDot = false
+                prevDot = false
+            } else if b >= 0x41 && b <= 0x5A {
+                lower = b + 32
+                allDigitOrDot = false
+                prevDot = false
+            } else if b >= 0x30 && b <= 0x39 {
+                lower = b
+                prevDot = false
+            } else if b == 0x2E {
+                if prevDot { return false }
+                lower = b
+                hasDot = true
+                prevDot = true
+            } else if b == 0x2D || b == 0x5F {
+                lower = b
+                allDigitOrDot = false
+                prevDot = false
+            } else {
+                return false
+            }
+            if matchesLocalhost && lower != localhostLocaldomainBytes[i - lo] {
+                matchesLocalhost = false
+            }
+        }
+        return hasDot && !allDigitOrDot && !matchesLocalhost
+    }
+
+    /// Validates `text` like `domains(_:separator:)` without allocating result arrays or strings.
+    /// Returns nil on any invalid entry, otherwise whether at least one positive (`only`) domain is present.
+    static func validateDomains(_ text: Substring, separator: UInt8) -> Bool? {
+        enum FastResult { case fallback, invalid, valid(Bool) }
+        let fast: FastResult? = text.utf8.withContiguousStorageIfAvailable { buf in
+            let n = buf.count
+            var i = 0
+            var hasOnly = false
+            while i < n {
+                while i < n && buf[i] == separator { i += 1 }
+                if i == n { break }
+                var start = i
+                while i < n && buf[i] != separator {
+                    if buf[i] >= 0x80 { return .fallback }
+                    i += 1
+                }
+                var end = i
+                while start < end && (buf[start] == 0x20 || buf[start] == 0x09) { start += 1 }
+                while end > start && (buf[end - 1] == 0x20 || buf[end - 1] == 0x09) { end -= 1 }
+                let negated = start < end && buf[start] == 0x7E // '~'
+                if negated { start += 1 }
+                guard isValidDomainBytes(buf, start: start, end: end) else { return .invalid }
+                if !negated { hasOnly = true }
+            }
+            return .valid(hasOnly)
+        }
+        switch fast {
+        case .valid(let hasOnly): return hasOnly
+        case .invalid: return nil
+        case .fallback, nil:
+            var hasOnly = false
+            for entry in text.split(separator: Character(UnicodeScalar(separator))) {
+                let trimmed = trimDomainEntry(entry)
+                let negated = trimmed.first == "~"
+                guard ParsedBlocklist.domain(negated ? trimmed.dropFirst() : trimmed) != nil else { return nil }
+                if !negated { hasOnly = true }
+            }
+            return hasOnly
+        }
     }
 
     static func unique(_ values: [String]) -> [String] {

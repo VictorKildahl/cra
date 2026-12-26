@@ -56,6 +56,11 @@ final class BrowserHeadersService {
 extension BrowserHeadersService {
     var hasActiveRules: Bool { !store.isEmpty }
 
+    /// True while Chromium has, or may be getting, rules a tab must lose before the user takes it over.
+    var handoffNeedsSync: Bool {
+        BrowserHeaders.handoffNeedsSync(hasRules: hasActiveRules, hasPushedRules: hasPushedRules, isSyncing: serialBusy)
+    }
+
     var bannerSummary: BrowserHeaders.BannerSummary? {
         store.bannerSummary(pausedOwners: pausedOwners, conflicts: conflicts)
     }
@@ -761,7 +766,7 @@ extension BrowserHeadersService {
         if keepActive {
             ChromiumFilterLists.setHeaderRulesExpected(true)
         }
-        let outcome = await ChromiumFilterLists.pushHeaderRules(byClient: byClient, keepSentinel: keepActive, timeout: 5.0)
+        let outcome = await ChromiumFilterLists.pushHeaderRules(byClient: byClient, keepSentinel: keepActive, timeout: BrowserHeaders.dnrApplyTimeout)
         if !keepActive {
             ChromiumFilterLists.setHeaderRulesExpected(false)
         }

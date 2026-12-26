@@ -1,0 +1,95 @@
+diff --git a/third_party/blink/renderer/core/css/style_engine.cc b/third_party/blink/renderer/core/css/style_engine.cc
+index f101eeb..b849cea 100644
+--- a/third_party/blink/renderer/core/css/style_engine.cc
++++ b/third_party/blink/renderer/core/css/style_engine.cc
+@@ -104,6 +104,7 @@
+ #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
+ #include "third_party/blink/renderer/core/html/html_anchor_element.h"
+ #include "third_party/blink/renderer/core/html/html_body_element.h"
++#include "third_party/blink/renderer/core/html/html_frame_owner_element.h"
+ #include "third_party/blink/renderer/core/html/html_html_element.h"
+ #include "third_party/blink/renderer/core/html/html_slot_element.h"
+ #include "third_party/blink/renderer/core/html/track/text_track.h"
+@@ -4856,6 +4857,23 @@ void StyleEngine::UpdateColorScheme() {
+     PlatformColorsChanged();
+   }
+ 
++  // Cra #2541: notify child frames only when force dark state changes.
++  const bool page_dark_of_its_own = settings->GetForceDarkModeEnabled() &&
++                                    !force_dark_mode_enabled_ &&
++                                    !GetDocument().Printing();
++  if (force_dark_mode_enabled_ != old_force_dark_mode_enabled ||
++      page_dark_of_its_own != last_page_dark_of_its_own_) {
++    last_page_dark_of_its_own_ = page_dark_of_its_own;
++    if (LocalFrame* frame = GetDocument().GetFrame()) {
++      for (Frame* child = frame->Tree().FirstChild(); child;
++           child = child->Tree().NextSibling()) {
++        if (auto* owner = DynamicTo<HTMLFrameOwnerElement>(child->Owner())) {
++          owner->SetColorScheme(owner->GetColorScheme());
++        }
++      }
++    }
++  }
++
+   UpdateColorSchemeMetrics();
+ }
+ 
+@@ -4969,6 +4987,9 @@ void StyleEngine::UpdateColorSchemeBackground(bool color_scheme_changed) {
+             LocalFrameView::UseColorAdjustBackground::kIfBaseNotTransparent;
+       }
+     } else if (root_color_scheme != owner_color_scheme_ &&
++               // Cra (#2541): a frame that paints its own dark background needs
++               // no canvas under it, white behind a see-through one.
++               !root_paints_dark_ &&
+                // https://html.spec.whatwg.org/C#is-initial-about:blank
+                !view->GetFrame().Loader().IsOnInitialEmptyDocument()) {
+       // Iframes should paint a solid background if the embedding iframe has a
+diff --git a/third_party/blink/renderer/core/css/style_engine.h b/third_party/blink/renderer/core/css/style_engine.h
+index 9bf6121..0de5ef4 100644
+--- a/third_party/blink/renderer/core/css/style_engine.h
++++ b/third_party/blink/renderer/core/css/style_engine.h
+@@ -1264,6 +1264,7 @@ class CORE_EXPORT StyleEngine final : public GarbageCollected<StyleEngine>,
+   bool force_dark_mode_enabled_{false};
+   // Cra #2109: page paints its own dark background, so force dark stays off.
+   bool root_paints_dark_{false};
++  bool last_page_dark_of_its_own_{false};
+   void UpdateRootPaintsDark();
+   // Cra #2326: verify sampled page coverage with capped backoff up to 1500 ms.
+   bool root_candidate_dark_{false};
+diff --git a/third_party/blink/renderer/core/html/html_frame_owner_element.cc b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
+index 8ed30c9..7651083 100644
+--- a/third_party/blink/renderer/core/html/html_frame_owner_element.cc
++++ b/third_party/blink/renderer/core/html/html_frame_owner_element.cc
+@@ -850,7 +850,22 @@ void HTMLFrameOwnerElement::ParseAttribute(
+   }
+ }
+ 
++// Cra (#2541): force dark is on but left off for this page, which is dark of its
++// own without declaring it (StyleEngine::UpdateRootPaintsDark). Its frames are
++// still darkened, and told the page is light, a transparent one painted a solid
++// dark canvas over it. To its frames the page is dark, as if it had declared
++// color-scheme: dark.
++static bool CraPageIsDarkOfItsOwn(Document& document) {
++  const Settings* settings = document.GetSettings();
++  return settings && settings->GetForceDarkModeEnabled() &&
++         !document.GetStyleEngine().GetForceDarkModeEnabled() &&
++         !document.Printing();
++}
++
+ mojom::blink::ColorScheme HTMLFrameOwnerElement::GetColorScheme() const {
++  if (CraPageIsDarkOfItsOwn(GetDocument())) {
++    return mojom::blink::ColorScheme::kDark;
++  }
+   if (const auto* style = GetComputedStyle())
+     return style->UsedColorScheme();
+   return mojom::blink::ColorScheme::kLight;
+@@ -858,6 +873,9 @@ mojom::blink::ColorScheme HTMLFrameOwnerElement::GetColorScheme() const {
+ 
+ void HTMLFrameOwnerElement::SetColorScheme(
+     mojom::blink::ColorScheme color_scheme) {
++  if (CraPageIsDarkOfItsOwn(GetDocument())) {
++    color_scheme = mojom::blink::ColorScheme::kDark;
++  }
+   Document* doc = contentDocument();
+   if (doc && doc->GetFrame()) {
+     doc->WillChangeFrameOwnerProperties(

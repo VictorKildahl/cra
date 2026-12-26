@@ -13,11 +13,23 @@ struct InstantLinksTests {
         InstantLinks.plan(title: title, format: format, searches: searches, phrase: phrase)
     }
 
+    @Test func frenchFormatCuesKeepTheSearchLanguage() {
+        let folder = InstantLinks.plainPlan(for: "Donne-moi un dossier de toaster reviews")
+        #expect(folder.format == .folder)
+        #expect(folder.searches.map(\.query) == ["toaster reviews"])
+        let split = InstantLinks.plainPlan(for: "recettes de crêpes en vue scindée")
+        #expect(split.format == .split)
+        #expect(split.searches.map(\.query) == ["recettes de crêpes"])
+        #expect(InstantLinks.plainPlan(for: "dossier de presse du musée").format == .tab)
+        #expect(InstantLinks.instructions(preferredLanguages: ["fr-FR"]).contains("Name a folder in French"))
+        #expect(InstantLinks.instructions(preferredLanguages: ["en-US", "fr-FR"]) == InstantLinks.instructions)
+    }
+
     // MARK: Arc's text
 
     @Test func settingsAndRowTextsAreArcs() {
         #expect(InstantLinks.settingsTitle == "Instant Links")
-        #expect(InstantLinks.settingsDetail == "Press Shift + Enter for any web search to instantly open the top result. You can also search multiple queries!")
+        #expect(InstantLinks.settingsDetail == "Press ⇧↩ for any web search to instantly open the top result. You can also search multiple queries!")
         #expect(InstantLinks.searchingTitle == "Searching the web for you…")
         #expect(InstantLinks.errorTitle == "Oops, something went wrong.")
     }

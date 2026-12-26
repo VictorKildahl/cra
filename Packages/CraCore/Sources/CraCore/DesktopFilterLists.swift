@@ -184,6 +184,18 @@ public extension AppSettings {
         }
     }
 
+    /// Onboarding's one choice (#2694): Standard, Strict, or nil for no blocking, instead of the built-in lists' names.
+    /// Settings ▸ Privacy shows the same as its switch and its Blocking picker.
+    var adBlockingChoice: AdBlockingLevel? {
+        get { blocksAdsAndTrackers ? adBlockingLevel : nil }
+        set {
+            guard newValue != adBlockingChoice else { return }
+            guard let newValue else { blocksAdsAndTrackers = false; return }
+            if !blocksAdsAndTrackers { blocksAdsAndTrackers = true }
+            adBlockingLevel = newValue
+        }
+    }
+
     /// The pane's main switch. On while any of Cra's lists or Strict's are on; off turns all of them off,
     /// back on gives Standard. Lists added by hand and the user's own filters keep their own switches.
     var blocksAdsAndTrackers: Bool {
@@ -235,73 +247,359 @@ public struct DesktopHidingRules {
         var exception: Bool
     }
 
-    // A type, class or id selector and optional attributes, e.g. div.ad or [id^="ad_"].
-    private static let selector = try! NSRegularExpression(pattern:
-        #"^(?:[a-zA-Z][a-zA-Z0-9-]*)?(?:(?:[.#][a-zA-Z_][a-zA-Z0-9_-]*)|(?:\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%-]*"|'[a-zA-Z0-9_ .:/?=&%-]*'|[a-zA-Z0-9_-]+))?\]))+$"#)
-    // Site-specific CSS may select a container by its descendants. Keep strings inside
-    // complete attribute selectors and admit only native selector functions.
-    private static let scopedToken = try! NSRegularExpression(pattern:
-        #"(?::(?:has|not|is|where)\(|\)|[ >+~,]|[.#]?[a-zA-Z_][a-zA-Z0-9_-]*|\*|\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%-]*"|'[a-zA-Z0-9_ .:/?=&%-]*'|[a-zA-Z0-9_-]+))?\])"#)
+    // Byte-level validation for the selector grammar below:
+    // - simple selector: (?:[a-zA-Z][a-zA-Z0-9-]*)?(?:[.#][a-zA-Z_][a-zA-Z0-9_-]*|\[attr\])+
+    // - optional :empty suffix on a simple selector
+    // - simple selector followed by one or more :not(.class|[attr]) exclusions (allowing ';' inside quoted values)
+    // - site-scoped selector containing :has( composed of native selector tokens up to paren depth 16
+    private static let emptySuffixBytes: [UInt8] = Array(":empty".utf8)
+    private static let notPrefixBytes: [UInt8] = Array(":not(".utf8)
+    private static let hasPrefixBytes: [UInt8] = Array(":has(".utf8)
+    private static let isPrefixBytes: [UInt8] = Array(":is(".utf8)
+    private static let wherePrefixBytes: [UInt8] = Array(":where(".utf8)
 
-    // Native class and attribute exclusions on a simple selector can also be global.
-    // Semicolons are valid inside a quoted style attribute value.
-    private static let simpleExclusion = try! NSRegularExpression(pattern:
-        #":not\((?:\.[a-zA-Z_][a-zA-Z0-9_-]*|\[[a-zA-Z][a-zA-Z0-9_-]*(?:[~|^$*]?=(?:"[a-zA-Z0-9_ .:/?=&%;-]*"|'[a-zA-Z0-9_ .:/?=&%;-]*'|[a-zA-Z0-9_-]+))?\])\)"#)
+    @inline(__always)
+    private static func isAlpha(_ b: UInt8) -> Bool {
+        (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A)
+    }
 
-    private static func supports(_ value: String, scoped: Bool) -> Bool {
-        var range = NSRange(value.startIndex..., in: value)
-        if selector.firstMatch(in: value, range: range) != nil { return true }
-        if value.hasSuffix(":empty") {
-            let base = String(value.dropLast(6))
-            return selector.firstMatch(in: base, range: NSRange(base.startIndex..., in: base)) != nil
+    @inline(__always)
+    private static func isDigit(_ b: UInt8) -> Bool {
+        b >= 0x30 && b <= 0x39
+    }
+
+    @inline(__always)
+    private static func isTagCont(_ b: UInt8) -> Bool {
+        isAlpha(b) || isDigit(b) || b == 0x2D
+    }
+
+    @inline(__always)
+    private static func isIdentStart(_ b: UInt8) -> Bool {
+        isAlpha(b) || b == 0x5F
+    }
+
+    @inline(__always)
+    private static func isIdentCont(_ b: UInt8) -> Bool {
+        isAlpha(b) || isDigit(b) || b == 0x5F || b == 0x2D
+    }
+
+    @inline(__always)
+    private static func isAttrOp(_ b: UInt8) -> Bool {
+        b == 0x7E || b == 0x7C || b == 0x5E || b == 0x24 || b == 0x2A
+    }
+
+    @inline(__always)
+    private static func isQuotedAttrValue(_ b: UInt8, allowSemicolon: Bool) -> Bool {
+        if isIdentCont(b) { return true }
+        switch b {
+        case 0x20, 0x25, 0x26, 0x2E, 0x2F, 0x3A, 0x3D, 0x3F: return true // ' ', '%', '&', '.', '/', ':', '=', '?'
+        case 0x3B: return allowSemicolon // ';'
+        default: return false
         }
-        if let exclusion = value.range(of: ":not("),
-           selector.firstMatch(in: value, range: NSRange(value.startIndex..<exclusion.lowerBound, in: value)) != nil {
-            var rest = NSRange(exclusion.lowerBound..<value.endIndex, in: value)
-            while let token = simpleExclusion.firstMatch(in: value, options: .anchored, range: rest) {
-                rest.location += token.range.length
-                rest.length -= token.range.length
-                if rest.length == 0 { return true }
+    }
+
+    private static func consumeAttribute(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int, end: Int, allowSemicolon: Bool) -> Int? {
+        var i = start
+        guard i < end, bytes[i] == 0x5B else { return nil } // '['
+        i += 1
+        guard i < end, isAlpha(bytes[i]) else { return nil }
+        i += 1
+        while i < end, isIdentCont(bytes[i]) { i += 1 }
+        guard i < end else { return nil }
+        if bytes[i] == 0x5D { return i + 1 } // ']'
+        if isAttrOp(bytes[i]) { i += 1 }
+        guard i < end, bytes[i] == 0x3D else { return nil } // '='
+        i += 1
+        guard i < end else { return nil }
+        let b = bytes[i]
+        if b == 0x22 || b == 0x27 { // '"' or '\''
+            let quote = b
+            i += 1
+            while i < end, isQuotedAttrValue(bytes[i], allowSemicolon: allowSemicolon) { i += 1 }
+            guard i < end, bytes[i] == quote else { return nil }
+            i += 1
+        } else {
+            let valStart = i
+            while i < end, isIdentCont(bytes[i]) { i += 1 }
+            guard i > valStart else { return nil }
+        }
+        guard i < end, bytes[i] == 0x5D else { return nil } // ']'
+        return i + 1
+    }
+
+    private static func matchesSelector(_ bytes: UnsafeBufferPointer<UInt8>, start: Int, end: Int) -> Bool {
+        var i = start
+        guard i < end else { return false }
+        if isAlpha(bytes[i]) {
+            i += 1
+            while i < end, isTagCont(bytes[i]) { i += 1 }
+        }
+        var parts = 0
+        while i < end {
+            let b = bytes[i]
+            if b == 0x2E || b == 0x23 { // '.' or '#'
+                i += 1
+                guard i < end, isIdentStart(bytes[i]) else { return false }
+                i += 1
+                while i < end, isIdentCont(bytes[i]) { i += 1 }
+                parts += 1
+            } else if b == 0x5B { // '['
+                guard let next = consumeAttribute(bytes, from: i, end: end, allowSemicolon: false) else { return false }
+                i = next
+                parts += 1
+            } else {
+                return false
             }
         }
-        guard scoped, value.contains(":has(") else { return false }
-        let source = value as NSString
+        return parts > 0
+    }
+
+    @inline(__always)
+    private static func matchesBytes(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int, _ pattern: [UInt8]) -> Bool {
+        let len = pattern.count
+        guard start + len <= bytes.count else { return false }
+        for k in 0..<len where bytes[start + k] != pattern[k] { return false }
+        return true
+    }
+
+    private static func findBytes(_ bytes: UnsafeBufferPointer<UInt8>, _ pattern: [UInt8]) -> Int? {
+        let len = pattern.count
+        guard len > 0, bytes.count >= len else { return nil }
+        let limit = bytes.count - len
+        let first = pattern[0]
+        var i = 0
+        while i <= limit {
+            if bytes[i] == first, matchesBytes(bytes, at: i, pattern) { return i }
+            i += 1
+        }
+        return nil
+    }
+
+    private static func consumeSimpleExclusion(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int, end: Int) -> Int? {
+        guard matchesBytes(bytes, at: start, notPrefixBytes) else { return nil }
+        var i = start + notPrefixBytes.count
+        guard i < end else { return nil }
+        if bytes[i] == 0x2E { // '.'
+            i += 1
+            guard i < end, isIdentStart(bytes[i]) else { return nil }
+            i += 1
+            while i < end, isIdentCont(bytes[i]) { i += 1 }
+        } else if bytes[i] == 0x5B { // '['
+            guard let next = consumeAttribute(bytes, from: i, end: end, allowSemicolon: true) else { return nil }
+            i = next
+        } else {
+            return nil
+        }
+        guard i < end, bytes[i] == 0x29 else { return nil } // ')'
+        return i + 1
+    }
+
+    private static func supportsBytes(_ bytes: UnsafeBufferPointer<UInt8>, scoped: Bool) -> Bool {
+        let count = bytes.count
+        if matchesSelector(bytes, start: 0, end: count) { return true }
+        if count >= emptySuffixBytes.count, matchesBytes(bytes, at: count - emptySuffixBytes.count, emptySuffixBytes) {
+            return matchesSelector(bytes, start: 0, end: count - emptySuffixBytes.count)
+        }
+        if let excStart = findBytes(bytes, notPrefixBytes), matchesSelector(bytes, start: 0, end: excStart) {
+            var pos = excStart
+            while let next = consumeSimpleExclusion(bytes, from: pos, end: count) {
+                pos = next
+                if pos == count { return true }
+            }
+        }
+        guard scoped, findBytes(bytes, hasPrefixBytes) != nil else { return false }
+        var i = 0
         var depth = 0
-        while range.length > 0 {
-            guard let token = scopedToken.firstMatch(in: value, options: .anchored, range: range) else { return false }
-            switch source.character(at: token.range.location) {
-            case 58: depth += 1 // opening selector function
-            case 41: depth -= 1
-            default: break
+        while i < count {
+            let b = bytes[i]
+            if b == 0x3A { // ':'
+                if matchesBytes(bytes, at: i, hasPrefixBytes) { i += hasPrefixBytes.count }
+                else if matchesBytes(bytes, at: i, notPrefixBytes) { i += notPrefixBytes.count }
+                else if matchesBytes(bytes, at: i, isPrefixBytes) { i += isPrefixBytes.count }
+                else if matchesBytes(bytes, at: i, wherePrefixBytes) { i += wherePrefixBytes.count }
+                else { return false }
+                depth += 1
+            } else if b == 0x29 { // ')'
+                depth -= 1
+                i += 1
+            } else if b == 0x20 || b == 0x3E || b == 0x2B || b == 0x7E || b == 0x2C || b == 0x2A {
+                // ' ', '>', '+', '~', ',', '*'
+                i += 1
+            } else if b == 0x2E || b == 0x23 { // '.' or '#'
+                i += 1
+                guard i < count, isIdentStart(bytes[i]) else { return false }
+                i += 1
+                while i < count, isIdentCont(bytes[i]) { i += 1 }
+            } else if isIdentStart(b) {
+                i += 1
+                while i < count, isIdentCont(bytes[i]) { i += 1 }
+            } else if b == 0x5B { // '['
+                guard let next = consumeAttribute(bytes, from: i, end: count, allowSemicolon: false) else { return false }
+                i = next
+            } else {
+                return false
             }
             guard depth >= 0, depth <= 16 else { return false }
-            range.location += token.range.length
-            range.length -= token.range.length
         }
         return depth == 0
     }
 
-    private var byHost: [String: [Rule]] = [:]
+    static func supports(_ value: String, scoped: Bool) -> Bool {
+        supports(value[...], scoped: scoped)
+    }
 
+    static func supports(_ value: Substring, scoped: Bool) -> Bool {
+        value.utf8.withContiguousStorageIfAvailable { supportsBytes($0, scoped: scoped) }
+            ?? Array(value.utf8).withUnsafeBufferPointer { supportsBytes($0, scoped: scoped) }
+    }
+
+    private static let hideSuffixBytes = Array("{display:none!important}".utf8)
+    private static let collapsedSlots = [".ad-container", ".dfp-slot", #"[id^="div-gpt-ad"]"#]
+    private static let slotCollapseSuffixBytes = Array("{min-block-size:0!important;max-block-size:0!important;overflow:clip!important}".utf8)
+
+    private var byHost: [String: [Rule]] = [:]
     /// Whether any line was a rule this reads.
-    public var hasRules: Bool { !byHost.isEmpty }
+    public private(set) var hasRules = false
+    /// Unconditional global exceptions (`#@#selector`), which also override host-specific rules.
+    private var globalExceptions: Set<String> = []
+    /// Global exceptions with excluded domains (`~host#@#selector`).
+    private var conditionalGlobalExceptions: [Rule] = []
+    /// Sorted, deduplicated global hiding selectors (minus `globalExceptions`).
+    private var globalSelectors: [String] = []
+    /// For conditional global selectors (`~domain##selector` with no unconditional rule for the same
+    /// selector): maps `globalSelectors` index to all exclusion sets. Excluded on a host only when
+    /// every exclusion set intersects the host's suffixes.
+    private var globalExclusions: [Int: [Set<String>]] = [:]
+    /// Inverted index from each domain in a conditional selector's smallest exclusion set to its
+    /// `globalSelectors` indices, so hosts not named in any exclusion skip checking all global rules.
+    private var globalExcludedByHost: [String: [Int]] = [:]
+    /// Pre-rendered CSS for `globalSelectors` plus any matching slot-collapse line, returned directly
+    /// when a host has no overrides, additions, or exclusions.
+    private var globalBaseCSS = ""
+    /// UTF-8 byte length of the rules portion of `globalBaseCSS` before any trailing slot-collapse line.
+    private var globalRulesByteCount = 0
+    /// Start UTF-8 byte offset of each rule in `globalBaseCSS`.
+    private var globalRuleStarts: [Int] = []
+    /// Precomputed index in `globalSelectors` for each entry in `collapsedSlots`.
+    private var slotGlobalIndices: [Int?] = []
+
+    static func accepts(line: String, parts: (domains: Substring, marker: String, selector: Substring)) -> Bool {
+        guard line.utf8.count <= 2048,
+              parts.marker == "##" || parts.marker == "#@#",
+              supports(parts.selector, scoped: true)
+        else { return false }
+        if parts.domains.isEmpty {
+            return supports(parts.selector, scoped: false)
+        }
+        guard !parts.domains.utf8.allSatisfy({ $0 == 0x2C }),
+              let hasOnly = FilterList.validateDomains(parts.domains, separator: 0x2C)
+        else { return false }
+        return hasOnly || supports(parts.selector, scoped: false)
+    }
 
     private static func parse(_ line: String) -> (hosts: [String], rule: Rule)? {
-        guard line.utf8.count <= 2048, let parts = FilterList.cosmetic(line),
-              parts.marker == "##" || parts.marker == "#@#",
-              parts.domains.isEmpty || !parts.domains.allSatisfy({ $0 == "," }),
+        guard line.utf8.count <= 2048, let parts = FilterList.cosmeticSlice(line),
+              parts.marker == "##" || parts.marker == "#@#"
+        else { return nil }
+        if parts.domains.isEmpty {
+            guard supports(parts.selector, scoped: false) else { return nil }
+            return ([""], Rule(selector: String(parts.selector), excluded: [], exception: parts.marker == "#@#"))
+        }
+        guard !parts.domains.utf8.allSatisfy({ $0 == 0x2C }),
+              supports(parts.selector, scoped: true),
               let scopes = FilterList.domains(parts.domains, separator: ","),
-              supports(parts.selector, scoped: !scopes.only.isEmpty)
+              !scopes.only.isEmpty || supports(parts.selector, scoped: false)
         else { return nil }
         return (scopes.only.isEmpty ? [""] : scopes.only,
-                Rule(selector: parts.selector, excluded: Set(scopes.unless), exception: parts.marker == "#@#"))
+                Rule(selector: String(parts.selector), excluded: scopes.unless.isEmpty ? [] : Set(scopes.unless), exception: parts.marker == "#@#"))
     }
 
     public init(lines: [String]) {
+        // nil value means unconditional global rule; non-nil holds exclusion sets of conditional global rules.
+        var globalRaw: [String: [Set<String>]?] = [:]
         for line in lines {
             guard let entry = Self.parse(line) else { continue }
-            for host in entry.hosts { byHost[host, default: []].append(entry.rule) }
+            hasRules = true
+            if entry.hosts.count == 1 && entry.hosts[0].isEmpty {
+                let rule = entry.rule
+                if rule.exception {
+                    if rule.excluded.isEmpty {
+                        globalExceptions.insert(rule.selector)
+                    } else {
+                        conditionalGlobalExceptions.append(rule)
+                    }
+                } else if rule.excluded.isEmpty {
+                    globalRaw[rule.selector] = .some(nil)
+                } else if let existing = globalRaw[rule.selector] {
+                    if var sets = existing {
+                        sets.append(rule.excluded)
+                        globalRaw[rule.selector] = .some(sets)
+                    }
+                } else {
+                    globalRaw[rule.selector] = .some([rule.excluded])
+                }
+            } else {
+                for host in entry.hosts { byHost[host, default: []].append(entry.rule) }
+            }
         }
+        guard !globalRaw.isEmpty else { return }
+        for exc in globalExceptions { globalRaw.removeValue(forKey: exc) }
+        guard !globalRaw.isEmpty else { return }
+
+        let sorted = globalRaw.keys.sorted()
+        globalSelectors = sorted
+        var starts: [Int] = []
+        starts.reserveCapacity(sorted.count)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(sorted.count * 48)
+        for (i, sel) in sorted.enumerated() {
+            if i > 0 { bytes.append(0x0A) }
+            starts.append(bytes.count)
+            bytes.append(contentsOf: sel.utf8)
+            bytes.append(contentsOf: Self.hideSuffixBytes)
+            if case .some(let sets)? = globalRaw[sel] {
+                globalExclusions[i] = sets
+                let pivot = sets.min(by: { $0.count < $1.count }) ?? sets[0]
+                for domain in pivot {
+                    globalExcludedByHost[domain, default: []].append(i)
+                }
+            }
+        }
+        globalRulesByteCount = bytes.count
+        globalRuleStarts = starts
+
+        var slotIndices: [Int?] = []
+        slotIndices.reserveCapacity(Self.collapsedSlots.count)
+        var presentSlots: [String] = []
+        for slot in Self.collapsedSlots {
+            let idx = Self.indexOf(slot, in: sorted)
+            slotIndices.append(idx)
+            if idx != nil { presentSlots.append(slot) }
+        }
+        slotGlobalIndices = slotIndices
+        if !presentSlots.isEmpty {
+            bytes.append(0x0A)
+            for (j, slot) in presentSlots.enumerated() {
+                if j > 0 { bytes.append(0x2C) }
+                bytes.append(contentsOf: slot.utf8)
+            }
+            bytes.append(contentsOf: Self.slotCollapseSuffixBytes)
+        }
+        globalBaseCSS = String(decoding: bytes, as: UTF8.self)
+    }
+
+    private static func lowerBound(_ target: String, in sorted: [String]) -> Int {
+        var lo = 0, hi = sorted.count
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2
+            if sorted[mid] < target { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+    }
+
+    private static func indexOf(_ target: String, in sorted: [String]) -> Int? {
+        let idx = lowerBound(target, in: sorted)
+        return idx < sorted.count && sorted[idx] == target ? idx : nil
     }
 
     private static func suffixes(of host: String) -> [String] {
@@ -316,25 +614,120 @@ public struct DesktopHidingRules {
     }
 
     public func css(host: String) -> String {
-        guard !byHost.isEmpty, !host.isEmpty else { return "" }
-        let keys = [""] + Self.suffixes(of: host.lowercased())
-        let scopes = Set(keys)
-        var hidden = Set<String>()
-        var exceptions = Set<String>()
-        for key in keys {
-            for rule in byHost[key] ?? [] where scopes.isDisjoint(with: rule.excluded) {
-                if rule.exception { exceptions.insert(rule.selector) } else { hidden.insert(rule.selector) }
+        guard hasRules, !host.isEmpty else { return "" }
+        let suffixes = Self.suffixes(of: host.lowercased())
+
+        var hasHostWork = !conditionalGlobalExceptions.isEmpty
+        if !hasHostWork {
+            for suffix in suffixes where byHost[suffix] != nil || globalExcludedByHost[suffix] != nil {
+                hasHostWork = true
+                break
             }
         }
-        hidden.subtract(exceptions)
-        var css = hidden.sorted().map { $0 + "{display:none!important}" }.joined(separator: "\n")
+        if !hasHostWork { return globalBaseCSS }
+
+        let scopes = Set(suffixes)
+        var hostHidden = Set<String>()
+        var hostExceptions = Set<String>()
+        for rule in conditionalGlobalExceptions where scopes.isDisjoint(with: rule.excluded) {
+            hostExceptions.insert(rule.selector)
+        }
+        for suffix in suffixes {
+            for rule in byHost[suffix] ?? [] where scopes.isDisjoint(with: rule.excluded) {
+                if rule.exception { hostExceptions.insert(rule.selector) } else { hostHidden.insert(rule.selector) }
+            }
+        }
+        if !hostExceptions.isEmpty { hostHidden.subtract(hostExceptions) }
+        if !globalExceptions.isEmpty { hostHidden.subtract(globalExceptions) }
+
+        var removedGlobal = Set<Int>()
+        for suffix in suffixes {
+            for idx in globalExcludedByHost[suffix] ?? [] where !removedGlobal.contains(idx) {
+                guard let sets = globalExclusions[idx],
+                      sets.allSatisfy({ !scopes.isDisjoint(with: $0) }),
+                      !hostHidden.contains(globalSelectors[idx])
+                else { continue }
+                removedGlobal.insert(idx)
+            }
+        }
+        for exc in hostExceptions {
+            if let idx = Self.indexOf(exc, in: globalSelectors) {
+                removedGlobal.insert(idx)
+            }
+        }
+
+        var added: [(insertAt: Int, selector: String)] = []
+        for sel in hostHidden {
+            let idx = Self.lowerBound(sel, in: globalSelectors)
+            if idx == globalSelectors.count || globalSelectors[idx] != sel {
+                added.append((idx, sel))
+            }
+        }
+
+        if removedGlobal.isEmpty && added.isEmpty { return globalBaseCSS }
+
+        let removed = removedGlobal.sorted()
+        added.sort { $0.insertAt < $1.insertAt || ($0.insertAt == $1.insertAt && $0.selector < $1.selector) }
         // Some utility styles force an ad slot back to display:block and reserve a fixed height.
         // Collapse only slots whose hide rule survived the user's cosmetic exceptions.
-        let slots = [".ad-container", ".dfp-slot", #"[id^="div-gpt-ad"]"#].filter(hidden.contains)
-        if !slots.isEmpty {
-            css += "\n" + slots.joined(separator: ",") + "{min-block-size:0!important;max-block-size:0!important;overflow:clip!important}"
+        var slots: [String] = []
+        for (i, slot) in Self.collapsedSlots.enumerated() {
+            let present: Bool
+            if i < slotGlobalIndices.count, let idx = slotGlobalIndices[i] {
+                present = !removedGlobal.contains(idx)
+            } else {
+                present = hostHidden.contains(slot)
+            }
+            if present { slots.append(slot) }
         }
-        return css
+        return spliceGlobalCSS(removed: removed, added: added, slots: slots)
+    }
+
+    private func spliceGlobalCSS(removed: [Int], added: [(insertAt: Int, selector: String)], slots: [String]) -> String {
+        let build = { (base: UnsafeBufferPointer<UInt8>) -> String in
+            var out: [UInt8] = []
+            out.reserveCapacity(globalRulesByteCount + added.count * 64 + (slots.isEmpty ? 0 : 128))
+            func appendRange(_ lo: Int, _ hi: Int) {
+                guard lo < hi else { return }
+                if !out.isEmpty { out.append(0x0A) }
+                let start = globalRuleStarts[lo]
+                let end = hi < globalSelectors.count ? globalRuleStarts[hi] - 1 : globalRulesByteCount
+                out.append(contentsOf: base[start..<end])
+            }
+            func appendSelector(_ selector: String) {
+                if !out.isEmpty { out.append(0x0A) }
+                out.append(contentsOf: selector.utf8)
+                out.append(contentsOf: Self.hideSuffixBytes)
+            }
+            var cursor = 0
+            var rIdx = 0
+            var aIdx = 0
+            while rIdx < removed.count || aIdx < added.count {
+                let nextRemove = rIdx < removed.count ? removed[rIdx] : Int.max
+                let nextAdd = aIdx < added.count ? added[aIdx].insertAt : Int.max
+                if nextAdd <= nextRemove {
+                    appendRange(cursor, nextAdd)
+                    cursor = nextAdd
+                    appendSelector(added[aIdx].selector)
+                    aIdx += 1
+                } else {
+                    appendRange(cursor, nextRemove)
+                    cursor = nextRemove + 1
+                    rIdx += 1
+                }
+            }
+            appendRange(cursor, globalSelectors.count)
+            if !slots.isEmpty {
+                out.append(0x0A)
+                for (j, slot) in slots.enumerated() {
+                    if j > 0 { out.append(0x2C) }
+                    out.append(contentsOf: slot.utf8)
+                }
+                out.append(contentsOf: Self.slotCollapseSuffixBytes)
+            }
+            return String(decoding: out, as: UTF8.self)
+        }
+        return globalBaseCSS.utf8.withContiguousStorageIfAvailable(build) ?? Array(globalBaseCSS.utf8).withUnsafeBufferPointer(build)
     }
 
     public static func read(_ text: String, address: String, fetched: Date) -> CachedBlocklist {
@@ -349,13 +742,14 @@ public struct DesktopHidingRules {
         var skipped = conditionalSkips
         for raw in active {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.contains("#"), parse(line) != nil {
+            let hasHash = line.utf8.contains(0x23)
+            if hasHash, parse(line) != nil {
                 lines.append(line)
                 continue
             }
             // Scriptlets and procedural hiding (#845) are kept with the hiding rules; which of them run is decided
             // when the lists are put together (ScriptletTable, ProceduralTable), by the list they came from.
-            if line.contains("#"), Scriptlets.parse(line) != nil || ProceduralHiding.parse(line, trusted: true) != nil {
+            if hasHash, Scriptlets.parse(line) != nil || ProceduralHiding.parse(line, trusted: true) != nil {
                 lines.append(line)
                 continue
             }

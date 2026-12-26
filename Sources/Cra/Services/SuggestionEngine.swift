@@ -91,6 +91,8 @@ final class SuggestionEngine {
     var safariEngineCommand: () -> String? = { nil }
     /// The extensions of the browser window's page in front, as Arc's "Extension: <name>" rows (ExtensionCommand, #1580).
     var extensionCommands: () -> [ExtensionCommand.Item] = { [] }
+    /// Whether the icon of an extension that made a tab group is on hand for that group's row, by the group (GroupIcon).
+    var groupMakerIcon: (_ extensionID: String, _ group: UUID) -> Bool = { _, _ in false }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry) {
         self.store = store
@@ -233,11 +235,11 @@ final class SuggestionEngine {
         }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {
             // The bar shows `maxRows` rows: a folder named as typed comes first, and otherwise at most one
-            // whose name has a word starting with the query, so a letter or two never pushes the tabs out.
+            // whose name has a word the query finds, so a letter or two never pushes the tabs out.
             let folders = searchableFolders(in: space, cards: settings.folderCards, siteIcons: settings.siteIconsOnFolders)
             let named = folders.filter { $0.title.lowercased() == q }
             let begins = folders.filter { f in
-                f.title.lowercased() != q && f.title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) }
+                f.title.lowercased() != q && FolderMoveTarget.names(q, in: f.title.lowercased())
             }
             let ranked = named + begins.prefix(1)
             let exact = !named.isEmpty
@@ -271,11 +273,11 @@ final class SuggestionEngine {
         result.completionRowID = completion?.candidateID
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: currentEngines.keywords,
-                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar)).map(CommandBarScope.site)
+                               sites: ChatGPTCommandBar.sites(enabled: settings.chatGPTInCommandBar, among: currentEngines.sites)).map(CommandBarScope.site)
         if case .site(let site) = result.scope {
             // A dynamic alias keeps Space for its arguments; Tab can still explicitly choose the site's search.
             result.scopeAcceptsSpace = store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil
-                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: currentEngines.keywords, spaceTriggers: spaceTriggersEnabled)
+                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: currentEngines.keywords, sites: currentEngines.sites, spaceTriggers: spaceTriggersEnabled)
         }
         return result
     }
@@ -325,7 +327,8 @@ final class SuggestionEngine {
             let score = q.isEmpty ? 0 : Self.score(scoreQuery, Self.searchable(title: tab.displayTitle, url: tab.tab?.url ?? ""))
             return TabSearchScope.Candidate(id: tab.id, score: score, lastActive: tab.tab?.timeLastActiveAt)
         }, typed: !q.isEmpty)
-        result.items = ranked.prefix(Self.maxRows).compactMap { byID[$0] }.map { tab in
+        // As many as the unscoped bar holds: five in view, the rest a scroll away (#2588).
+        result.items = ranked.prefix(CommandBarRowWindow.rows(store.settings)).compactMap { byID[$0] }.map { tab in
             Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: Self.humanURL(tab.tab?.url ?? ""),
                        url: tab.tab?.url, faviconKey: tab.tab?.faviconKey, symbol: nil, trailing: L10n.tr("Switch to Tab"), score: 0, spaceID: spaceID)
         }
@@ -339,14 +342,12 @@ final class SuggestionEngine {
         // A typed chrome:// finds Chromium's pages, which show as cra:// (#944).
         let q = ChromePageAddress.query(query.lowercased())
         var result = SuggestionResult(query: query)
-        let rows = actionRows(q, currentTabID: currentTabID, spaceShown: spaceShown).filter { row in
-            if case .command(let id) = row.suggestion.kind { return ActionSearchScope.lists(actionID: id) }
-            return true
-        }
+        let rows = actionRows(q, currentTabID: currentTabID, spaceShown: spaceShown, scoped: true)
         let ranked = ActionSearchScope.rank(rows.indices.map {
             ActionSearchScope.Candidate(id: $0, score: rows[$0].suggestion.score, uses: rows[$0].uses)
         }, typed: !q.isEmpty)
-        result.items = ranked.prefix(Self.maxRows).map { rows[$0].suggestion }
+        // Every one of them, as in Arc: five in view, the rest a scroll or a ↓ away (#2588).
+        result.items = ranked.map { rows[$0].suggestion }
         return result
     }
 
@@ -446,8 +447,9 @@ final class SuggestionEngine {
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
-                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
-                let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons).commandBar
+                // The icon its sidebar row draws (GroupIcon): on cards a group's logo, picked icon or extension's own, and Group under it.
+                let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons,
+                                           makerIcon: { groupMakerIcon($0, folder.id) }).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
                                        title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
                                        url: nil, faviconKey: icon.key,
@@ -779,7 +781,9 @@ final class SuggestionEngine {
 
     // MARK: Search engines
 
-    private var enginesRead: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine])?
+    private var enginesRead: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine], sites: [SiteSearch])?
+    /// The changed site addresses `enginesRead` was made with: another set reads it again.
+    private var enginesReadAddresses: [String: String] = [:]
 
     func watchSearchEngines(onChange: @escaping @MainActor () -> Void) -> DispatchSourceFileSystemObject? {
         SearchEngines.shared.watchKeywords(profilePath: store.profilePath(space: store.focusedSpaceID)) { [weak self] in
@@ -791,10 +795,17 @@ final class SuggestionEngine {
 
     /// Chromium's, in the window's space's profile (an incognito window's are its Default's),
     /// cached while the bar is open. The default is the space's own engine where it has one (#306).
-    private var engines: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine]) {
-        if let enginesRead { return enginesRead }
+    private var engines: (default: ChromiumSearchEngine, keywords: [ChromiumSearchEngine], sites: [SiteSearch]) {
+        // A site's address changed in Settings ▸ Profiles ▸ Site shortcuts holds in the profile's row for it too.
+        let addresses = store.settings.siteSearchAddresses
+        if let enginesRead, enginesReadAddresses == addresses { return enginesRead }
         let space = store.focusedSpaceID
         let profile = store.profilePath(space: space)
+        // Arc's sites in the profile's keywords (#2563), before its rows are read, so a seed confirmed now decides on the
+        // rows that hold it. A loaded profile not seeded yet (one whose seed didn't finish at its load) tries again here;
+        // only that reads Web Data on the main thread as the bar opens, once per profile.
+        SearchEngines.shared.seedSiteSearches(profilePath: profile)
+        let rowsDecide = SearchEngines.shared.rowsDecideSiteSearch(profilePath: profile)
         let rows: [ChromiumSearchEngine]
         if inBarSession {
             rows = SearchEngines.shared.cachedKeywords(profilePath: profile) { [weak self] in
@@ -807,13 +818,17 @@ final class SuggestionEngine {
         }
         // Settings ▸ Profiles' engines are in every profile, and take Tab as the profile's own keywords do; so do Cra's own
         // engines (Kagi, Ecosia…) where the profile's list lacks them, as its Search engine menu offers them.
-        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(CustomSearchEngine.joined(rows, store.settings.customSearchEngines))
+        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(
+            CustomSearchEngine.joined(SiteSearchSeed.keywords(rows, addresses: addresses), store.settings.customSearchEngines))
         // A profile that never picked how keyword shortcuts start takes Arc's Tab alone as the bar opens (#944).
         _ = SearchEngines.shared.spaceTriggers(profilePath: profile)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
         let own = ChromiumSearchEngine.forSpace(keyword: store.space(space)?.searchEngine, default: fallback, among: keywords)
-        let read = (SearchEngines.shared.withKagiSession(own, profilePath: profile), keywords)
+        // Arc's sites by the typed text's start: the profile's rows for them once it's seeded, else Arc's list.
+        let sites = SiteSearchSeed.sites(seeded: rowsDecide, keywords: keywords, addresses: addresses)
+        let read = (SearchEngines.shared.withKagiSession(own, profilePath: profile), keywords, sites)
         enginesRead = read
+        enginesReadAddresses = addresses
         return read
     }
 
@@ -825,7 +840,8 @@ final class SuggestionEngine {
     /// keyword shortcuts take Space as well as Tab unless the profile's settings page says Tab alone.
     func spaceScope(before: String, after: String, typed: Bool) -> SiteSearch? {
         guard store.quickActions.invocation(for: before, currentURL: nil) == nil else { return nil }
-        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
+        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, sites: engines.sites,
+                                     spaceTriggers: spaceTriggersEnabled)
     }
 
     /// Where typed text that isn't an address is searched.
@@ -1096,8 +1112,9 @@ final class SuggestionEngine {
     }
 
     /// Commands, space switches and moves the text names (all of them with nothing typed), each
-    /// scored by its name alone, with how often it was run from the bar.
-    private func actionRows(_ q: String, currentTabID: UUID?, spaceShown: UUID?, folderCards: Bool? = nil) -> [(suggestion: Suggestion, uses: Int)] {
+    /// scored by its name alone, with how often it was run from the bar. `scoped`: for the Actions scope, whose list is
+    /// ActionSearchScope's.
+    private func actionRows(_ q: String, currentTabID: UUID?, spaceShown: UUID?, folderCards: Bool? = nil, scoped: Bool = false) -> [(suggestion: Suggestion, uses: Int)] {
         var out: [(suggestion: Suggestion, uses: Int)] = []
         func nameScore(_ name: String, triggers: [String]) -> Double {
             let n = name.lowercased()
@@ -1110,14 +1127,17 @@ final class SuggestionEngine {
         // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
         let cards = folderCards ?? store.settings.folderCards
         let pageURL = currentTabID.flatMap { store.item($0)?.tab?.url }
-        for a in bindings.actions where a.inCommandBar && TabGroupEdits.offers(action: a.id, cards: cards) {
+        for a in bindings.actions where (scoped ? ActionSearchScope.lists(actionID: a.id, inCommandBar: a.inCommandBar) : a.inCommandBar)
+            && TabGroupEdits.offers(action: a.id, cards: cards) {
             if a.id == PageWatchCommand.id, !PageWatchCommand.offered(url: pageURL, incognito: incognito) { continue }
             // On cards New Folder is New Group (TabGroupEdits.commandName). The row shows the name in Cra's language; typing
-            // finds it by that name, its English one, and the search words its translators gave it (#240).
+            // finds it by that name, its English one, Arc's other words for it (#2590), and the search words its
+            // translators gave it (#240).
             let english = TabGroupEdits.commandName(a.id, name: a.name, cards: cards)
             let name = L10n.lookup(english)
-            let triggers = a.triggers + L10n.searchWords(a.id)
-            let s = L10n.searchNames(english).map { nameScore($0, triggers: triggers) }.max() ?? 0
+            let triggers = a.triggers + ActionAliases.words(a.id) + L10n.searchWords(a.id)
+            var s = L10n.searchNames(english).map { nameScore($0, triggers: triggers) }.max() ?? 0
+            if scoped { s = ActionSearchScope.score(s, typed: q, words: a.triggers) }
             guard s > 0 else { continue }
             out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: name, subtitle: L10n.tr("Command"),
                                    url: nil, faviconKey: nil, symbol: a.symbol ?? "command", trailing: a.primary?.display, score: s,
@@ -1360,12 +1380,7 @@ final class SuggestionEngine {
     // MARK: Formatting
 
     nonisolated static func humanURL(_ url: String) -> String {
-        // Chromium's pages read cra://, as Arc's read arc:// (#944).
-        var s = ChromePageAddress.display(url)
-        for p in ["https://www.", "http://www.", "https://", "http://"] where s.hasPrefix(p) { s = String(s.dropFirst(p.count)); break }
-        if s.hasSuffix("/") { s.removeLast() }
-        if s.count > 70 { s = String(s.prefix(67)) + "…" }
-        return s
+        ChromePageAddress.commandBarPreview(url)
     }
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {

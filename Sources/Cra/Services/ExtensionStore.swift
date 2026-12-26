@@ -63,9 +63,9 @@ final class ExtensionStore {
         return (try? JSONDecoder().decode([String: IconStyle].self, from: data)) ?? [:]
     }()
 
-    /// One image per extension, so the toolbar sees the same object until the style or the
-    /// image it was made from changes.
-    @ObservationIgnored private var toolbarIcons: [String: (base: NSImage?, image: NSImage?)] = [:]
+    /// One image per extension for its manifest's icon (false) and one for an icon it set while running (true), so the
+    /// toolbar and a tab group's card see the same object until the style or the image it was made from changes.
+    @ObservationIgnored private var toolbarIcons: [String: [Bool: (base: NSImage?, image: NSImage?)]] = [:]
 
     // MARK: Live actions (GitHub #106: chrome.action.setIcon, setTitle)
 
@@ -900,6 +900,14 @@ extension ExtensionStore {
         entries.filter { $0.isEnabled(inProfile: name, incognito: incognito) }
     }
 
+    /// The icon of an extension in a profile, turned on or not, for a tab group it made (GroupIcon): its manifest's, in the
+    /// style picked for its toolbar button. An icon it sets while running (chrome.action.setIcon) is left out: that can be
+    /// one tab's, or change many times a second, and each change would rebuild the sidebar's list. nil once it is removed
+    /// there, or while its icon can't be read.
+    func groupIcon(_ extensionID: String, inProfile name: String) -> NSImage? {
+        entries.first { $0.extensionID == extensionID && $0.isInstalled(inProfile: name) }.flatMap { styledIcon(for: $0, live: $0.icon) }
+    }
+
     // MARK: Installed, turned on and off in chrome://extensions (GitHub #41, #43)
 
     /// A profile's extensions.settings. Chromium writes its prefs to disk ~10 s after an install
@@ -1052,7 +1060,7 @@ extension ExtensionStore {
     /// Copies `url` in as the extension's toolbar icon.
     func setCustomIcon(_ id: String, from url: URL) throws {
         guard NSImage(contentsOf: url) != nil else {
-            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: "That file is not an image."])
+            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.tr("That file is not an image.")])
         }
         let fm = FileManager.default
         try fm.createDirectory(at: Self.customIconsDir, withIntermediateDirectories: true)
@@ -1069,12 +1077,15 @@ extension ExtensionStore {
     /// replacement, or either as a template image (the button tints templates with the toolbar's
     /// ink). A monochrome icon follows the extension's own changes.
     func toolbarIcon(for e: Entry, profile: String, tab: UUID?) -> NSImage? {
-        // Read before the early return, so every caller's observation sees the extension's changes.
-        let live = liveIcon(for: e, profile: profile, tab: tab)
+        styledIcon(for: e, live: liveIcon(for: e, profile: profile, tab: tab))
+    }
+
+    /// `live`, the manifest's icon or one the extension set, in the style picked for its button.
+    private func styledIcon(for e: Entry, live: NSImage?) -> NSImage? {
         let style = iconStyle(e.extensionID)
         if style == IconStyle() { return live }
         let set = live === e.icon ? nil : live
-        if let cached = toolbarIcons[e.extensionID], cached.base === set { return cached.image }
+        if let cached = toolbarIcons[e.extensionID]?[set != nil], cached.base === set { return cached.image }
         var image: NSImage?
         if let symbol = style.symbol {
             image = NSImage(systemSymbolName: symbol, accessibilityDescription: e.name)?
@@ -1093,7 +1104,7 @@ extension ExtensionStore {
             }
             if style.monochrome { image = image.flatMap(Self.monochrome) }
         }
-        toolbarIcons[e.extensionID] = (set, image)
+        toolbarIcons[e.extensionID, default: [:]][set != nil] = (set, image)
         return image
     }
 
@@ -1262,7 +1273,7 @@ extension ExtensionStore {
     func add(folder: URL) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: folder.appendingPathComponent("manifest.json").path) else {
-            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: "That folder has no manifest.json."])
+            throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: L10n.tr("That folder has no manifest.json.")])
         }
         if UnpackedCopies.linksInPlace(path: folder.path) {
             try fm.createDirectory(at: ExtensionStore.directory, withIntermediateDirectories: true)

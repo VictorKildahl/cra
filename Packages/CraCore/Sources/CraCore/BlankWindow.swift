@@ -33,6 +33,24 @@ public enum BlankWindow {
         return (space, [favorites, pinned, today])
     }
 
+    /// The Favorites list a dragged-out window shows above its tabs (GitHub #2589, not in Arc, off by default): the one of
+    /// the space its tab came from, or with Favorites shared the window's profile's. nil: none, as in Arc. The window only
+    /// looks the list up. Its own containers go when it closes, so the list never becomes one of them. A space that is
+    /// gone, or on another profile by now, shows nothing: its pages would open signed out.
+    public static func shownFavorites(of space: Space, enabled: Bool, shared: Bool, source: Space?, lists: [ProfileFavorites]) -> UUID? {
+        guard enabled, space.standaloneWindowID != nil, let from = space.tornOffFromSpaceID else { return nil }
+        if shared { return lists.first { $0.profileID == space.profileID }?.containerID }
+        guard let source, source.id == from, source.profileID == space.profileID else { return nil }
+        return source.favoritesContainerID
+    }
+
+    /// The window's tab that a click on one of those Favorites goes back to: one it opened from it before, else one on the
+    /// Favorite's own page. nil opens that page in a new tab, as a Favorite dragged out does (TabTearOff.copiesTab): the
+    /// Favorite and its page stay in the window it came from.
+    public static func openTab(for favorite: UUID, page: String, tabs: [(id: UUID, url: String)], openedFrom: [UUID: UUID]) -> UUID? {
+        (tabs.first { openedFrom[$0.id] == favorite } ?? tabs.first { openedFrom[$0.id] == nil && $0.url == page })?.id
+    }
+
     /// The order of the spaces a sidebar lists, from a saved file: the saved order, then any
     /// space the order missed. A Blank Window's space is never listed.
     public static func spaceOrder(saved: [UUID], spaces: [Space]) -> [UUID] {

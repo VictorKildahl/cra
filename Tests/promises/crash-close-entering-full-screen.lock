@@ -1,0 +1,2 @@
+crash-close-entering-full-screen Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWayOutWaitsForTheWayIn  28760ff88785
+crash-close-entering-full-screen Tests/Scenarios/close-window-entering-fullscreen.scenario  8ce02b647725

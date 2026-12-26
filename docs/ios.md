@@ -13,7 +13,8 @@ it was learned is in [arc-search-reference.md](arc-search-reference.md).
   `App` (delegates, launch options, settings file), `Browser` (the root controller and the
   bottom bar), `Search` (the search sheet and suggestions), `Tabs` (tab store, web view,
   tab switcher, favicons), `Theme`, `AI`.
-- `iOS/Support/Info.plist` — the app's Info.plist.
+- `iOS/Support/Info.plist` — the app's Info.plist. The build step "Permission prompts" writes its
+  permission texts, translated, into the app's `<code>.lproj/InfoPlist.strings` (`scripts/l10n.py infoplist`).
 - `iOS/CraUITests` — UI tests that drive the app with real taps in the simulator.
 - `Packages/CraCore/Sources/CraCore/Mobile` — the app's decisions and its measured layout:
   `MobileChrome` (search sheet and bottom bar), `MobileTabCarousel` (the tab switcher's

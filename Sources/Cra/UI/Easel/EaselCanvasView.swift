@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import UniformTypeIdentifiers
 
 /// What the canvas asks of the rest of the app (EaselServices.swift fills these in at launch; the
@@ -52,6 +53,97 @@ extension NSPasteboard.PasteboardType {
 struct EaselClip: Codable {
     var easel: UUID
     var items: [Easel.Item]
+}
+
+/// Encodes and imports Easel pictures directly via ImageIO without NSImage.tiffRepresentation round-trips.
+enum EaselImageEncoding {
+    /// Encodes a CGImage directly to PNG data via ImageIO, preserving point size via DPI metadata.
+    static func pngData(from cgImage: CGImage, pointSize: CGSize? = nil) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, cgImage, dpiProperties(for: cgImage, pointSize: pointSize) as CFDictionary?)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+
+    /// A picture read off the main thread, or taken from the pasteboard. `copySourceURL`: its file is a PNG already.
+    struct ImportedImage: @unchecked Sendable {
+        let cgImage: CGImage
+        let pointSize: CGSize
+        var copySourceURL: URL?
+    }
+
+    /// Decodes an image file off the main thread. Valid PNGs are flagged for direct copy without re-encoding.
+    static func loadImage(from sourceURL: URL) -> ImportedImage? {
+        guard let source = CGImageSourceCreateWithURL(sourceURL as CFURL, nil),
+              CGImageSourceGetCount(source) > 0,
+              let sourceType = CGImageSourceGetType(source) as String? else {
+            // ImageIO doesn't read every image AppKit does (SVG).
+            guard let image = NSImage(contentsOf: sourceURL),
+                  let drawn = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            return ImportedImage(cgImage: drawn, pointSize: image.size)
+        }
+        let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard let rawImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return nil
+        }
+        let orientation = props?[kCGImagePropertyOrientation] as? UInt32 ?? 1
+        let cgImage: CGImage
+        if orientation != 1 {
+            let maxSide = max(rawImage.width, rawImage.height)
+            let thumbOpts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxSide,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+            ]
+            cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOpts as CFDictionary) ?? rawImage
+        } else {
+            cgImage = rawImage
+        }
+        let size = pointSize(for: cgImage, properties: props, orientation: orientation)
+        return ImportedImage(cgImage: cgImage, pointSize: size,
+                             copySourceURL: sourceType == UTType.png.identifier ? sourceURL : nil)
+    }
+
+    /// Writes a picture's file: a PNG's own bytes (read, not copied, so a link or a locked file works too), else encoded.
+    static func persist(_ imported: ImportedImage, to destinationURL: URL) -> Bool {
+        guard let data = imported.copySourceURL.flatMap({ try? Data(contentsOf: $0) })
+                ?? pngData(from: imported.cgImage, pointSize: imported.pointSize) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: destinationURL, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func dpiProperties(for cgImage: CGImage, pointSize: CGSize?) -> [CFString: Any]? {
+        guard let pointSize, pointSize.width > 0, pointSize.height > 0, cgImage.width > 0, cgImage.height > 0 else {
+            return nil
+        }
+        let dpiX = Double(cgImage.width) * 72.0 / Double(pointSize.width)
+        let dpiY = Double(cgImage.height) * 72.0 / Double(pointSize.height)
+        guard abs(dpiX - 72.0) > 0.5 || abs(dpiY - 72.0) > 0.5 else { return nil }
+        return [
+            kCGImagePropertyDPIWidth: dpiX,
+            kCGImagePropertyDPIHeight: dpiY,
+        ]
+    }
+
+    private static func pointSize(for cgImage: CGImage, properties: [CFString: Any]?, orientation: UInt32) -> CGSize {
+        let rawDpiX = (properties?[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue ?? 72.0
+        let rawDpiY = (properties?[kCGImagePropertyDPIHeight] as? NSNumber)?.doubleValue ?? 72.0
+        let swapped = (5...8).contains(orientation)
+        let dpiX = (swapped ? rawDpiY : rawDpiX) > 0 ? (swapped ? rawDpiY : rawDpiX) : 72.0
+        let dpiY = (swapped ? rawDpiX : rawDpiY) > 0 ? (swapped ? rawDpiX : rawDpiY) : 72.0
+        return CGSize(
+            width: Double(cgImage.width) * 72.0 / dpiX,
+            height: Double(cgImage.height) * 72.0 / dpiY
+        )
+    }
 }
 
 /// Arc's Easel canvas (Arc 1.172.1, `easelCanvasView`): as wide as the page area and 2436 pt
@@ -292,6 +384,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     var onToolKey: (Easel.Tool) -> Void = { _ in }
     /// Arc's capture editor (#851): the sheet lies over a capture, with no title.
     var editsImage = false { didSet { title.isHidden = editsImage } }
+    /// Part of the sheet the colour picker stays off (the image editor's toolbar, #2710).
+    var avoidedRect: NSRect? { didSet { if avoidedRect != oldValue, !colorPicker.isHidden { placeColorPicker() } } }
     private let title = EaselTextField()
     private var texts: [UUID: NSTextField] = [:]
     /// The picked items, in the order they were picked (#580: ⌘- or ⇧-click and the drag box pick several).
@@ -322,11 +416,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     private let sizePill = EaselSizePill()
     /// Arc's colour picker over a picked shape.
     let colorPicker = EaselColorPicker()
+    /// Outline was the last pick in this editor, for the shapes drawn next (#2154).
+    private var drawsOutlined = false
     private var dragStart: Easel.Point?
     private var dragLast: Easel.Point?
     private var preview: Easel.Item?
     private var stroke: [Easel.Point] = []
     private var images: [String: NSImage] = [:]
+    /// The pictures being added, one after another, so they land in the order they were added.
+    private var adding: Task<Void, Never>?
     /// Undo and Redo (Edit ▸ Undo ⌘Z): the easel before each change.
     private(set) var history = EaselHistory()
     /// The easel before a drag that moves or resizes, recorded once the drag really moves.
@@ -361,6 +459,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let editing = texts.first { $0.value.currentEditor() != nil }?.key
         return Easel.hoverOutline(of: item, longestLine: item.map(longestLine) ?? 0, visibleHeight: item.map(visibleHeight) ?? 0, picked: picked, editing: editing, tool: tool)
     }
+    /// The shape a click here would pick, outlined along its lines on a capture (#2154). An easel's shapes show the hand alone.
+    var hoveredShape: UUID? { editsImage ? document.hoveredShape(at: pointerAt, picked: picked, tool: tool) : nil }
     /// The canvas is dark: Arc's palette swaps black and white. Light in Light appearance (#1042).
     static var dark: Bool { EaselLook.dark }
 
@@ -392,6 +492,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         addSubview(sizePill)
         colorPicker.isHidden = true
         colorPicker.onPick = { [weak self] shade in self?.setShade(shade) }
+        colorPicker.onOutline = { [weak self] outline in self?.setOutlined(outline) }
         addSubview(colorPicker)
         // Boxes saved by Cra before #580 are one 240 pt line whatever their text: fit them to it.
         for i in self.document.items.indices {
@@ -422,6 +523,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         super.layout()
         placeTitle()
         for item in document.items { texts[item.id]?.frame = rect(item.frame) }
+        if !colorPicker.isHidden { placeColorPicker() }
     }
 
     /// Arc's title box, centred over the home sheet.
@@ -467,6 +569,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func clearPicks() {
         window?.makeFirstResponder(self)
         picked = []
+        // Or a shape under a resting pointer would keep its outline in the capture.
+        pointerAt = nil
         needsDisplay = true
     }
 
@@ -527,7 +631,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        for item in document.items + [preview].compactMap({ $0 }) { draw(item) }
+        let outlined = hoveredShape
+        for item in document.items + [preview].compactMap({ $0 }) {
+            if item.id == outlined, let lines = lines(of: item) {
+                Self.arcSelection.setStroke()
+                lines.lineWidth = Easel.shapeStroke + 2 * Easel.shapeHoverEdge
+                lines.stroke()
+            }
+            draw(item)
+        }
         if stroke.count > 1, let s = Easel.freehand(stroke) { draw(s) }
         // Arc's outline round a text box's text under the pointer (#2247): rounded, 2 pt, in Arc's selection blue.
         if let outline = hoverOutline {
@@ -644,27 +756,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         return item.color.flatMap { NSColor(hexString: $0) } ?? Self.ink
     }
 
-    private func draw(_ item: Easel.Item) {
-        let color = color(of: item)
-        let r = rect(item.frame)
-        // Arc's shapes (EaselShapeView, its export viewer's renderShape): filled at 75 % and stroked
-        // 2.5 pt in the same colour, round joins and caps.
-        func paint(_ p: NSBezierPath, fill: Bool) {
-            if fill { color.withAlphaComponent(Easel.shapeFillOpacity).setFill(); p.fill() }
-            color.setStroke()
-            p.lineWidth = Easel.shapeStroke
-            p.lineJoinStyle = .round
-            p.lineCapStyle = .round
-            p.stroke()
-        }
+    /// A shape's lines, round at its joins and ends. Nil for what isn't a shape.
+    private func lines(of item: Easel.Item) -> NSBezierPath? {
+        let p: NSBezierPath
         switch item.kind {
-        case .rectangle:
-            paint(NSBezierPath(rect: r), fill: true)
-        case .ellipse:
-            paint(NSBezierPath(ovalIn: r), fill: true)
+        case .rectangle: p = NSBezierPath(rect: rect(item.frame))
+        case .ellipse: p = NSBezierPath(ovalIn: rect(item.frame))
         case .arrow(let a, let b):
             // Arc's CGPath+Easel arrow: two flares at the tip, 45° off the line, min(32, 0.3 × length) long.
-            let p = NSBezierPath()
+            p = NSBezierPath()
             p.move(to: NSPoint(x: a.x, y: a.y)); p.line(to: NSPoint(x: b.x, y: b.y))
             let dx = a.x - b.x, dy = a.y - b.y, length = max(hypot(dx, dy), 1)
             let k = min(32, 0.3 * length) / length
@@ -672,13 +772,33 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 let fx = dx * k * cos(angle) - dy * k * sin(angle), fy = dx * k * sin(angle) + dy * k * cos(angle)
                 p.move(to: NSPoint(x: b.x + fx, y: b.y + fy)); p.line(to: NSPoint(x: b.x, y: b.y))
             }
-            paint(p, fill: false)
         case .freehand(let pts):
-            guard let first = pts.first else { return }
-            let p = NSBezierPath()
+            guard let first = pts.first else { return nil }
+            p = NSBezierPath()
             p.move(to: NSPoint(x: first.x, y: first.y))
             for q in pts.dropFirst() { p.line(to: NSPoint(x: q.x, y: q.y)) }
-            paint(p, fill: false)
+        case .image, .link, .capture, .text: return nil
+        }
+        p.lineJoinStyle = .round
+        p.lineCapStyle = .round
+        return p
+    }
+
+    private func draw(_ item: Easel.Item) {
+        let color = color(of: item)
+        let r = rect(item.frame)
+        // Arc's shapes (EaselShapeView, its export viewer's renderShape): filled at 75 % and stroked
+        // 2.5 pt in the same colour, round joins and caps.
+        func paint(fill: Bool) {
+            guard let p = lines(of: item) else { return }
+            if fill { color.withAlphaComponent(Easel.shapeFillOpacity).setFill(); p.fill() }
+            color.setStroke()
+            p.lineWidth = Easel.shapeStroke
+            p.stroke()
+        }
+        switch item.kind {
+        case .rectangle, .ellipse: paint(fill: item.outlined != true)
+        case .arrow, .freehand: paint(fill: false)
         case .image(let file):
             picture(file)?.draw(in: r)
         case .link(let link):
@@ -866,7 +986,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             stroke.append(p)
             needsDisplay = true
         default:
-            preview = Easel.Item.drawn(tool, from: start, to: p)
+            preview = Easel.Item.drawn(tool, from: start, to: p).map(outlinedAsLast)
             needsDisplay = true
         }
     }
@@ -895,7 +1015,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             if stroke.count > 1, let item = Easel.freehand(stroke) { commit(L10n.tr("Draw")) { $0.items.append(item) }; selected = nil }
         default:
             // A drag draws the box it spans; a click places Arc's 200 pt rectangle or ellipse.
-            if let start = dragStart, let item = Easel.shape(tool, from: start, to: point(event)) {
+            if let start = dragStart, let item = Easel.shape(tool, from: start, to: point(event)).map(outlinedAsLast) {
                 commit(L10n.tr("Draw")) { $0.items.append(item) }
                 selected = item.id
                 onToolDone()
@@ -915,9 +1035,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let p = point(event)
         let line = tool == .pointer && !editsImage && Easel.SpaceHandle.reaches(x: p.x, edge: Double(visibleRect.minX), scale: spaceScale) ? p.y : nil
         if line != spaceLine { spaceLine = line; needsDisplay = true }
-        let outline = hoverOutline
+        let outline = hoverOutline, shape = hoveredShape
         pointerAt = p
-        if hoverOutline != outline { needsDisplay = true }
+        if hoverOutline != outline || hoveredShape != shape { needsDisplay = true }
         let hit = document.item(at: p)
         if let hit, case .capture = hit.kind { hovered = hit.id } else { hovered = nil }
         // Arc's tooltip over a link card: its whole title and its address.
@@ -930,7 +1050,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     }
 
     override func mouseExited(with event: NSEvent) {
-        if hoverOutline != nil { needsDisplay = true }
+        if hoverOutline != nil || hoveredShape != nil { needsDisplay = true }
         pointerAt = nil
         hovered = nil
         if spaceLine != nil { spaceLine = nil; needsDisplay = true }
@@ -1200,7 +1320,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 self.liveFrameCount += 1
                 if let item = self.item(id) { self.setNeedsDisplay(self.rect(item.frame).insetBy(dx: -2, dy: -2)) }
             }
-            live.isSeen = { [weak self] in self?.window?.occlusionState.contains(.visible) == true }
+            live.isSeen = { [weak self] in self.map { $0.windowIsSeen($0) && $0.isInView(id) } == true }
             live.onFail = { [weak self] in
                 guard let self else { return }
                 self.lives[id] = nil
@@ -1210,6 +1330,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             lives[id] = live
         }
     }
+
+    /// Whether the window can be seen. The harness stands in for it: its window never is.
+    var windowIsSeen: (EaselSheetView) -> Bool = { $0.window?.occlusionState.contains(.visible) == true }
+
+    /// Whether any of an item is in the part of the canvas the pane shows.
+    func isInView(_ id: UUID) -> Bool { item(id).map { rect($0.frame).intersects(visibleRect) } == true }
 
     // A tab's page moves between its pane and the window's hidden pages by leaving its window and coming back in the
     // same turn (BrowserManager.show): live pages follow once the move has settled, not at each step. They were closed
@@ -1381,14 +1507,44 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         panel.allowsMultipleSelection = true
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let self else { return }
-            for url in panel.urls { if let image = NSImage(contentsOf: url) { self.addPicture(image, at: nil) } }
+            self.addPictures(from: panel.urls, at: nil)
         }
     }
 
-    private func addPicture(_ image: NSImage, at point: NSPoint?) {
-        guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
-        let name = UUID().uuidString + ".png"
-        try? png.write(to: EaselFiles.pictures(document.id).appendingPathComponent(name))
+    func addPictures(from urls: [URL], at point: NSPoint?) {
+        add(urls.map { url in { EaselImageEncoding.loadImage(from: url) } }, at: point)
+    }
+
+    func addPicture(_ image: NSImage, at point: NSPoint?) {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let picture = EaselImageEncoding.ImportedImage(cgImage: cgImage, pointSize: image.size)
+        add([{ picture }], at: point)
+    }
+
+    /// Reads, encodes and writes pictures off the main thread (770 ms for a 4K one). A picture goes on the easel once
+    /// its file is there: Library's thumbnail, Share, a paste on another easel and the next launch read the file.
+    private func add(_ pictures: [@Sendable () -> EaselImageEncoding.ImportedImage?], at point: NSPoint?) {
+        let easel = document.id
+        let folder = EaselFiles.picturesFolder(easel)
+        let before = adding
+        // Holds the sheet: a tab closed meanwhile still gets its picture.
+        adding = Task.detached(priority: .userInitiated) { [self] in
+            await before?.value
+            for read in pictures {
+                guard let picture = read() else { continue }
+                // Deleted meanwhile: writing the picture would make the easel's folder again.
+                guard await MainActor.run(body: { !EaselFiles.deleted.contains(easel) }) else { return }
+                let name = UUID().uuidString + ".png"
+                guard EaselImageEncoding.persist(picture, to: folder.appendingPathComponent(name)) else { continue }
+                await MainActor.run {
+                    guard document.id == easel, !EaselFiles.deleted.contains(easel) else { return }
+                    placePicture(NSImage(cgImage: picture.cgImage, size: picture.pointSize), name: name, at: point)
+                }
+            }
+        }
+    }
+
+    private func placePicture(_ image: NSImage, name: String, at point: NSPoint?) {
         let scale = min(1, 420 / max(image.size.width, image.size.height, 1))
         let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
         let visible = enclosingScrollView?.documentVisibleRect ?? bounds
@@ -1442,9 +1598,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             return true
         }
         let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingContentsConformToTypes: [UTType.image.identifier]]) as? [URL] ?? []
-        let pictures = urls.compactMap(NSImage.init(contentsOf:)) + (urls.isEmpty ? [NSImage(pasteboard: pb)].compactMap { $0 } : [])
-        if !pictures.isEmpty {
-            for image in pictures { addPicture(image, at: at) }
+        if !urls.isEmpty {
+            addPictures(from: urls, at: at)
+            return true
+        }
+        if let image = NSImage(pasteboard: pb) {
+            addPicture(image, at: at)
             return true
         }
         let web = (pb.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).map(\.absoluteString) + [pb.string(forType: .string)].compactMap { $0 }
@@ -1487,7 +1646,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let shades = Set(items.map { $0.shade ?? ($0.color == nil ? Easel.defaultShade($0.kind) : nil) })
         colorPicker.palette = document.palette
         colorPicker.current = shades.count == 1 ? shades.first! : nil
-        colorPicker.frame = EaselColorPicker.frame(over: rect(box))
+        let outlines = Set(items.map { $0.outlined == true })
+        colorPicker.offersFill = Easel.offersFill(to: items.map(\.kind), editsImage: editsImage)
+        colorPicker.outlined = outlines.count == 1 ? outlines.first : nil
+        let container: Easel.Rect? = bounds.isEmpty ? nil : .init(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bounds.height)
+        let blocked = avoidedRect.map { Easel.Rect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) }
+        colorPicker.apply(Easel.ColorPicker.placement(for: box, in: container, offersFill: colorPicker.offersFill, avoiding: blocked))
         colorPicker.isHidden = false
     }
 
@@ -1500,6 +1664,25 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         }
         for item in document.items where ids.contains(item.id) { texts[item.id]?.textColor = textColor(of: item) }
         placeColorPicker()
+    }
+
+    /// Filled or Outline from the picker, for the picked circles and rectangles and the ones drawn next (#2154).
+    func setOutlined(_ outlined: Bool) {
+        let ids = picked
+        guard !ids.isEmpty else { return }
+        drawsOutlined = outlined
+        commit(L10n.tr("Change Fill")) {
+            for i in $0.items.indices where ids.contains($0.items[i].id) { $0.items[i].outlined = outlined ? true : nil }
+        }
+        placeColorPicker()
+    }
+
+    /// A new circle or rectangle in the image editor has the fill last picked there.
+    private func outlinedAsLast(_ item: Easel.Item) -> Easel.Item {
+        guard drawsOutlined, Easel.offersFill(to: [item.kind], editsImage: editsImage) else { return item }
+        var item = item
+        item.outlined = true
+        return item
     }
 
     /// A text's colour: its shade in the easel's palette (#658), else the canvas's ink (white, black in Light).

@@ -54,7 +54,8 @@ struct MCPCommandLineTests {
     @Test func helpAndTools() {
         #expect(MCPCommandLine.parse([]) == .success(.help))
         #expect(MCPCommandLine.parse(["--help"]) == .success(.help))
-        #expect(MCPCommandLine.parse(["tools"]) == .success(.tools))
+        #expect(MCPCommandLine.parse(["tools"]) == .success(.tools()))
+        #expect(MCPCommandLine.parse(["tools", "--schema"]) == .success(.tools(schema: true)))
         #expect(MCPCommandLine.parse(["help", "page_read"]) == .success(.usage("page_read")))
         let usage = MCPCommandLine.usage("page_read")
         #expect(usage.hasPrefix("cra page_read\n"))
@@ -77,7 +78,7 @@ struct MCPCommandLineTests {
         #expect(params?["name"] as? String == "page_read")
         #expect((params?["arguments"] as? [String: Any])?["tabId"] as? String == "ABC")
         #expect(lines.allSatisfy { !$0.contains(10) })
-        let list = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools)[2]) as? [String: Any])
+        let list = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools())[2]) as? [String: Any])
         #expect(list["method"] as? String == "tools/list")
     }
 
@@ -109,7 +110,7 @@ struct MCPCommandLineTests {
         #expect(error.outputs == [.text("tabId must be a UUID.")] && error.failed)
 
         let tools = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs. More detail."}]}}"#.utf8)
-        #expect(MCPCommandLine.output(for: tools, command: .tools).outputs == [.text("tabs_list\n    List tabs.")])
+        #expect(MCPCommandLine.output(for: tools, command: .tools()).outputs == [.text("tabs_list\n    List tabs.")])
     }
 
     @Test func approvalsSkipTheShellToTheAgent() {
@@ -153,7 +154,7 @@ struct MCPCommandLineTests {
         let meta = (initialize["params"] as? [String: Any])?["_meta"] as? [String: Any]
         #expect(meta?["craSession"] as? String == "research")
         // The default session is the agent's own: an empty name, which the server keys on who runs the command.
-        let plain = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools)[0]) as? [String: Any])
+        let plain = try #require(JSONSerialization.jsonObject(with: MCPCommandLine.requests(for: .tools())[0]) as? [String: Any])
         #expect(((plain["params"] as? [String: Any])?["_meta"] as? [String: Any])?["craSession"] as? String == "")
         #expect(MCPCommandLine.requests(for: .skill).isEmpty && MCPCommandLine.requests(for: .install).isEmpty)
     }
@@ -328,11 +329,67 @@ struct MCPCommandLineTests {
     }
 
     @Test func toolsAsJSON() throws {
-        let line = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs. More detail."}]}}"#.utf8)
-        let printed = MCPCommandLine.output(for: line, command: .tools, json: true).outputs
+        let line = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs. More detail.","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}}]}}"#.utf8)
+        let printed = MCPCommandLine.output(for: line, command: .tools(), json: true).outputs
         guard case .text(let text) = printed.first else { Issue.record("no text"); return }
         let tools = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: String]])
         #expect(tools == [["name": "tabs_list", "description": "List tabs. More detail."]])
+    }
+
+    @Test func toolsWithSchemaPreservesFullLiveMetadata() throws {
+        let inv = try MCPCommandLine.invocation(["tools", "--schema"], environment: [:]).get()
+        #expect(inv.command == .tools(schema: true) && !inv.json)
+        let jsonInv = try MCPCommandLine.invocation(["--json", "tools", "--schema"], environment: [:]).get()
+        #expect(jsonInv.command == .tools(schema: true) && jsonInv.json)
+        let compactInv = try MCPCommandLine.invocation(["tools", "--schema"], environment: ["CRA_COMPACT": "1"]).get()
+        #expect(compactInv.command == .tools(schema: true) && compactInv.compact)
+        for bad in [["tools", "extra"], ["tools", "--full"], ["tools", "--schema", "--schema"], ["--schema", "tools"]] {
+            if case .success = MCPCommandLine.invocation(bad, environment: [:]) {
+                Issue.record("expected usage failure for \(bad)")
+            }
+        }
+        if case .failure(let failure) = MCPCommandLine.invocation(["--json", "tools", "--full"], environment: [:]) {
+            #expect(failure.json && failure.message == "Usage: cra tools [--schema]")
+        } else {
+            Issue.record("expected --json failure for cra --json tools --full")
+        }
+        #expect(MCPCommandLine.usage("tools").contains("--schema"))
+        #expect(MCPCommandLine.requests(for: .tools(schema: true)) == MCPCommandLine.requests(for: .tools()))
+
+        let line = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"tabs_list","description":"List tabs.\u001b[2J\u009b31m\u007f More.","inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1}},"additionalProperties":false},"annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false},"outputSchema":{"type":"object"}},{"description":"missing name ignored"}]}}"#.utf8)
+
+        let textOut = MCPCommandLine.output(for: line, command: .tools(schema: true), json: false, compact: true)
+        #expect(!textOut.failed)
+        guard case .text(let prettyText) = textOut.outputs.first else { Issue.record("no text"); return }
+        #expect(prettyText.contains("\n"))
+        let prettyTools = try #require(JSONSerialization.jsonObject(with: Data(prettyText.utf8)) as? [[String: Any]])
+        #expect(prettyTools.count == 1)
+        #expect(prettyTools[0]["name"] as? String == "tabs_list")
+        #expect(((prettyTools[0]["inputSchema"] as? [String: Any])?["properties"] as? [String: Any])?["limit"] != nil)
+        #expect((prettyTools[0]["annotations"] as? [String: Any])?["readOnlyHint"] as? Bool == true)
+        #expect((prettyTools[0]["outputSchema"] as? [String: Any])?["type"] as? String == "object")
+        let safePretty = MCPCommandLine.printable(prettyText)
+        #expect(!safePretty.contains("\u{1B}") && !safePretty.unicodeScalars.contains { (0x7F...0x9F).contains($0.value) })
+        #expect(safePretty.contains(#"\u009b"#) && safePretty.contains(#"\u007f"#))
+
+        let jsonOut = MCPCommandLine.output(for: line, command: .tools(schema: true), json: true)
+        #expect(!jsonOut.failed)
+        guard case .text(let compactText) = jsonOut.outputs.first else { Issue.record("no text"); return }
+        let envelope = MCPCommandLine.json(printed: [.text(compactText)], exit: .ok, command: .tools(schema: true))
+        #expect(!envelope.unicodeScalars.contains { (0x7F...0x9F).contains($0.value) })
+        #expect(envelope.contains(#"\u009b"#) && envelope.contains(#"\u007f"#))
+        let parsedEnvelope = try #require(JSONSerialization.jsonObject(with: Data(envelope.utf8)) as? [String: Any])
+        #expect(parsedEnvelope["ok"] as? Bool == true)
+        let resultTools = try #require(parsedEnvelope["result"] as? [[String: Any]])
+        #expect(resultTools.count == 1)
+        #expect((resultTools[0]["annotations"] as? [String: Any])?["destructiveHint"] as? Bool == false)
+        #expect(((resultTools[0]["inputSchema"] as? [String: Any])?["additionalProperties"] as? Bool) == false)
+
+        let emptyLine = Data(#"{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}"#.utf8)
+        let emptyOut = MCPCommandLine.output(for: emptyLine, command: .tools(schema: true), json: true)
+        guard case .text(let emptyText) = emptyOut.outputs.first else { Issue.record("no text"); return }
+        let emptyEnvelope = MCPCommandLine.json(printed: [.text(emptyText)], exit: .ok, command: .tools(schema: true))
+        #expect(emptyEnvelope == #"{"ok":true,"result":[]}"#)
     }
 
     @Test func launchRefreshesOnlyWhatIsSafe() {
@@ -504,7 +561,7 @@ struct MCPCommandLineTests {
         #expect((try? MCPCommandLine.invocation(["--keep", "nan", "tabs_list"], environment: [:]).get()) == nil)
         #expect((try? MCPCommandLine.invocation(["tabs_list"], environment: ["CRA_SESSION_KEEP": "-5"]).get()) == nil)
 
-        let reqs = MCPCommandLine.requests(for: .tools, session: "work", keep: 300)
+        let reqs = MCPCommandLine.requests(for: .tools(), session: "work", keep: 300)
         let initObj = try #require(JSONSerialization.jsonObject(with: reqs[0]) as? [String: Any])
         let meta = try #require((initObj["params"] as? [String: Any])?["_meta"] as? [String: Any])
         #expect(meta["craSession"] as? String == "work" && meta["craSessionKeep"] as? Double == 300)
@@ -682,7 +739,8 @@ struct MCPCommandLineTests {
 
     @Test func builtInSubcommandsUsageAndHelp() {
         let extraArgCases: [([String], String)] = [
-            (["tools", "extra"], "Usage: cra tools"),
+            (["tools", "extra"], "Usage: cra tools [--schema]"),
+            (["tools", "--schema", "extra"], "Usage: cra tools [--schema]"),
             (["install", "extra"], "Usage: cra install"),
             (["skill", "extra"], "Usage: cra skill"),
             (["sessions", "extra"], "Usage: cra sessions"),
@@ -714,7 +772,48 @@ struct MCPCommandLineTests {
         #expect(MCPCommandLine.parse(["-h", "tools"]) == .success(.usage("tools")))
         #expect(MCPCommandLine.parse(["--help", "install"]) == .success(.usage("install")))
         #expect(MCPCommandLine.parse(["help", "--help"]) == .success(.usage("help")))
+        #expect(MCPCommandLine.parse(["help", "-h"]) == .success(.usage("help")))
         #expect(failure(["help", "not_a_tool"])?.hasPrefix("Cra has no tool not_a_tool.") == true)
+
+        // Every built-in subcommand supports exact `<subcommand> -h` / `<subcommand> --help` (including with `--json`).
+        let allBuiltIns = builtIns + ["open"]
+        for name in allBuiltIns {
+            for flag in ["-h", "--help"] {
+                #expect(MCPCommandLine.parse([name, flag]) == .success(.usage(name)), "parse failed for \(name) \(flag)")
+                let plain = try? MCPCommandLine.invocation([name, flag], environment: [:]).get()
+                #expect(plain?.command == .usage(name) && plain?.json == false, "invocation failed for \(name) \(flag)")
+                let asJSON = try? MCPCommandLine.invocation(["--json", name, flag], environment: [:]).get()
+                #expect(asJSON?.command == .usage(name) && asJSON?.json == true, "--json invocation failed for \(name) \(flag)")
+            }
+            #expect(MCPCommandLine.requests(for: .usage(name)).isEmpty)
+        }
+
+        // Trailing/extra arguments and `--` keep strict validation (matching `open`).
+        let strictSubcommandHelpCases: [[String]] = [
+            ["open", "--", "-h"],
+            ["open", "-h", "https://example.com"],
+            ["tools", "--schema", "-h"],
+            ["tools", "-h", "extra"],
+            ["schema", "page_read", "-h"],
+            ["doctor", "--mcp", "-h"],
+            ["sessions", "-h", "extra"],
+            ["close", "research", "-h"],
+            ["keepalive", "research", "-h"],
+            ["skill", "-h", "extra"],
+            ["install", "--help", "extra"],
+        ]
+        for words in strictSubcommandHelpCases {
+            if case .success = MCPCommandLine.parse(words) {
+                Issue.record("unexpectedly accepted \(words)")
+            }
+        }
+
+        // Tool invocations stay strict and do not treat `-h` / `--help` as a help flag.
+        for tool in ["tabs_list", "page_read"] {
+            for flag in ["-h", "--help"] {
+                #expect(failure([tool, flag])?.hasPrefix("\(flag): arguments are name=value.") == true)
+            }
+        }
     }
 
     @Test func versionTrailingArgsAndJSONFailurePropagation() throws {
@@ -1103,6 +1202,338 @@ struct MCPCommandLineTests {
         ))
         let compactSteps = try #require(batchCompact["result"] as? [[String: Any]])
         #expect(compactSteps.count == 1 && compactSteps[0]["step"] as? Int == 3 && compactSteps[0]["tool"] as? String == "page_snapshot")
+    }
+
+    @Test func pageBatchJSONUsesStructuredStepsForCompactMultiBlockAndImages() throws {
+        func decode(_ raw: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        }
+        func canonical(_ object: [String: Any]) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+        }
+
+        // 1. compact=true with intermediate contentCount == 0 steps keeps every step in order.
+        let compactSC = try canonical(["steps": [
+            ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 0],
+            ["step": 2, "tool": "page_fill", "status": "succeeded", "contentStart": 0, "contentCount": 0],
+            ["step": 3, "tool": "page_snapshot", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+        ]])
+        let compact = try decode(MCPCommandLine.json(
+            printed: [.text(#"3. page_snapshot: {"elements":[]}"#)],
+            exit: .ok,
+            structuredContent: compactSC,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let compactSteps = try #require(compact["result"] as? [[String: Any]])
+        #expect(compactSteps.count == 3)
+        #expect(compactSteps[0]["step"] as? Int == 1 && compactSteps[0]["tool"] as? String == "page_click" && compactSteps[0]["ok"] as? Bool == true && compactSteps[0]["result"] is NSNull)
+        #expect(compactSteps[1]["step"] as? Int == 2 && compactSteps[1]["tool"] as? String == "page_fill" && compactSteps[1]["ok"] as? Bool == true && compactSteps[1]["result"] is NSNull)
+        #expect(compactSteps[2]["step"] as? Int == 3 && (compactSteps[2]["result"] as? [String: Any])?["elements"] is [Any])
+
+        // 2. Image + text step followed by multi-block text step, image-only step, plain text with ": ", and not_run step.
+        let mixedSC = try canonical(["steps": [
+            ["step": 1, "tool": "page_screenshot", "status": "succeeded", "contentStart": 0, "contentCount": 2],
+            ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 2, "contentCount": 2],
+            ["step": 3, "tool": "page_screenshot", "status": "succeeded", "contentStart": 4, "contentCount": 1],
+            ["step": 4, "tool": "page_note", "status": "succeeded", "contentStart": 5, "contentCount": 1],
+            ["step": 5, "tool": "custom_step", "status": "succeeded", "contentStart": 6, "contentCount": 1],
+            ["step": 6, "tool": "page_wait", "status": "not_run", "contentStart": 7, "contentCount": 1],
+        ]])
+        let mixed = try decode(MCPCommandLine.json(
+            printed: [
+                .file("/tmp/cra-shot-1.png"),
+                .text(#"1. page_screenshot: {"width":800}"#),
+                .text(#"2. page_read: {"part":1}"#),
+                .text(#"2. page_read: {"part":2}"#),
+                .file("/tmp/cra-shot-2.png"),
+                .text("4. page_note: Note: keep: colons"),
+                .text("Stopped before step 5. Inspect preceding outcomes."),
+                .text("6. page_wait: not run"),
+            ],
+            exit: .ok,
+            structuredContent: mixedSC,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        #expect(mixed["images"] as? [String] == ["/tmp/cra-shot-1.png", "/tmp/cra-shot-2.png"])
+        let mixedSteps = try #require(mixed["result"] as? [[String: Any]])
+        #expect(mixedSteps.count == 6)
+        #expect(mixedSteps[0]["images"] as? [String] == ["/tmp/cra-shot-1.png"])
+        #expect((mixedSteps[0]["result"] as? [String: Any])?["width"] as? Int == 800)
+        let partResults = try #require(mixedSteps[1]["result"] as? [[String: Any]])
+        #expect(partResults.count == 2 && partResults[0]["part"] as? Int == 1 && partResults[1]["part"] as? Int == 2)
+        #expect(mixedSteps[2]["images"] as? [String] == ["/tmp/cra-shot-2.png"] && mixedSteps[2]["result"] is NSNull)
+        #expect(mixedSteps[3]["result"] as? String == "Note: keep: colons")
+        #expect(mixedSteps[4]["tool"] as? String == "custom_step" && mixedSteps[4]["result"] as? String == "Stopped before step 5. Inspect preceding outcomes.")
+        #expect(mixedSteps[5]["ok"] as? Bool == false && mixedSteps[5]["result"] as? String == "not run")
+
+        // 3. Trailing notices stripped by output(for:..., json: true) keep step slices aligned and notices preserved.
+        let notice = "Session header rule changed."
+        let batchResult: [String: Any] = [
+            "content": [
+                ["type": "text", "text": #"1. page_click: {"status":"completed"}"#],
+                ["type": "text", "text": #"2. page_read: {"text":"ok"}"#],
+            ],
+            "isError": false,
+            "structuredContent": ["steps": [
+                ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+                ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 1, "contentCount": 1],
+            ]],
+        ]
+        let noticedLine = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 2, "result": MCPProtocol.attachingNotice(notice, to: batchResult)])
+        let out = MCPCommandLine.output(for: noticedLine, command: .call("page_batch", arguments: "{}"), json: true)
+        let printedOut: [MCPCommandLine.Printed] = out.outputs.compactMap {
+            if case .text(let t) = $0 { return .text(t) }
+            return nil
+        }
+        let noticedEnvelope = try decode(MCPCommandLine.json(printed: printedOut, exit: .ok, structuredContent: out.structuredContent, command: .call("page_batch", arguments: "{}")))
+        let noticedSteps = try #require(noticedEnvelope["result"] as? [[String: Any]])
+        #expect(noticedSteps.count == 2)
+        #expect((noticedSteps[1]["result"] as? [String: Any])?["text"] as? String == "ok")
+        #expect((noticedEnvelope["structuredContent"] as? [String: Any])?["notices"] as? [String] == [notice])
+
+        // 4. Unstripped trailing item past the last step's content range is ignored rather than merged or triggering fallback.
+        let extraTrailing = try decode(MCPCommandLine.json(
+            printed: [
+                .text(#"1. page_click: {"status":"completed"}"#),
+                .text(#"2. page_read: {"text":"ok"}"#),
+                .text("unmatched trailing notice"),
+            ],
+            exit: .ok,
+            structuredContent: try canonical(["steps": [
+                ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+                ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 1, "contentCount": 1],
+            ]]),
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let extraSteps = try #require(extraTrailing["result"] as? [[String: Any]])
+        #expect(extraSteps.count == 2 && (extraSteps[1]["result"] as? [String: Any])?["text"] as? String == "ok")
+    }
+
+    @Test func pageBatchJSONFallsBackWhenStructuredStepsInvalidOrMisaligned() throws {
+        func decode(_ raw: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        }
+        func canonical(_ object: [String: Any]) throws -> String {
+            String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+        }
+        let validPrinted: [MCPCommandLine.Printed] = [
+            .text(#"1. page_click: {"status":"completed"}"#),
+            .text(#"2. page_read: {"text":"hello"}"#),
+        ]
+        let badStructured: [[String: Any]] = [
+            [:],
+            ["steps": [] as [[String: Any]]],
+            ["steps": [["step": true, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": false, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": true]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0.5, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": "0", "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": -1, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": -1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 3]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 2, "contentCount": Int.max]]],
+            ["steps": [["step": 0, "tool": "page_click", "status": "succeeded", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "", "status": "succeeded", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "", "contentStart": 0, "contentCount": 1]]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": NSNull(), "contentCount": 1]]],
+            ["steps": [
+                ["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 1, "contentCount": 1],
+                ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 0, "contentCount": 1],
+            ]],
+            ["steps": [["step": 1, "tool": "page_click", "status": "succeeded", "contentStart": 1, "contentCount": 1]]],
+        ]
+        for bad in badStructured {
+            let envelope = try decode(MCPCommandLine.json(
+                printed: validPrinted,
+                exit: .ok,
+                structuredContent: try canonical(bad),
+                command: .call("page_batch", arguments: "{}")
+            ))
+            let fallback = try #require(envelope["result"] as? [[String: Any]])
+            #expect(fallback.count == 2 && fallback[0]["step"] as? Int == 1 && fallback[1]["step"] as? Int == 2)
+        }
+
+        // Dropped malformed image block inside output(for:) makes printed.count < expectedEnd -> falls back safely.
+        let badImageLine = try JSONSerialization.data(withJSONObject: [
+            "jsonrpc": "2.0", "id": 2,
+            "result": [
+                "content": [
+                    ["type": "image", "mimeType": "image/png", "data": "!!!not-base64!!!"],
+                    ["type": "text", "text": #"1. page_screenshot: {"width":800}"#],
+                    ["type": "text", "text": #"2. page_read: {"text":"hello"}"#],
+                ],
+                "isError": false,
+                "structuredContent": ["steps": [
+                    ["step": 1, "tool": "page_screenshot", "status": "succeeded", "contentStart": 0, "contentCount": 2],
+                    ["step": 2, "tool": "page_read", "status": "succeeded", "contentStart": 2, "contentCount": 1],
+                ]],
+            ],
+        ])
+        let badImgOut = MCPCommandLine.output(for: badImageLine, command: .call("page_batch", arguments: "{}"), json: true)
+        let badImgPrinted: [MCPCommandLine.Printed] = badImgOut.outputs.compactMap {
+            if case .text(let t) = $0 { return .text(t) }
+            return nil
+        }
+        let badImgEnvelope = try decode(MCPCommandLine.json(
+            printed: badImgPrinted,
+            exit: .ok,
+            structuredContent: badImgOut.structuredContent,
+            command: .call("page_batch", arguments: "{}")
+        ))
+        let badImgSteps = try #require(badImgEnvelope["result"] as? [[String: Any]])
+        #expect(badImgSteps.count == 2 && badImgSteps[0]["step"] as? Int == 1 && badImgSteps[1]["step"] as? Int == 2)
+
+        // exit == .failed gate stays untouched even when structuredContent.steps is present.
+        let failed = try decode(MCPCommandLine.json(
+            printed: [.text("1. page_click failed: Timed out.")],
+            exit: .failed,
+            structuredContent: try canonical(["steps": [
+                ["step": 1, "tool": "page_click", "status": "failed", "contentStart": 0, "contentCount": 1],
+            ]]),
+            command: .call("page_batch", arguments: "{}")
+        ))
+        #expect(failed["ok"] as? Bool == false && failed["code"] as? String == "failed" && failed["result"] == nil)
+        #expect(failed["error"] as? String == "1. page_click failed: Timed out.")
+    }
+
+
+    @Test func opensLocalFilesAndURLsDirectly() throws {
+        let existing: Set<String> = [
+            "/tmp/userdir/report.html",
+            "/tmp/userdir/my report #1.html",
+            "/work/dashboard.html",
+            "/work/docs/index.html",
+            "/shared/out.pdf",
+            "/tmp/userdir/Downloads/page.html",
+            "/tmp/userdir",
+            "/work/tools",
+            "/work/-weird.html",
+            "/work/notes:draft.html",
+        ]
+        func parse(_ words: [String]) -> Result<MCPCommandLine.Command, MCPCommandLine.Failure> {
+            MCPCommandLine.parse(words, currentDirectory: "/work", homeDirectory: "/tmp/userdir",
+                                 fileExists: { existing.contains($0) })
+        }
+        func opened(_ words: [String]) throws -> [String] {
+            guard case .success(.open(let urls)) = parse(words) else {
+                throw MCPCommandLine.Failure(message: "not .open: \(words)")
+            }
+            return urls.map(\.absoluteString)
+        }
+        func openFailure(_ words: [String]) -> String? {
+            guard case .failure(let err) = parse(words) else { return nil }
+            return err.message
+        }
+
+        // Direct absolute, relative, tilde, bare cwd file, spaces/# encoding, and multiple targets.
+        #expect(try opened(["/tmp/userdir/report.html"]) == ["file:///tmp/userdir/report.html"])
+        #expect(try opened(["/tmp/userdir/my report #1.html"]) == ["file:///tmp/userdir/my%20report%20%231.html"])
+        #expect(try opened(["./dashboard.html"]) == ["file:///work/dashboard.html"])
+        #expect(try opened(["dashboard.html"]) == ["file:///work/dashboard.html"])
+        #expect(try opened(["docs/index.html"]) == ["file:///work/docs/index.html"])
+        #expect(try opened(["../shared/out.pdf"]) == ["file:///shared/out.pdf"])
+        #expect(try opened(["~/Downloads/page.html"]) == ["file:///tmp/userdir/Downloads/page.html"])
+        #expect(try opened(["~"]) == ["file:///tmp/userdir"])
+        #expect(try opened(["notes:draft.html"]) == ["file:///work/notes:draft.html"])
+
+        // Direct URLs (http, https, file with fragment/localhost, cra, container, boost, easel).
+        #expect(try opened(["https://example.com/a?b=1#top"]) == ["https://example.com/a?b=1#top"])
+        #expect(try opened(["HTTP://localhost:3000"]) == ["HTTP://localhost:3000"])
+        #expect(try opened(["file:///tmp/userdir/report.html#sec"]) == ["file:///tmp/userdir/report.html#sec"])
+        #expect(try opened(["file://localhost/tmp/userdir/report.html"]) == ["file://localhost/tmp/userdir/report.html"])
+        #expect(try opened(["cra://settings"]) == ["cra://settings"])
+        #expect(try opened(["ext+container:name=Work&url=https%3A%2F%2Fexample.com"]) == ["ext+container:name=Work&url=https%3A%2F%2Fexample.com"])
+        #expect(try opened(["cra-boost:eJwExample"]) == ["cra-boost:eJwExample"])
+        #expect(try opened(["cra-boost://example"]) == ["cra-boost://example"])
+        #expect(try opened(["cra-easel:eJwExample"]) == ["cra-easel:eJwExample"])
+        #expect(try opened(["cra-easel://example"]) == ["cra-easel://example"])
+        #expect(try opened(["/tmp/userdir/report.html", "https://example.com"]) == [
+            "file:///tmp/userdir/report.html",
+            "https://example.com",
+        ])
+
+        // Known subcommands and tools still take precedence even if a file of the same name exists in cwd.
+        #expect(parse(["tools"]) == .success(.tools()))
+        // Explicit `cra open` disambiguates colliding names and leading dashes via `--`.
+        #expect(try opened(["open", "tools"]) == ["file:///work/tools"])
+        #expect(try opened(["open", "--", "-weird.html"]) == ["file:///work/-weird.html"])
+        #expect(parse(["open", "-h"]) == .success(.usage("open")))
+        #expect(parse(["open", "--help"]) == .success(.usage("open")))
+        #expect(parse(["help", "open"]) == .success(.usage("open")))
+        #expect(MCPCommandLine.usage("open").hasPrefix("Usage: cra open <file-or-url> [...]"))
+        #expect(openFailure(["open"]) == "Usage: cra open <file-or-url> [...]")
+        #expect(openFailure(["open", "--"]) == "Usage: cra open <file-or-url> [...]")
+
+        // Missing paths give a file error instead of "Cra has no tool ...".
+        #expect(openFailure(["/tmp/userdir/missing.html"]) == "File not found: /tmp/userdir/missing.html")
+        #expect(openFailure(["./missing.html"]) == "File not found: ./missing.html")
+        #expect(openFailure(["open", "missing.html"]) == "File not found: missing.html")
+        #expect(openFailure(["file:///tmp/userdir/missing.html"]) == "File not found: file:///tmp/userdir/missing.html")
+        #expect(openFailure(["/tmp/userdir/report.html", "/tmp/userdir/missing.html"]) == "File not found: /tmp/userdir/missing.html")
+
+        // Malformed or disallowed URL schemes are rejected cleanly.
+        #expect(openFailure(["https://"]) == "Invalid URL: https://")
+        #expect(openFailure(["http://"]) == "Invalid URL: http://")
+        #expect(openFailure(["file://remotehost/tmp/userdir/report.html"]) == "Invalid URL: file://remotehost/tmp/userdir/report.html")
+        #expect(openFailure(["cra://"]) == "Invalid URL: cra://")
+        #expect(openFailure(["ext+container:"]) == "Invalid URL: ext+container:")
+        #expect(openFailure(["cra-boost:"]) == "Invalid URL: cra-boost:")
+        #expect(openFailure(["cra-boost://"]) == "Invalid URL: cra-boost://")
+        #expect(openFailure(["cra-easel:"]) == "Invalid URL: cra-easel:")
+        #expect(openFailure(["cra-easel://"]) == "Invalid URL: cra-easel://")
+        #expect(openFailure(["javascript:alert(1)"]) == "Cra can't open URLs with the javascript: scheme.")
+        #expect(openFailure(["data:text/html,hi"]) == "Cra can't open URLs with the data: scheme.")
+        #expect(openFailure(["ftp://example.com"]) == "Cra can't open URLs with the ftp: scheme.")
+
+        // Mistyped tool names still produce the usual tool suggestion.
+        #expect(openFailure(["tab_opne"]) == "Cra has no tool tab_opne. Did you mean tab_open? `cra tools` lists them.")
+        #expect(openFailure(["page.read"]) == "Cra has no tool page.read. Did you mean page_read? `cra tools` lists them.")
+        #expect(openFailure(["frobnicate"]) == "Cra has no tool frobnicate. `cra tools` lists them.")
+
+        // Opening targets never sends MCP JSON-RPC requests.
+        let sampleURL = try #require(URL(string: "https://example.com"))
+        #expect(MCPCommandLine.requests(for: .open([sampleURL])).isEmpty)
+        #expect(MCPCommandLine.openResultJSON(for: [sampleURL]) == #"{"opened":["https://example.com"]}"#)
+    }
+
+    @Test func openInvocationOptionsAndAmbientEnv() throws {
+        let existing: Set<String> = ["/work/report.html"]
+        func invoke(_ words: [String], env: [String: String] = [:]) -> Result<MCPCommandLine.Invocation, MCPCommandLine.Failure> {
+            MCPCommandLine.invocation(words, environment: env, currentDirectory: "/work",
+                                      homeDirectory: "/tmp/userdir", fileExists: { existing.contains($0) })
+        }
+
+        // Ambient MCP env vars (even invalid ones) never block opening a file or URL directly.
+        let ambient = try invoke(["./report.html"], env: [
+            "CRA_SESSION": "bad name",
+            "CRA_SESSION_KEEP": "not-a-number",
+            "CRA_COMPACT": "1",
+        ]).get()
+        #expect(ambient.command == .open([URL(fileURLWithPath: "/work/report.html")]))
+        #expect(!ambient.json)
+
+        // --json works with direct and explicit open.
+        let asJSON = try invoke(["--json", "https://example.com"]).get()
+        #expect(asJSON.json)
+        #expect(asJSON.command == .open([try #require(URL(string: "https://example.com"))]))
+        let explicitJSON = try invoke(["--json", "open", "./report.html"]).get()
+        #expect(explicitJSON.json)
+        #expect(explicitJSON.command == .open([URL(fileURLWithPath: "/work/report.html")]))
+
+        // Explicit MCP-only flags are rejected for direct and explicit open.
+        for bad in [
+            ["--session", "work", "./report.html"],
+            ["--keep", "60", "./report.html"],
+            ["--timeout", "10", "https://example.com"],
+            ["--no-wait", "open", "./report.html"],
+            ["--compact", "open", "https://example.com"],
+        ] {
+            guard case .failure(let err) = invoke(bad) else {
+                Issue.record("Expected MCP flag rejection for \(bad)")
+                continue
+            }
+            #expect(err.message.contains("apply to MCP commands, not opening files or URLs"))
+        }
     }
 
 }

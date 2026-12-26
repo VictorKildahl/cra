@@ -1,0 +1,42 @@
+# The ⌥⌘N card, its panel and the page it opens share the browser's opening appearance.
+# The selected row keeps the Space's accent. Find keeps its own dark palette.
+budget rss=800 stalls50=30
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"🚀","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#6E9A72","#2E7A78"],"intensity":0.7,"noise":0.1,"appearance":"dark"}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Home","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#F8D558"],"intensity":0.6,"noise":0.1,"appearance":"light"}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "websiteAppearance": "light", "defaultLinkDestination": {"littleWindow": {}}}
+
+cra://debug?externalURL=${PAGE}?n=light
+until-log cra://debug?littleShown=link little shown link: windows=1 .* card=0 .* frame=light light=1 buttons=light
+cra://action/closeLittleWindows
+until-log cra://debug?littleShown=gone little shown gone: windows=0
+
+# Light over the dark green Space.
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=card little shown card: windows=1 space=Work .* card=1 .* frame=light .*panel=light bar=#FDFDFF at 1\.00 row=#A0B0A2 at 0\.86
+cra://debug?littleCard=go:${PAGE}?n=frame
+expect-log GET /page\.html\?n=frame
+until-log cra://debug?littleShown=page little shown page: windows=1 .* card=0 .* frame=light light=1 buttons=light
+
+cra://debug?littleFrame=20,20,720,540
+until-log cra://debug?littleShown=resized little shown resized: windows=1 .* size=720x540 .* frame=light
+cra://debug?key=f,3,1048576&page=1&target=little
+until-log cra://debug?littleFind=opened little find opened: visible=1 .* focused=1
+until-log cra://debug?littleShown=find little shown find: windows=1 .* find=dark frame=light
+cra://debug?key=%1B,53,0&target=littleFind
+until-log cra://debug?littleFind=closed little find closed: visible=0
+
+# An open window keeps its appearance. A new one picks up the change.
+cra://action/appearanceDark
+until-log cra://debug?themeShown=switched Cra theme shown switched: .* shell=dark
+until-log cra://debug?littleShown=switched little shown switched: windows=1 .* size=720x540 .* frame=light light=1 buttons=light
+cra://action/closeLittleWindows
+until-log cra://debug?littleShown=closed little shown closed: windows=0
+cra://debug?externalURL=${PAGE}?n=dark
+until-log cra://debug?littleShown=dark little shown dark: windows=1 .* card=0 .* frame=dark light=0 buttons=dark
+cra://action/closeLittleWindows
+until-log cra://debug?littleShown=done little shown done: windows=0
+
+# Dark over the light gold Space.
+cra://action/space2
+until-log cra://debug?themeShown=home Cra theme shown home: space=Home .* theme=light
+cra://action/newLittleWindow
+until-log cra://debug?littleShown=night little shown night: windows=1 space=Home .* card=1 .* frame=dark .*panel=dark bar=#15141C at 1\.00 row=#8C7721 at 0\.86

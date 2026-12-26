@@ -1,0 +1,11 @@
+# promise: #2563
+# Arc's site searches go into a profile's keywords at launch also when Chromium is still creating its Web Data then, so
+# the search engines page lists them before the command bar first opens (GitHub #2563). Seeding found the keywords
+# unreadable, gave up, and only the command bar's opening tried again. Here the first two reads fail, and nothing opens
+# the bar.
+budget rss=650 stalls50=12
+env CRA_TEST_KEYWORDS_UNREADABLE=2
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false}
+expect-log search engines: the keywords in Default can't be read yet
+expect-log search engines: Arc's site searches put in Default, 19 step\(s\)
+expect-log search engines: Arc's site searches seeded in Default

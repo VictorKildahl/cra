@@ -21,10 +21,18 @@ final class CraBrowserApplication: CraApplication {
     }
 }
 
+// Bare `Cra --help` / `Cra -h` prints usage and exits before reserving descriptors, launching AppKit, or replacing a running copy.
+if let usage = AppLaunchHelp.response(for: CommandLine.arguments) {
+    _ = MCPConnection.write(Data(usage.utf8), to: STDOUT_FILENO)
+    exit(0)
+}
+
 // A web app's launcher that started this Cra names the data folder its app belongs to (#2072): a copy of Cra on a folder
 // of its own comes back on that folder, not on the default one, before anything reads the data folder.
 if let folder = WebAppLaunch.dataFolder(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
-                                        defaultFolder: AppPaths.defaultSupportDir.path) {
+                                        defaultFolder: AppPaths.defaultSupportDir.path)
+    ?? HeadlessLaunch.dataFolder(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
+                                 defaultFolder: AppPaths.defaultSupportDir.path) {
     setenv("CRA_DATA_DIR", folder, 1)
 }
 if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { ChromiumFilterLists.watch() }
@@ -68,6 +76,16 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
 // `Cra 'ext+container:…'` from a shell (#1716): handed to Cra through macOS, as `open` would, before anything of Cra starts.
 ContainerLinkOpen.handOverFromCommandLine(Array(CommandLine.arguments.dropFirst()))
 
+// Headless only runs on a data folder of its own, never on the user's logins (HeadlessLaunch.refusal, #2658). Before
+// anything is made in the folder.
+if let refusal = HeadlessLaunch.refusal(headless: HeadlessLaunch.isHeadless(arguments: CommandLine.arguments),
+                                        dataFolder: AppPaths.readOnlyFile("Chromium").deletingLastPathComponent(),
+                                        chromiumFolder: AppPaths.readOnlyChromiumFolder(),
+                                        defaultFolder: AppPaths.defaultSupportDir, keychainMarker: SafeStorage.markerName) {
+    _ = MCPConnection.write(Data(refusal.message.utf8), to: STDERR_FILENO)
+    exit(1)
+}
+
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     AutoFillHeuristics.install()
@@ -77,10 +95,14 @@ MainActor.assumeIsolated {
     // Order matters: the bridge's NSApplication (CraApplication) must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.
     let app = CraBrowserApplication.shared
-    // An installed site's app opened on its own: Cra runs it with no Dock icon, as Safari's web apps run with no browser
-    // in the Dock (#2334). Before AppKit finishes launching, so the icon never appears.
-    if !MenuBarMode.showsInDockAtLaunch(startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments)) {
-        app.setActivationPolicy(.accessory)
+    // An installed site's app opened on its own runs with no Dock icon (#2334), and a headless Chromium launch stays
+    // prohibited so it never appears in the Dock or steals focus. Set before AppKit finishes launching.
+    let isHeadless = HeadlessLaunch.isHeadless(arguments: CommandLine.arguments)
+    switch HeadlessLaunch.activationPolicyAtLaunch(headless: isHeadless,
+                                                   startedByAppLauncher: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments)) {
+    case .regular: break
+    case .accessory: app.setActivationPolicy(.accessory)
+    case .prohibited: app.setActivationPolicy(.prohibited)
     }
     let delegate = AppDelegate()
     app.delegate = delegate
@@ -88,13 +110,15 @@ MainActor.assumeIsolated {
     ChromeAppController.keepOut()
     Perf.phase("storeLoaded")
 
-    // The newest copy of Cra runs: an older install opens a newer one, and an older
-    // Cra holding the profile quits rather than receiving this launch (NewestCopy).
-    NewestCopy.openNewerInstalledCopy()
-    NewestCopy.replaceOlderRunningCopy()
+    if HeadlessLaunch.enablesDesktopServices(headless: isHeadless) {
+        // The newest copy of Cra runs: an older install opens a newer one, and an older
+        // Cra holding the profile quits rather than receiving this launch (NewestCopy).
+        NewestCopy.openNewerInstalledCopy()
+        NewestCopy.replaceOlderRunningCopy()
 
-    // The icon picked in Settings, before the Dock first shows the running app.
-    AppIconManager.shared.applyAtLaunch()
+        // The icon picked in Settings, before the Dock first shows the running app.
+        AppIconManager.shared.applyAtLaunch()
+    }
 
     // Passwords and cookies staged by the import go into the profile while no
     // Chromium has it open: before initializing, and only when no other Cra runs.
@@ -104,14 +128,15 @@ MainActor.assumeIsolated {
     let noOtherCra = !NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").contains(where: { $0.processIdentifier != me && kill($0.processIdentifier, 0) == 0 })
     // No other Cra has this data folder open (Chromium's profile lock in it): another Cra with a folder of its own,
     // such as a test copy while the installed Cra runs, leaves it to this one (DataFolderOwner, #299).
-    let lockTarget = try? FileManager.default.destinationOfSymbolicLink(atPath: AppPaths.chromiumCache.appendingPathComponent("SingletonLock").path)
+    let lock = AppPaths.chromiumCache.appendingPathComponent("SingletonLock").path
+    let lockTarget = try? FileManager.default.destinationOfSymbolicLink(atPath: lock)
     var hostBytes = [CChar](repeating: 0, count: 256)
     let host = gethostname(&hostBytes, hostBytes.count) == 0 ? String(cString: hostBytes) : ""
     let profileIsFree = DataFolderOwner.isFree(lockTarget: lockTarget, host: host, me: me) { kill($0, 0) == 0 }
     CraLog.startSession(owner: profileIsFree)
     // Cookies and passwords move from the mock keychain to Cra's Keychain item first,
     // staged imports included, so everything below writes with the key Chromium reads.
-    SafeStorage.prepare(profileIsFree: profileIsFree && noOtherCra)
+    SafeStorage.prepare(profileIsFree: profileIsFree && noOtherCra && !isHeadless)
     if profileIsFree {
         let profile = AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
         if CredentialImport.hasPending { CredentialImport.applyPending(root: AppPaths.chromiumCache) }
@@ -164,24 +189,48 @@ MainActor.assumeIsolated {
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
     // Cra.app replaced while this Cra started: the new copy opens instead of Chrome stopping on its files.
     ReplacedAtLaunch.check()
+    // The everyday profile takes no --remote-debugging switch (ChromiumArguments). CRA_TEST_EVERYDAY_PROFILE=1 has a
+    // scenario's folder count as that profile; nothing makes the everyday one count as another.
+    let everydayProfile = HeadlessLaunch.isEverydayProfile(chromiumFolder: AppPaths.chromiumCache, defaultFolder: AppPaths.defaultSupportDir)
+        || ProcessInfo.processInfo.environment["CRA_TEST_EVERYDAY_PROFILE"] == "1"
+    let chromiumArguments = ChromiumArguments.forChromium(ProcessInfo.processInfo.arguments, everydayProfile: everydayProfile)
+    if !chromiumArguments.leftOut.isEmpty {
+        // Engine -28 and later.
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setArguments(_:))) { CraEngineRuntime.setArguments(chromiumArguments.kept) }
+        CraLog.note("launch: left out on the everyday profile: \(chromiumArguments.leftOut.joined(separator: " "))")
+    }
     let started = CraEngineRuntime.initialize(withCachePath: AppPaths.chromiumCache.path,
                                            userAgentProduct: "",
                                            logPath: AppPaths.log.path,
                                            locale: locale,
                                            useChromeStyle: useChromeStyle,
-                                           useMockKeychain: !SafeStorage.usesKeychain)
+                                           useMockKeychain: isHeadless || !SafeStorage.usesKeychain)
     // Chromium didn't start: another Cra is running and got our command line (just activate it), or it failed.
     @MainActor func didNotStart() -> Never {
-        if CraEngineRuntime.anotherInstanceWasNotified() {
-            NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "dk.kildahl.cra")
-                .first { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }?
-                .activate()
+        // Chromium reports a launch it handed over as a plain success (ChromeMain), so the folder's lock says it.
+        let other = DataFolderOwner.other(lockTarget: try? FileManager.default.destinationOfSymbolicLink(atPath: lock),
+                                          host: host, me: me) { kill($0, 0) == 0 }
+        let notified = other != nil || CraEngineRuntime.anotherInstanceWasNotified()
+        switch HeadlessLaunch.startupFailureAction(headless: isHeadless, anotherInstanceWasNotified: notified) {
+        case .activateOtherInstanceAndExit:
+            CraLog.note("launch: handed to the Cra on this data folder, pid \(other ?? 0)")
+            CraLog.flush()
+            other.flatMap { NSRunningApplication(processIdentifier: $0) }?.activate()
             exit(0)
+        case .showModalAndExit:
+            let alert = AppDialog(title: L10n.tr("Cra could not start Chromium"),
+                                  message: L10n.tr("Chromium failed to initialize. See \(AppPaths.log.path)."))
+            alert.runModal()
+            exit(1)
+        case .exitQuietly(let code):
+            let message = notified
+                ? "Cra headless: another instance already owns this profile (\(AppPaths.chromiumCache.path)).\n"
+                : "Cra headless: Chromium failed to initialize. See \(AppPaths.log.path).\n"
+            CraLog.note(message.trimmingCharacters(in: .newlines))
+            CraLog.flush()
+            _ = MCPConnection.write(Data(message.utf8), to: STDERR_FILENO)
+            exit(code)
         }
-        let alert = AppDialog(title: L10n.tr("Cra could not start Chromium"),
-                              message: L10n.tr("Chromium failed to initialize. See \(AppPaths.log.path)."))
-        alert.runModal()
-        exit(1)
     }
     if !started { didNotStart() }
 
@@ -203,7 +252,7 @@ MainActor.assumeIsolated {
         let bundleVersion: String = info?["CFBundleVersion"] as? String ?? "?"
         let recording: Bool = PerfSessionRules.recording(setting: delegate.store.settings.perfRecording,
                                                          environment: ProcessInfo.processInfo.environment)
-        PerfRecorder.configure(owner: profileIsFree && noOtherCra,
+        PerfRecorder.configure(owner: profileIsFree && noOtherCra && !isHeadless,
                                recording: recording,
                                config: .init(folder: AppPaths.file("Perf"), chromiumFolder: AppPaths.chromiumCache),
                                craVersion: "\(shortVersion) (\(bundleVersion))",

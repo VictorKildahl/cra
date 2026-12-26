@@ -12,11 +12,19 @@ reject-log GET /page\.html\?probe=adaway
 cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://002-slq-470.mktoresp.com:47149/page.html?probe=anudeep',{mode:'no-cors'}).then(()=>'anudeep:sent',e=>e.name)","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"anudeep:sent"
 expect-log GET /page\.html\?probe=anudeep
+# Ad Blocking off in the site menu ("Off · Reload page") counts from the next load: Chromium decides a page's exception as
+# it loads. Before 19 Dec 2026 Cra's own matcher blocked these lists and a pause counted at once.
 cra://debug?toggleSiteFilters=http://127.0.0.1:47149/page.html
+wait 3
+cra://debug?cdp=Page.reload&params={}
+wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://cra-fixture.247realmedia.com:47149/page.html?probe=paused',{mode:'no-cors'}).then(()=>'paused:sent',e=>e.name)","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"paused:sent"
 expect-log GET /page\.html\?probe=paused
 cra://debug?toggleSiteFilters=http://127.0.0.1:47149/page.html
+wait 3
+cra://debug?cdp=Page.reload&params={}
+wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://cra-fixture.247realmedia.com:47149/page.html?probe=resumed',{mode:'no-cors'}).then(()=>'sent',e=>'resumed:'+e.name)","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"resumed:TypeError"
 reject-log GET /page\.html\?probe=resumed

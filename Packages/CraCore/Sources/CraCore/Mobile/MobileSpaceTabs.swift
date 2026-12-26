@@ -47,22 +47,29 @@ extension MobileSettings {
 
 /// The tabs started from the Mac's Spaces sheet on the phone (u/VonkOne, Reddit 14 Dec 2026, not in Arc Search): a
 /// Space's New Tab makes a tab that is that Space's, and a tab opened from a Space goes back to it when swiped back
-/// past its first page. A tab opened from a Space's row is the Mac's own already: it is never sent to the Mac's Today
-/// (`MobileMacToday`). In memory only.
+/// past its first page. A tab opened from a Space's row is the Mac's own already: it is not sent to the Mac's Today
+/// while it stays on that row's site, the way an Arc pinned tab keeps its site (`MobileMacToday`). In memory only.
 public struct MobileSpaceTabs: Equatable {
     /// The Space each tab came from, by tab id.
     public private(set) var origins: [UUID: UUID] = [:]
-    /// The tabs opened from a Space's row: the Mac has them.
-    public private(set) var macTabs: Set<UUID> = []
+    /// The tabs opened from a Space's row, which the Mac has: the page the row opened, then the one it landed on
+    /// (gmail.com opens mail.google.com), by tab id.
+    public private(set) var macPages: [UUID: [String]] = [:]
     /// The Space whose New Tab opened the search sheet on screen; the next tab the sheet opens is that Space's.
     public private(set) var newTabSpace: UUID?
 
     public init() {}
 
-    /// A tab opened from a Space's row: it goes back there, and the Mac has it already.
-    public mutating func opened(_ tab: UUID, from space: UUID) {
+    /// A tab opened from a Space's row on `page`: it goes back there, and the Mac has it already.
+    public mutating func opened(_ tab: UUID, from space: UUID, page: String) {
         origins[tab] = space
-        macTabs.insert(tab)
+        macPages[tab] = [page]
+    }
+
+    /// A page finished loading in a tab. The first one in a row's tab is where the row leads, on the row's own address
+    /// or where that redirects; the later ones are the user's.
+    public mutating func loaded(_ tab: UUID, page: String) {
+        if macPages[tab]?.count == 1 { macPages[tab]?.append(page) }
     }
 
     /// A Space's New Tab: the search sheet comes up for it.
@@ -86,18 +93,18 @@ public struct MobileSpaceTabs: Equatable {
     /// The Space a tab came from: a swipe back past its first page returns there, and it is sent to that Space's Today.
     public func space(of tab: UUID) -> UUID? { origins[tab] }
 
-    /// Whether the tab was opened from a Space's row, so the Mac has it.
-    public func isMacTab(_ tab: UUID) -> Bool { macTabs.contains(tab) }
+    /// The pages a Space's row opened the tab on, which the Mac has; none for a tab no row opened.
+    public func macPages(of tab: UUID) -> [String] { macPages[tab] ?? [] }
 
     /// A tab closed or archived: it is forgotten.
     public mutating func closed(_ tab: UUID) {
         origins[tab] = nil
-        macTabs.remove(tab)
+        macPages[tab] = nil
     }
 
     /// Forgets every tab that is no longer open, however it went (closed, archived, cleared).
     public mutating func keep(only open: Set<UUID>) {
-        for tab in Set(origins.keys).union(macTabs) where !open.contains(tab) { closed(tab) }
+        for tab in Set(origins.keys).union(macPages.keys) where !open.contains(tab) { closed(tab) }
     }
 }
 
@@ -140,14 +147,17 @@ public struct MobileMacToday: Codable, Equatable {
 
     /// The request for a tab being left, or nil, recording what it sent. Sent when Send Tabs to Your Mac is on, or for
     /// a tab a Space's New Tab made (that Space was picked for it); never for an incognito tab, a tab opened from a
-    /// Space's row (the Mac's own), or a page that isn't one to keep: not a web page, the search's own results, or a
-    /// Browse for Me answer. A tab sent before is updated, and only when its page changed. The Space: the tab's own
-    /// (`origin`), else the one last looked at, else the Mac's first; nothing while no Mac's Spaces are on the phone.
-    public mutating func leaving(_ leaving: Leaving, sendsAll: Bool, origin: UUID?, isMacTab: Bool, macSpaces: [UUID],
+    /// Space's row (`macPages`, the Mac's own) while it is still on that row's site, or a page that isn't one to keep:
+    /// not a web page, the search's own results, or a Browse for Me answer. With Send Tabs to Your Mac on, a row's tab
+    /// that went on to another site is sent to its Space's Today, as an Arc pinned tab opens another site in a new
+    /// tab. A tab sent before is updated, and only when its page changed. The Space: the tab's own (`origin`), else the one last looked at, else
+    /// the Mac's first; nothing while no Mac's Spaces are on the phone.
+    public mutating func leaving(_ leaving: Leaving, sendsAll: Bool, origin: UUID?, macPages: [String], macSpaces: [UUID],
                                  search: MobileSearch, now: Date) -> PhonePins.Request? {
-        guard sendsAll || origin != nil, !leaving.incognito, !isMacTab, !macSpaces.isEmpty,
+        guard sendsAll || (origin != nil && macPages.isEmpty), !leaving.incognito, !macSpaces.isEmpty,
               PhonePins.isPinnable(leaving.url), search.query(fromResultsURL: leaving.url) == nil else { return nil }
         let before = sent[leaving.tab]
+        if before == nil, macPages.contains(where: { Self.site(of: $0) == Self.site(of: leaving.url) }) { return nil }
         guard before != leaving.url else { return nil }
         sent[leaving.tab] = leaving.url
         if let before {
@@ -155,6 +165,11 @@ public struct MobileMacToday: Codable, Equatable {
         }
         let space = [origin, lastSpace].compactMap { $0 }.first(where: macSpaces.contains) ?? macSpaces[0]
         return .today(tabID: leaving.tab, url: leaving.url, title: leaving.title, spaceID: space, at: now)
+    }
+
+    /// The site a page is on, for a row's tab: its host, lowercased, without "www.".
+    static func site(of url: String) -> String? {
+        URLComponents(string: url)?.host.map(Boost.siteHost)
     }
 
     /// The Spaces sheet showed a Space.

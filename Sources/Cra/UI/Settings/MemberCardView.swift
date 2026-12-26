@@ -317,7 +317,7 @@ struct MemberCardFace: View {
                     Hatch().stroke(theme.deep.opacity(0.7), lineWidth: 0.6).frame(width: 12)
                         .clipped()
                         .overlay(Rectangle().stroke(theme.deep, lineWidth: 1))
-                    Text(card.since.formatted(.dateTime.day().month(.abbreviated).year()))
+                    Text(card.since.formatted(.dateTime.day().month(.abbreviated).year().locale(L10n.dateLocale())))
                         .font(.system(size: 8, weight: .bold)).padding(.horizontal, 6)
                 }
                 .frame(height: 15)

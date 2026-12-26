@@ -193,6 +193,42 @@ struct ScreenshotPickScreenCaptureKitTests {
         #expect(fit.minimum == .zero)
     }
 
+    /// crash-page-host-no-window (1.0.4): between two Cra windows the host has none, and its own frame stood in for it. A
+    /// host that keeps a size was never at the strip over its own frame, so every fit moved it on, without end.
+    @Test(.bug(id: "crash-page-host-no-window"))
+    func aHostWithNoWindowIsPlacedOnce() {
+        let window = CGRect(x: 100, y: 50, width: 1200, height: 800)
+        let strip = PageHostStrip.frame(over: window)
+        var fit = PageHostFit()
+        _ = fit.frame(host: window, over: window, now: 0)
+        let grown = CGRect(x: strip.minX, y: strip.maxY - 40, width: 1300, height: 40)
+        _ = fit.frame(host: grown, over: window, now: 0.02)
+        _ = fit.frame(host: grown, over: window, now: 0.04)
+        #expect(fit.minimum == CGSize(width: 1300, height: 40))
+        // Off its window and laid over the next one's frame: the strip there, once.
+        let next = CGRect(x: 400, y: 90, width: 900, height: 600)
+        #expect(!fit.changedByOthers(host: next, over: nil))
+        let there = fit.frame(host: next, over: nil, now: 5)
+        #expect(there == PageHostStrip.frame(over: next, atLeast: fit.minimum))
+        #expect(!fit.changedByOthers(host: there!, over: nil))
+        #expect(fit.frame(host: there!, over: nil, now: 5) == nil)
+        // It joins that window: already in place.
+        #expect(fit.frame(host: there!, over: next, now: 5.1) == nil)
+    }
+
+    /// Laid over a window with the frame of the one it left, twice within a second: not the host's layout growing back.
+    @Test(.bug(id: "crash-page-host-no-window"))
+    func movingBetweenWindowsWithOneFrameTeachesNoMinimum() {
+        let window = CGRect(x: 0, y: 0, width: 1728, height: 1117), strip = PageHostStrip.frame(over: window)
+        var fit = PageHostFit()
+        for i in 0..<6 {
+            let now = Double(i) * 0.1
+            #expect(fit.frame(host: window, over: nil, now: now) == strip)
+            #expect(fit.frame(host: strip, over: window, now: now) == nil)
+        }
+        #expect(fit.minimum == .zero)
+    }
+
     @Test func theStripAtLeastAMinimumKeepsItsTopLeft() {
         let window = CGRect(x: 100, y: 50, width: 1200, height: 800)
         #expect(PageHostStrip.frame(over: window, atLeast: .zero) == PageHostStrip.frame(over: window))

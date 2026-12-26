@@ -722,8 +722,8 @@ enum SpaceMenu {
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, L10n.tr("Live Folders")), space: id, store: store, window: anchor.sheetWindow)
         case .export:
-            let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
-            let title = SpaceMenuTitle.named(space.title, in: L10n.tr("Export “\(L10nSlots.at(0))” into \(into)"))
+            let cards = store.settings.folderCards
+            let title = SpaceMenuTitle.named(space.title, in: TabGroupEdits.exportRow(cards: cards, space: L10nSlots.at(0)))
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {
                 MenuItems.add(export, space: s, enabled: s.id != id) {
@@ -855,7 +855,7 @@ enum MenuItems {
 
 // MARK: - Favorites
 
-struct FavoriteSwipeTint {
+struct FavoriteSwipeTint: Equatable {
     let from: SpacePalette
     let to: SpacePalette
     let progress: Double
@@ -1033,6 +1033,14 @@ final class FavoritesGridView: NSView {
 
     /// Scenarios (cra://debug?rowPoint=<id>, #1124): the middle of the shown favorite's tile, top-left screen coordinates
     /// as SpaceListView.debugRowPoint gives a row's, or nil when it isn't shown.
+    static func debugTileWindowPoint(_ itemID: UUID, ui: SidebarUIState) -> (NSPoint, NSWindow)? {
+        for grid in all.allObjects where grid.ui === ui {
+            guard let t = grid.tiles[itemID], let w = t.window, w.isVisible, !t.isHiddenOrHasHiddenAncestor else { continue }
+            return (t.convert(NSPoint(x: t.bounds.midX, y: t.bounds.midY), to: nil), w)
+        }
+        return nil
+    }
+
     static func debugTilePoint(_ itemID: UUID, ui: SidebarUIState) -> NSPoint? {
         for g in all.allObjects where g.ui === ui {
             guard let t = g.tiles[itemID], let w = t.window, w.isVisible, !t.isHiddenOrHasHiddenAncestor,
@@ -1275,7 +1283,7 @@ final class FavoritesGridView: NSView {
             // Glass style ▸ Clear: every tile wears the clear glass at half strength, the open one lit (ClearGlass).
             let clearGlass = SidebarControlGlass.isClear(in: store.settings)
             let glassOpacity = clearGlass ? CGFloat(ClearGlass.controlStrength)
-                : newTabSelected ? nil : SidebarControlGlass.opacity(in: store.settings)
+                : SidebarControlGlass.opacity(in: store.settings)
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
@@ -1285,7 +1293,10 @@ final class FavoritesGridView: NSView {
             let fadeFavorites = store.settings.fadeUnloadedFavorites
             let awake = fadeFavorites ? ui.awakeTabIDs : []
             // A favorite split is one tile with a cell per pane (Arc: AppItem.childItems).
-            for item in store.children(of: space.favoritesContainerID) where item.isTab || item.isSplit {
+            // A dragged-out window can show those of the space its tab came from (#2589); a tile is open while the tab it
+            // opened here is.
+            let shownList = store.shownFavoritesID(of: space), lookedUp = shownList != space.favoritesContainerID
+            for item in store.children(of: shownList) where item.isTab || item.isSplit {
                 let panes = item.isSplit ? store.children(of: item.id).filter(\.isTab) : [item]
                 guard !panes.isEmpty else { continue }
                 // A split emits notes from its first playing music pane.
@@ -1294,7 +1305,10 @@ final class FavoritesGridView: NSView {
                 }) {
                     playing[item.id] = Playing(cell: cell, count: panes.count, vertical: item.split?.orientation == .vertical)
                 }
-                let open = panes.first { store.isSelected($0.id, inSpace: spaceID, window: ui.windowID) }?.id
+                let open = panes.first {
+                    lookedUp ? store.showsDraggedOutFavorite($0.id, window: ui.windowID)
+                        : store.isSelected($0.id, inSpace: spaceID, window: ui.windowID)
+                }?.id
                 let cells = panes.map { p in
                     let key = p.tab?.iconKey
                     let icon = favicons.image(forKey: key)
@@ -1317,12 +1331,14 @@ final class FavoritesGridView: NSView {
                     let icon = favicons.image(forKey: badge.iconKey)
                     return .init(icon: icon, flip: icon != nil && favicons.glyphIsDark(forKey: badge.iconKey) == self.ui.shownPalette(of: space).isDark)
                 }
+                let glass = FavoriteGlass(open: open != nil, newTabTakesGlass: newTabSelected, activeOnly: activeOnly,
+                                          monochromeTint: monochromeTint, clear: clearGlass, controlOpacity: glassOpacity.map(Double.init))
                 let title = item.isSplit && item.title == nil ? panes.map(\.displayTitle).joined(separator: " | ") : item.displayTitle
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
-                                                          glassOpacity: activeOnly && open == nil && !clearGlass ? nil : glassOpacity,
-                                                          monochromeGlass: !clearGlass && monochromeTint && open != nil && glassOpacity != nil,
+                                                          glassOpacity: glass.opacity.map { CGFloat($0) },
+                                                          monochromeGlass: glass.monochrome,
                                                           clearGlass: clearGlass,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
@@ -1451,7 +1467,7 @@ final class FavoritesGridView: NSView {
     private func showExtensions(_ pins: [Pin]) {
         guard !pins.isEmpty || !extensionPins.isEmpty else { return }
         let appearance = PinAppearance(tint: palette?.textSecondary, restFill: palette?.pillFill, dark: palette?.isDark ?? false,
-                                       iconSize: PinnedExtensionGrid.iconSize(narrow: SidebarDensitySetting.current.narrow))
+                                       iconSize: extensionGrid(forWidth: bounds.width).iconSize)
         let styleChanged = appearance != extensionAppearance
         guard styleChanged || pins != extensionPins else { return }
         let countChanged = pins.count != extensionPins.count
@@ -1545,6 +1561,8 @@ final class FavoritesGridView: NSView {
         super.layout()
         let w = bounds.width
         let ext = extensionGrid(forWidth: w)
+        // "Fit more in a narrow sidebar" draws Arc's icon size again once the sidebar is wide enough.
+        if let shown = extensionAppearance, shown.iconSize != ext.iconSize { showExtensions(extensionPins) }
         for (i, pin) in extensionPins.enumerated() {
             extensionButtons[pin.id]?.isHidden = ext.count == 0
             if ext.count > 0 { extensionButtons[pin.id]?.frame = ext.frame(at: i) }
@@ -1698,7 +1716,8 @@ class FavoritesDropTarget: NSView {
     var onDrop: (UUID) -> Bool = { _ in false }
     var accepts: (UUID) -> Bool = { _ in true }
     var onTargetChange: (Bool) -> Void = { _ in }
-    var palette: SpacePalette? { didSet { refresh() } }
+    /// Set at every sync of the grid, so at every settings change: only another colour paints again.
+    var palette: SpacePalette? { didSet { if palette != oldValue { refresh() } } }
     private(set) var targeted = false { didSet { if targeted != oldValue { refresh(); onTargetChange(targeted) } } }
 
     override init(frame: NSRect) {
@@ -1843,6 +1862,8 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         title.alignment = .center
         subtitle.font = .systemFont(ofSize: 11)
         subtitle.maximumNumberOfLines = 2
+        subtitle.alignment = .center
+        subtitle.isSelectable = false
         close.onPress = { [weak self] in self?.onDismiss() }
         for v in [badge, title, subtitle, close] { content.addSubview(v) }
         addSubview(content)
@@ -1925,7 +1946,10 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let b = badge.image?.size ?? NSSize(width: 16, height: 16)
         badge.frame = NSRect(x: ((w - b.width) / 2).rounded(.down), y: (19.75 - b.height / 2).rounded(), width: b.width, height: b.height)
         title.frame = NSRect(x: 10, y: 33.5, width: max(0, w - 20), height: 16)
-        let sw = min(150, max(0, w - 20))
+        let sw = FavoritesEmptyCardDrop.subtitleWidth(card: w) { [text = subtitle.attributedStringValue] width in
+            let inside = NSSize(width: max(1, width - 4), height: .greatestFiniteMagnitude)
+            return Int((text.boundingRect(with: inside, options: .usesLineFragmentOrigin).height / 15).rounded())
+        }
         subtitle.frame = NSRect(x: ((w - sw) / 2).rounded(), y: 53, width: sw, height: 30)
         close.frame = NSRect(x: w - 15 - 7, y: 15 - 7, width: 14, height: 14)
     }
@@ -2538,7 +2562,22 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// `cra://debug?fadedFavorites`: an icon on the tile is drawn faded (UnloadedTabFade, #1715).
     var drawsFaded: Bool { favicons.contains { $0.shownOpacity < 1 } }
 
+    /// The time to the next meeting the tile was last painted with.
+    private var shownCountdown: String?
+    /// The swipe's colours the tile was last painted with (show).
+    private var shownTint: FavoriteSwipeTint?
+    /// For cra://debug?tilesPainted=<label>: how many times a sync has painted a tile.
+    static var painted = 0
+
     func show(_ m: FavoriteTileModel, palette: SpacePalette) {
+        if let url = liveCalendarURL, let store = grid?.store {
+            LiveCalendarClient.shared.watch(favorite: url, profilePath: store.profilePath(item: itemID))
+        }
+        // Every settings change syncs the grid; a tile that shows the same is left as it is. The time to the next
+        // meeting isn't in the model: Live Calendar's settings and the calendar decide it.
+        guard m != model || palette != self.palette || swipeTint != shownTint || countdownText != shownCountdown else { return }
+        shownTint = swipeTint
+        Self.painted += 1
         model = m
         self.palette = palette
         setAccessibilityLabel(m.title)
@@ -2550,9 +2589,6 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         while favicons.count > m.cells.count { favicons.removeLast().removeFromSuperview() }
         // Arc 1.171: the open split's tile is one selected tile; the cut shows while it is closed.
         layer?.mask = m.cells.count > 1 && !m.selected ? tileMask : nil
-        if let url = liveCalendarURL, let store = grid?.store {
-            LiveCalendarClient.shared.watch(favorite: url, profilePath: store.profilePath(item: itemID))
-        }
         refreshGlass()
         refresh()
     }
@@ -2560,7 +2596,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     fileprivate func refreshGlassPreparation() {
         let oldOpacity = glassStyle?.opacity
         refreshGlass()
-        if model?.selected == true, oldOpacity != glassStyle?.opacity { refresh() }
+        if model?.selected == true, oldOpacity != glassStyle?.opacity || model?.monochromeGlass == true { refresh() }
     }
 
     private struct GlassStyle: Equatable {
@@ -2627,7 +2663,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         CATransaction.commit()
     }
 
-    private var usesMonochromeGlass: Bool { model?.monochromeGlass == true && glassStyle != nil }
+    /// The neutral look, with the glass or, while the New Tab row has it, without (FavoriteGlass, #2704).
+    private var usesMonochromeGlass: Bool { model?.monochromeGlass == true && grid?.preparesControlGlass == true }
 
     private func resolvedFill(_ model: FavoriteTileModel, palette: SpacePalette) -> NSColor {
         func fill(_ palette: SpacePalette) -> NSColor {
@@ -2732,7 +2769,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         unreadDot.isHidden = !(m.unread && !m.selected)
         unreadDot.backgroundColor = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.6).cgColor
         let ink = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.7)
-        countdown.string = countdownText.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .foregroundColor: ink]) }
+        shownCountdown = countdownText
+        countdown.string = shownCountdown.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .foregroundColor: ink]) }
         countdown.isHidden = countdownText == nil
         if countdownText != nil { unreadDot.isHidden = true }
         // An agent at work in it: the face its row would wear, in the tile's ink. A row's face makes way for its × on
@@ -3135,7 +3173,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// A mail, event or new draft from the card: the favorite opens on it.
     private func openInFavorite(_ url: String) {
         guard let grid else { return }
-        grid.store.selectTab(itemID, window: grid.ui.windowID)
+        if !grid.store.openDraggedOutFavorite(itemID, window: grid.ui.windowID) { grid.store.selectTab(itemID, window: grid.ui.windowID) }
         (window?.windowController as? MainWindowController)?.loadInSelectedTab(url)
     }
 
@@ -3161,8 +3199,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
 
     /// A click while a Peek or another of Cra's windows has the keys opens the favorite, as a row's does (#1124); the one
     /// that brings Cra forward from behind another app only does that.
+    /// A press a test posted is taken, as on the rows.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        // As on a tab row, a scenario's click in a background test copy brings nothing forward.
         !PageFirstClickPatch.bringsCraForward(event) || event.map(TestGesture.posted) == true
     }
 
@@ -3172,7 +3210,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         if SidebarRowPress.pushesIn(.favorite, clickCount: event.clickCount) { push(in: true) }
     }
     override func mouseDragged(with event: NSEvent) {
-        guard let p = press, let grid else { return }
+        // A dragged-out window only looks its Favorites up (#2589): a drop there would take one out of its own window.
+        guard let p = press, let grid, !grid.store.isBlank(space: spaceID) else { return }
         guard hypot(event.locationInWindow.x - p.locationInWindow.x, event.locationInWindow.y - p.locationInWindow.y) > 3 else { return }
         press = nil
         push(in: false)
@@ -3193,13 +3232,23 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let cells = model?.cells ?? []
         let i = cellIndex(at: convert(p.locationInWindow, from: nil))
         let id = cells.indices.contains(i) ? cells[i].id : itemID
+        // In a dragged-out window it opens as a tab of that window (#2589).
+        if grid.store.openDraggedOutFavorite(id, window: grid.ui.windowID) { return }
         // A double-click on a favorite away from its pinned page goes back there (#264) and closes its Peeks, a sign-in
         // pop-up's (#1460); a ⌘-click
-        // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2). In a
-        // split, both act on the pressed pane.
+        // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2); an ⌥-click opens
+        // it in Split View with the open tab, as on a tab's row (#922). In a split, all act on the pressed pane.
         let away = grid.store.item(id)?.tab.map { $0.url != $0.savedURL } ?? false
-        let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue)
+        // What the tile menu's Open in Split View needs: another tab, with a page, open in this window.
+        let canSplit = grid.store.selectedTabID(window: grid.ui.windowID).map { $0 != id && grid.store.item($0)?.isEmptyTab == false } ?? false
+        let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue, canSplit: canSplit)
         switch action {
+        case .openInSplit:
+            CraLog.note("favorite option-click: open in split view")
+            grid.ui.clearPicks(anchor: id)
+            grid.actions.performAction("openInSplit:\(id.uuidString)")
+        case .ignore:
+            break
         case .separateFromFavorite:
             grid.ui.clearPicks(anchor: id)
             grid.actions.separateFavorite(id)
@@ -3286,6 +3335,17 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         guard let grid, let item = grid.store.item(itemID) else { return nil }
         let store = grid.store, ui = grid.ui, actions = grid.actions, favicons = grid.favicons
         let id = itemID
+        // A dragged-out window's Favorites are changed in the window they live in (#2589): here the link only.
+        if store.isBlank(space: spaceID) {
+            guard let t = item.tab else { return nil }
+            let m = NSMenu()
+            m.autoenablesItems = false
+            MenuItems.add(m, action: "copyURL", title: L10n.tr("Copy Link")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(CleanURL.withoutTrackers(t.url), forType: .string)
+            }
+            return m
+        }
         if item.isSplit, let m = model {
             return SidebarMenus.split(id, panes: m.cells.map { ($0.id, $0.title) }, open: m.selected, store: store, ui: ui, actions: actions,
                                       window: window, leading: {
@@ -3335,7 +3395,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let colors = MenuItems.submenu(m, L10n.tr("Tile Color"))
         MenuItems.add(colors, L10n.tr("Default"), on: tileColor == nil, image: TileColor.swatch(nil)) { store.setTileColor(nil, for: [id]) }
         for p in TileColor.presets {
-            MenuItems.add(colors, p.name, on: tileColor == p.hex, image: TileColor.swatch(p.hex)) { store.setTileColor(p.hex, for: [id]) }
+            MenuItems.add(colors, L10n.lookup(p.name), on: tileColor == p.hex, image: TileColor.swatch(p.hex)) { store.setTileColor(p.hex, for: [id]) }
         }
         if let tileColor, !TileColor.presets.contains(where: { $0.hex == tileColor }) {
             MenuItems.add(colors, L10n.tr("Custom"), on: true, image: TileColor.swatch(tileColor)) { store.setTileColor(tileColor, for: [id]) }

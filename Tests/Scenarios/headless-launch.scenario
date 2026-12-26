@@ -1,0 +1,18 @@
+# promise: #2658
+# Launching Cra with Chromium automation flags (--headless=new, --no-first-run, --remote-debugging-port=0,
+# --user-data-dir=<dir>) on a fresh profile keeps Cra prohibited (no Dock icon), skips onboarding and browser windows,
+# writes Default/ and DevToolsActivePort directly into <dir> rather than <dir>/Chromium, keeps CDP target creation and
+# activation offscreen, and exits cleanly.
+fresh
+arg --headless=new
+arg --no-first-run
+arg --remote-debugging-port=0
+arg --user-data-dir=${DATA}/pw-profile
+expect-log launch: headless mode, skipping browser windows
+expect-log launch: headless mode, staying in the background
+until-log cra://debug?headlessLaunch=initial headless launch initial: headless=1 policy=prohibited onboarding=0 isOnboarding=0 windowsShown=0 appKitVisible=0 chromiumDir=pw-profile devToolsPortAtRoot=1 defaultAtRoot=1 nestedChromium=0
+debug-tool cdp targets
+expect-log debug tool cdp: connected Chrome/
+expect-log debug tool cdp: targets ok
+until-log cra://debug?headlessLaunch=after-cdp headless launch after-cdp: headless=1 policy=prohibited onboarding=0 isOnboarding=0 windowsShown=0 appKitVisible=0 chromiumDir=pw-profile devToolsPortAtRoot=1 defaultAtRoot=1 nestedChromium=0
+headless-external-launch

@@ -49,8 +49,13 @@ class FakeWorld:
         self.posts = []
         self.published = []
         self.platform = []
+        self.muted = set()  # channels where the bot may not mention roles
         self.sleeps = 0
         self.now = 0.0
+
+    def pinged(self, channel, body):
+        """Discord's mention_roles: the roles a post pinged, none where the bot lacks the permission."""
+        return [] if channel in self.muted else body["allowed_mentions"]["roles"]
 
     def request(self, method, url, body=None, headers=None):
         if url.startswith(dr.API):
@@ -60,7 +65,7 @@ class FakeWorld:
                 # A platform channel is only posted to: never read, never published.
                 assert method == "POST" and url.endswith("/messages"), url
                 self.platform.append((channel, body))
-                return 200, {"id": f"p{len(self.platform)}"}
+                return 200, {"id": f"p{len(self.platform)}", "mention_roles": self.pinged(channel, body)}
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
             if url.endswith("/crosspost"):
@@ -68,7 +73,7 @@ class FakeWorld:
                 return 200, {}
             self.posts.append(body)
             self.channel.append(body["content"])
-            return 200, {"id": f"m{len(self.posts)}"}
+            return 200, {"id": f"m{len(self.posts)}", "mention_roles": self.pinged(channel, body)}
         status = self.page.pop(0) if len(self.page) > 1 else self.page[0]
         return status, None
 
@@ -134,6 +139,18 @@ class PostTests(unittest.TestCase):
         for body in (world.posts[0], world.platform[0][1]):
             self.assertEqual(body["content"].count("<@"), 1)
             self.assertNotIn("@gtrufitt", body["content"])
+
+    def test_a_tag_that_pings_nobody_fails_the_run(self):
+        # NIK, 23 Dec 2026: 1.0.4 showed @Release Alerts and notified nobody, as the bot wasn't allowed to mention
+        # roles. Discord accepts such a post, so the run was green. Both posts still go out, then the run fails.
+        for muted in ({dr.ANNOUNCEMENTS}, {dr.MACOS}, {dr.ANNOUNCEMENTS, dr.MACOS}):
+            world = FakeWorld()
+            world.muted = muted
+            with self.assertRaises(SystemExit) as failure:
+                world.run("0.1.64")
+            self.assertEqual((len(world.posts), len(world.platform), world.published), (1, 1, ["m1"]))
+            for channel in (dr.ANNOUNCEMENTS, dr.MACOS):
+                self.assertEqual(channel in str(failure.exception), channel in muted)
 
     def test_words_in_the_notes_never_ping(self):
         world = FakeWorld(release=dict(RELEASE, body="## Hello @everyone\n\nThanks <@&1> and @gtrufitt."))

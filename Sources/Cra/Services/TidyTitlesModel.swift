@@ -35,8 +35,7 @@ enum TidyTitlesModel {
 
     static func isContextOverflow(_ error: Error) -> Bool {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), let generationError = error as? LanguageModelSession.GenerationError,
-           case .exceededContextWindowSize = generationError { return true }
+        if #available(macOS 26.0, *) { return LanguageModelFailure(error) == .contextWindow }
         #endif
         return false
     }

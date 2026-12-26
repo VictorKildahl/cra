@@ -26,7 +26,12 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
         if method == "initialize":
             return {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "cra", "version": "1"}}
         if method == "tools/list":
-            return {"tools": [{"name": "tabs_list", "description": "List the user's tabs. More."}]}
+            return {"tools": [{
+                "name": "tabs_list",
+                "description": "List the user's tabs. More.",
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+            }]}
         if method == "_cra/sessions":
             return {"content": [{"type": "text", "text": json.dumps({"sessions": [{"session": "research", "state": "kept", "connections": 0}]})}], "isError": False}
         if method == "_cra/close":
@@ -73,6 +78,10 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
                     "input": {"code": "blocked"},
                 },
             }
+        if name == "page_drag":
+            # What Cra answers when the call runs out of time (MCPProtocol.timeoutReply).
+            return {"content": [{"type": "text", "text": "Request timed out after 120 s."}], "isError": True,
+                    "structuredContent": {"error": {"code": "timed_out"}}}
         if name == "page_batch":
             return {
                 "content": [{"type": "text", "text": "Batch stopped at step 1."}],
@@ -186,6 +195,15 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert "Condition not met." in press_plain.stderr and "blocker:" in press_plain.stderr and "Sign in required" in press_plain.stderr, press_plain.stderr
     assert "wait.unmet:" in press_plain.stderr and "Done" in press_plain.stderr and "input:" not in press_plain.stderr, press_plain.stderr
 
+    # Cra's own timeout is a failure: exit 1, the words on stderr, the code in --json.
+    drag = ("page_drag", "tabId=F", "selector=#a", "targetSelector=#b")
+    late = cli(*drag)
+    assert late.returncode == 1 and not late.stdout and "timed out after 120 s" in late.stderr, late
+    late_json = cli("--json", *drag)
+    assert late_json.returncode == 1 and json.loads(late_json.stdout) == {
+        "ok": False, "code": "failed", "error": "Request timed out after 120 s.",
+        "structuredContent": {"error": {"code": "timed_out"}}}, late_json
+
     batch_args = json.dumps({"tabId": "B", "steps": [{"tool": "page_click", "arguments": {"ref": "e1"}}]})
     batch_json = cli("--json", "page_batch", batch_args)
     batch_payload = json.loads(batch_json.stdout)
@@ -270,6 +288,16 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert seen[-1][-1]["method"] == "tools/list"
     tools_json = cli("--json", "tools")
     assert json.loads(tools_json.stdout)["result"] == [{"name": "tabs_list", "description": "List the user's tabs. More."}], tools_json.stdout
+    tools_schema = cli("tools", "--schema")
+    assert tools_schema.returncode == 0 and "\n" in tools_schema.stdout, tools_schema
+    schema_list = json.loads(tools_schema.stdout)
+    assert len(schema_list) == 1 and schema_list[0]["name"] == "tabs_list", schema_list
+    assert schema_list[0]["inputSchema"]["type"] == "object" and schema_list[0]["annotations"]["readOnlyHint"] is True, schema_list
+    assert seen[-1][-1]["method"] == "tools/list"
+    tools_schema_json = cli("--json", "tools", "--schema")
+    assert tools_schema_json.returncode == 0, tools_schema_json
+    schema_envelope = json.loads(tools_schema_json.stdout)
+    assert schema_envelope["ok"] is True and schema_envelope["result"] == schema_list, schema_envelope
 
     kept = cli("--keep", "120", "tools")
     assert kept.returncode == 0 and seen[-1][0]["params"]["_meta"].get("craSessionKeep") == 120, seen[-1]
@@ -303,7 +331,7 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert version.returncode == 0 and version.stdout.startswith("cra "), version
     version_extra = cli("--version", "extra")
     assert version_extra.returncode == 2 and not version_extra.stdout and version_extra.stderr, version_extra
-    for bad_json_args in (["--json", "--bad"], ["--json", "tools", "extra"], ["--json", "--version", "extra"], ["--json", "--session"]):
+    for bad_json_args in (["--json", "--bad"], ["--json", "tools", "extra"], ["--json", "tools", "--schema", "extra"], ["--json", "--schema", "tools"], ["--json", "--version", "extra"], ["--json", "--session"]):
         bad_json = cli(*bad_json_args)
         bad_payload = json.loads(bad_json.stdout)
         assert bad_json.returncode == 2 and not bad_json.stderr and bad_payload["ok"] is False and bad_payload["code"] == "usage" and bad_payload["error"], (bad_json_args, bad_json)
@@ -402,6 +430,46 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert miss_payload["structuredContent"]["status"] == "no_socket" and miss_payload["structuredContent"]["passiveOnly"] is True, miss_payload
     assert miss_payload["structuredContent"]["summary"] and miss_payload["structuredContent"]["next"] and "live_connection" in miss_payload["structuredContent"]["notChecked"], miss_payload
     assert folder not in doc_missing_json.stdout, doc_missing_json.stdout
+
+    # Direct file/URL opening (`cra <file-or-url>` and `cra open <file-or-url>`) bypasses the MCP socket completely.
+    html_file = pathlib.Path(folder) / "calibration_dashboard.html"
+    html_file.write_text("<h1>dashboard</h1>")
+    open_log = pathlib.Path(folder) / "opened.txt"
+    seen_before_open = len(seen)
+    open_env = {**os.environ, "CRA_TEST_OPEN_LOG": str(open_log), "CRA_SESSION": "bad name", "CRA_SESSION_KEEP": "bad", "CRA_COMPACT": "1"}
+
+    direct_file = subprocess.run([binary, "--cli-at", path, str(html_file)], env=open_env, capture_output=True, timeout=5, text=True)
+    assert direct_file.returncode == 0 and direct_file.stdout == "" and direct_file.stderr == "", direct_file
+    assert open_log.read_text().splitlines() == [html_file.as_uri()], open_log.read_text()
+
+    relative_file = subprocess.run([binary, "--cli-at", path, "./calibration_dashboard.html"], cwd=folder, env=open_env, capture_output=True, timeout=5, text=True)
+    assert relative_file.returncode == 0 and relative_file.stdout == "" and relative_file.stderr == "", relative_file
+    assert open_log.read_text().splitlines() in ([html_file.as_uri()], [html_file.resolve().as_uri()]), open_log.read_text()
+
+    direct_multi_json = subprocess.run(
+        [binary, "--cli-at", path, "--json", "open", str(html_file), "https://example.com/report"],
+        env=open_env, capture_output=True, timeout=5, text=True,
+    )
+    assert direct_multi_json.returncode == 0 and direct_multi_json.stderr == "", direct_multi_json
+    opened_payload = json.loads(direct_multi_json.stdout)
+    expected_urls = [html_file.as_uri(), "https://example.com/report"]
+    assert opened_payload == {"ok": True, "result": {"opened": expected_urls}}, opened_payload
+    assert open_log.read_text().splitlines() == expected_urls, open_log.read_text()
+
+    missing_path = str(pathlib.Path(folder) / "missing.html")
+    missing_res = subprocess.run([binary, "--cli-at", path, missing_path], env=open_env, capture_output=True, timeout=5, text=True)
+    assert missing_res.returncode == 2 and not missing_res.stdout and f"File not found: {missing_path}" in missing_res.stderr, missing_res
+
+    bad_flag_res = subprocess.run([binary, "--cli-at", path, "--session", "work", str(html_file)], env=open_env, capture_output=True, timeout=5, text=True)
+    assert bad_flag_res.returncode == 2 and "apply to MCP commands" in bad_flag_res.stderr, bad_flag_res
+
+    # Without an app bundle (standalone test binary without CRA_TEST_OPEN_LOG), open fails cleanly with exit 3.
+    no_bundle = subprocess.run([binary, "--cli-at", path, str(html_file)], capture_output=True, timeout=5, text=True)
+    assert no_bundle.returncode == 3 and "app bundle" in no_bundle.stderr, no_bundle
+
+    # None of the open calls touched the MCP socket.
+    assert len(seen) == seen_before_open, seen[seen_before_open:]
+
 
     (doc_dir / "mcp.sock").write_text("not a socket")
     doc_file = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)

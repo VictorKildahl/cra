@@ -28,13 +28,68 @@ final class UpdaterWindowController: NSWindowController, NSWindowDelegate {
         w.standardWindowButton(.zoomButton)?.isEnabled = false
         super.init(window: w)
         w.delegate = self
-        w.centerOnTestScreen()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated { updater?.windowDidClose() }
+    }
+
+    /// Opens it centred over the browser window in use. One that is open already stays where it is.
+    override func showWindow(_ sender: Any?) {
+        if let w = window, !w.isVisible {
+            // The content decides the size, and until it's laid out the window has only its first guess.
+            w.contentView?.layoutSubtreeIfNeeded()
+            if let browser, let visible = browser.screen?.visibleFrame {
+                place(at: DialogPlacement.centre(w.frame.size, over: browser.frame, within: visible).origin)
+            } else {
+                w.centerOnTestScreen()
+            }
+            kept.opened(at: w.frame)
+            openedAt = kept.middle ?? .zero
+        }
+        super.showWindow(sender)
+    }
+
+    private var browser: NSWindow? {
+        guard let w = (NSApp.delegate as? AppDelegate)?.main?.window, w.isVisible else { return nil }
+        return w
+    }
+
+    private var kept = KeptMiddle()
+    private var isPlacing = false
+    private var openedAt = CGPoint.zero
+
+    private func place(at origin: CGPoint) {
+        isPlacing = true
+        window?.setFrameOrigin(origin)
+        isPlacing = false
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let w = window, !isPlacing else { return }
+            kept.moved(to: w.frame)
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let w = window, let visible = w.screen?.visibleFrame,
+                  let origin = kept.resized(to: w.frame.size, within: visible) else { return }
+            place(at: origin)
+        }
+    }
+
+    /// cra://debug?updaterPlace: `drag` moves it 60 and 40 pt as a drag would, and `read` logs "updater place <label>:
+    /// <x>,<y> from the browser window's middle, <width> wide", or "from where it opened" without a browser window.
+    func debugPlace(_ step: String, label: String) {
+        guard let w = window, w.isVisible else { CraLog.note("updater place \(label): not shown"); return }
+        if step == "drag" { w.setFrameOrigin(NSPoint(x: w.frame.minX + 60, y: w.frame.minY + 40)); return }
+        let from = browser.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) } ?? openedAt
+        let x = Int((w.frame.midX - from.x).rounded()), y = Int((w.frame.midY - from.y).rounded())
+        CraLog.note("updater place \(label): \(x),\(y) from \(browser == nil ? "where it opened" : "the browser window's middle"), \(Int(w.frame.width)) wide")
     }
 }
 
@@ -131,7 +186,8 @@ struct UpdaterWindowView: View {
     @ViewBuilder private func offer(downloaded: Bool) -> some View {
         status(downloaded ? L10n.tr("You have v\(current). Would you like to install v\(subtitle) now?")
                           : L10n.tr("You have v\(current). Would you like to download v\(subtitle) now?"))
-        UpdaterButton(title: downloaded ? L10n.tr("Install and Relaunch") : L10n.tr("Download")) { updater.installAndRelaunch() }
+        UpdaterButton(title: downloaded ? L10n.tr("Install and Relaunch")
+                                        : L10n.lookup(L10n.key("Download update action"), english: L10n.tr("Download"))) { updater.installAndRelaunch() }
         LaterButton(title: L10n.tr("Remind me Later")) { updater.dismissWindowAction() }
     }
 

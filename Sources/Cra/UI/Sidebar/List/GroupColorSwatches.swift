@@ -1,17 +1,17 @@
 import AppKit
 
 extension GroupColor {
-    /// The tone of a group's name and chevron over a dark or a light space; nil for neutral, which keeps the row's own.
-    func titleColor(dark: Bool) -> NSColor? { tones(dark: dark).title.map { NSColor(displayP3: $0) } }
+    /// The tone of a group's name and chevron over the space `colors` are of, made to read on its card there
+    /// (GroupColor.title, #1268); nil for neutral, which keeps the row's own.
+    func titleColor(on colors: SidebarColors) -> NSColor? {
+        title(dark: colors.isDark, over: colors.grounds).map { NSColor(displayP3: $0) }
+    }
 
     /// The box's fill over a dark or a light space: an open group's card, and the box a closed one gets.
     func boxFill(dark: Bool) -> NSColor {
         let t = tones(dark: dark)
         return NSColor(displayP3: t.box, alpha: t.boxAlpha)
     }
-
-    /// What VoiceOver reads for its swatch: Dia's color by name, a custom one as its hex.
-    var accessibilityName: String { isCustom ? L10n.tr("Custom color \(rawValue)") : rawValue.capitalized }
 }
 
 /// One color's swatch: Dia's at the top of a group's menu (GroupColorSwatches), or a custom color's under Recent in the
@@ -60,7 +60,7 @@ final class GroupColorSwatch: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(color.accessibilityName)
+        setAccessibilityLabel(color.title)
         if removes { setAccessibilityHelp(L10n.tr("Removes the group's color")) }
     }
 

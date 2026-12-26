@@ -144,6 +144,8 @@ cp -R "$LAYERED_OUT/"*.prefPane "$LAYERED_OUT/"*.png "$APP/Contents/Resources/ap
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
 # Cra's own text in other languages (#240): every language's file, shipped or not (shipped.txt says which).
 cp -R resources/l10n "$APP/Contents/Resources/l10n"
+# macOS asks for a permission in the words of <language>.lproj/InfoPlist.strings, which it reads itself.
+python3 -I scripts/l10n.py infoplist resources/Info.plist "$APP/Contents/Resources"
 [ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"
 cp -R resources/live-folder-plugins "$APP/Contents/Resources/live-folder-plugins"
 

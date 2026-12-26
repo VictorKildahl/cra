@@ -525,7 +525,7 @@ struct BlockListsView: View {
                 }
                 .accessibilityIdentifier("block-lists-add")
             } footer: {
-                Text(L10n.tr("Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, with their path and element-hiding rules, where Block Ads is on, and fetches each list again every day. Rules the iPhone’s blocker can’t run, like scriptlets, are left out and counted."))
+                Text(L10n.tr("Add a list to block more, like ads in your country. Cra uses hosts files, domain lists and Adblock Plus lists such as EasyList, scriptlets included, where Block Ads is on, and fetches each list again every day. Rules Cra can’t use are left out and counted."))
             }
             .settingsRow()
         }
@@ -562,7 +562,7 @@ struct BlockListsView: View {
                     } else if let list {
                         // A list with full rules (#570) says how many apply once they're read.
                         let summary = lists.rules[address].map(CustomBlocklist.summary) ?? L10n.tr("Reading the list…")
-                        Text(L10n.tr("\(summary) · Updated \(list.fetched.formatted(.relative(presentation: .named)))"))
+                        Text(L10n.tr("\(summary) · Updated \(list.fetched.formatted(.relative(presentation: .named).locale(L10n.locale)))"))
                     } else {
                         Text(L10n.tr("Fetching…"))
                     }

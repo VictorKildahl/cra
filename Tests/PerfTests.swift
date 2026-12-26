@@ -122,7 +122,8 @@ enum PerfTests {
     /// doesn't count.
     static func aHelpersArgumentsAreReadCheaply() {
         let helper = Process()
-        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Not /bin/sh: it execs /bin/bash in its first milliseconds, and the arguments can't be read during that.
+        helper.executableURL = URL(fileURLWithPath: "/bin/bash")
         helper.arguments = ["-c", "sleep 30; :", "helper"] + (0..<100).map { "--enable-features=SomeFeatureOfChromium\($0)" }
             + ["--utility-sub-type=audio.mojom.AudioService", "--type=utility"]
         do { try helper.run() } catch { expect(false, "started a process to read: \(error)"); return }
@@ -284,9 +285,8 @@ enum PerfTests {
         expect(!FileManager.default.fileExists(atPath: c.folder.path), "and nothing written")
 
         PerfRecorder.setRecording(true)
-        spin(0.6)
         let files = PerfFiles(folder: c.folder)
-        expect(FileManager.default.fileExists(atPath: files.marker.path), "turned on: a session starts")
+        expect(waitUntil { FileManager.default.fileExists(atPath: files.marker.path) }, "turned on: a session starts")
         PerfRecorder.setRecording(false)
         expect(!FileManager.default.fileExists(atPath: files.marker.path), "turned off: its marker goes")
         let before = snapshot(c.folder)
@@ -595,15 +595,18 @@ enum PerfTests {
         let idleLooks = looks - beforeIdle
         expect(idleLooks <= 1, "watchdog parks while main run loop sleeps (\(idleLooks) looks in 1.4 s)")
 
-        DispatchQueue.main.async { usleep(700_000) }
+        // The watchdog looks half a second after it wakes, later on a busy Mac: the main thread hangs until that look.
+        DispatchQueue.main.async {
+            let limit = Date().addingTimeInterval(5)
+            while hangs == 0, Date() < limit { usleep(10_000) }
+        }
         spin(0.9)
         expect(hangs >= 1, "parked watchdog wakes on pass entry and catches hangs (\(hangs))")
 
         keepWatching = true
         let beforeKept = looks
         DispatchQueue.main.async {}
-        spin(0.7)
-        expect(looks > beforeKept, "keepWatching keeps watchdog awake when slow sample is finishing (\(looks - beforeKept))")
+        expect(waitUntil { looks > beforeKept }, "keepWatching keeps watchdog awake when slow sample is finishing (\(looks - beforeKept))")
         keepWatching = false
         observer.stop()
     }

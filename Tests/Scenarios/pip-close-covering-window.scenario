@@ -1,0 +1,30 @@
+# promise: #2530
+# A window opens over all of the one playing a video, which goes to Picture in Picture; closing that window brings the
+# video home. macOS gave the keyboard to the Picture in Picture window, which never takes it (#262): no window had it,
+# the video stayed out and its page stayed black until another tab was picked.
+# Needs the screen: a background test copy has no key window.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=800x600
+cra://open?url=${ORIGIN}/sound-video.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?activate=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+wait 3
+cra://debug?windowAtEdge=right
+cra://action/newWindow
+wait 1
+cra://debug?windowSize=1500x1000
+cra://debug?windowAtEdge=right
+expect-log enters Picture in Picture
+wait 1
+
+cra://action/closeWindow
+expect-log leaves Picture in Picture
+cra://debug?keyWindow=closed
+expect-log key window closed: main active=1 in=w0

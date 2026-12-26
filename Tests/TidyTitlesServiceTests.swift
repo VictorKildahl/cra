@@ -506,18 +506,22 @@ enum TidyTitlesServiceTests {
                 })
             expect(bounded?.filtered == "Bounded", "bounded input reaches the production response boundary")
 
-            for kind in ["overflow", "generic", "lookalike", "cancelled"] {
+            var errors: [(kind: String, error: Error, attempts: Int)] = [
+                ("overflow", LanguageModelSession.GenerationError.exceededContextWindowSize(.init(debugDescription: "forced overflow")), 2),
+                ("generic", CocoaError(.featureUnsupported), 1),
+                ("lookalike", NSError(domain: "exceededContextWindowSize", code: 1), 1),
+                ("cancelled", CancellationError(), 1)]
+            if #available(macOS 27.0, *) {
+                errors.append(("macOS 27 overflow", LanguageModelError.contextSizeExceeded(
+                    .init(contextSize: 4_096, tokenCount: 5_000, debugDescription: "forced overflow")), 2))
+            }
+            for (kind, error, attempts) in errors {
                 var calls = 0
                 let answer = await TidyTitlesService.ask(title: "Source", url: "https://example.org", language: "English", respond: { _, _, _ in
                     calls += 1
-                    switch kind {
-                    case "overflow": throw LanguageModelSession.GenerationError.exceededContextWindowSize(.init(debugDescription: "forced overflow"))
-                    case "cancelled": throw CancellationError()
-                    case "lookalike": throw NSError(domain: "exceededContextWindowSize", code: 1)
-                    default: throw CocoaError(.featureUnsupported)
-                    }
+                    throw error
                 })
-                expect(answer == nil && calls == (kind == "overflow" ? 2 : 1),
+                expect(answer == nil && calls == attempts,
                        "\(kind) failure stops after the exact permitted number of attempts")
             }
 

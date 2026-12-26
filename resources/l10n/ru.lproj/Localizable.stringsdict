@@ -762,5 +762,25 @@
 			<string>Сейчас выгружено %lld вкладок.</string>
 		</dict>
 	</dict>
+	<key>%lld routes set.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Настроено %lld правила.</string>
+			<key>many</key>
+			<string>Настроено %lld правил.</string>
+			<key>one</key>
+			<string>Настроено %lld правило.</string>
+			<key>other</key>
+			<string>Настроено %lld правил.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

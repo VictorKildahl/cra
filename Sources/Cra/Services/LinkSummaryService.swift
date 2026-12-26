@@ -135,8 +135,11 @@ final class LinkSummaryService {
 
     /// Image failure leaves the summary usable; the parent retains ownership until completion.
     private static func image(_ url: URL, httpsOnly: Bool) async -> NSImage? {
-        guard let data = await LinkSummaryImageFetch().load(url, httpsOnly: httpsOnly),
-              let image = NSImage(data: data), image.size.width > 0 else { return nil }
+        guard let data = await LinkSummaryImageFetch().load(url, httpsOnly: httpsOnly) else { return nil }
+        if let small = await Task.detached(priority: .userInitiated, operation: { LinkSummaryImageFetch.downsampled(data) }).value {
+            return NSImage(cgImage: small, size: .zero)
+        }
+        guard let image = NSImage(data: data), image.size.width > 0 else { return nil }
         return image
     }
 
@@ -238,8 +241,7 @@ final class LinkSummaryService {
 
     private static func isContextOverflow(_ error: Error) -> Bool {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), let error = error as? LanguageModelSession.GenerationError,
-           case .exceededContextWindowSize = error { return true }
+        if #available(macOS 26.0, *) { return LanguageModelFailure(error) == .contextWindow }
         #endif
         return false
     }
@@ -291,7 +293,7 @@ enum LinkSummaryModel {
             }
             guard LinkSummaryPrompt.fitsContext(inputTokens: tokens, contextSize: size) else { throw overflow() }
         }
-        // Earlier systems have no token API: the model's own exceededContextWindowSize starts the
+        // Earlier systems have no token API: the model's own context overflow starts the
         // compact retry instead.
         try Task.checkCancellation()
         return try await (stream ?? generate)(session, prompt, LinkSummaryPrompt.responseTokenLimit, partial)

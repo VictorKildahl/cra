@@ -49,6 +49,11 @@ class FakeWorld:
         self.posts = []
         self.published = []
         self.platform = []
+        self.muted = set()  # channels where the bot may not mention roles
+
+    def pinged(self, channel, body):
+        """Discord's mention_roles: the roles a post pinged, none where the bot lacks the permission."""
+        return [] if channel in self.muted else body["allowed_mentions"]["roles"]
 
     def request(self, method, url, body=None, headers=None):
         if url.startswith(dr.API):
@@ -58,7 +63,7 @@ class FakeWorld:
                 # A platform channel is only posted to: never read, never published.
                 assert method == "POST" and url.endswith("/messages"), url
                 self.platform.append((channel, body))
-                return 200, {"id": f"p{len(self.platform)}"}
+                return 200, {"id": f"p{len(self.platform)}", "mention_roles": self.pinged(channel, body)}
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
             if url.endswith("/crosspost"):
@@ -66,7 +71,7 @@ class FakeWorld:
                 return 200, {}
             self.posts.append(body)
             self.channel.append(body["content"])
-            return 200, {"id": f"m{len(self.posts)}"}
+            return 200, {"id": f"m{len(self.posts)}", "mention_roles": self.pinged(channel, body)}
         assert url == dr.IOS_LOOKUP, url
         return self.lookup
 

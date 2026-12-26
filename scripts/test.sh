@@ -136,6 +136,7 @@ if [ "${1:-}" != core ]; then
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Arc glass" scripts/test-arc-glass.sh
   suite "Tidy title layout" scripts/test-tidy-title-layout.sh
+  suite "Responsive tab titles" scripts/test-responsive-titles.sh
   suite "Tidy title requests" scripts/test-tidy-titles.sh
   suite "Tidy title model" scripts/test-tidy-titles-model.sh
   suite "Tidy group names" scripts/test-tidy-group-names.sh
@@ -146,6 +147,7 @@ if [ "${1:-}" != core ]; then
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Sidebar blur layer (#2459)" scripts/test-behind-window-capture.sh
   suite "Theme noise" scripts/test-theme-noise.sh
+  suite "Drawn window shadow" scripts/test-drawn-window-shadow.sh
   suite "Chromium window corners" scripts/test-chromium-window-corners.sh
   suite "Tooltip cover (#770)" scripts/test-tooltip-cover.sh
   suite "Picture in Picture corners" scripts/test-pip-corners.sh
@@ -155,10 +157,12 @@ if [ "${1:-}" != core ]; then
   suite "Key bindings" scripts/test-key-bindings.sh
   suite "Perf recorder" scripts/test-perf.sh
   suite "MCP transport" scripts/test-mcp-transport.sh
+  suite "MCP input cleanup" scripts/test-mcp-input.sh
   suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
   suite "MCP REPL host" scripts/test-mcp-repl-host.sh
+  suite "MCP handoff service" scripts/test-mcp-handoff.sh
   suite "Agent cursor leaves with its tab (#2213)" scripts/test-agent-cursor.sh
   suite "Release download" python3 Tests/test_release_download.py
   suite "Sponsors" python3 Tests/test_sponsors.py

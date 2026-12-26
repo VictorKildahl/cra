@@ -114,6 +114,12 @@ final class LittleShellView: NSView {
         }
     }
     /// ⌥⌘N's card (#337): no page, Little Arc's own background where the bar doesn't reach.
+    func showCard(dark: Bool) {
+        cardBackground.colors = dark ? [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
+            : [NSColor(LittleChromeTones.lightStripLeft).cgColor, NSColor(LittleChromeTones.lightStripRight).cgColor]
+        isCard = true
+    }
+
     var isCard = false {
         didSet {
             cardBackground.isHidden = !isCard
@@ -131,7 +137,6 @@ final class LittleShellView: NSView {
         wantsLayer = true
         layer?.backgroundColor = stripColor.cgColor
         // Top left to bottom right (the layer's y runs up).
-        cardBackground.colors = [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
         cardBackground.startPoint = CGPoint(x: 0, y: 1)
         cardBackground.endPoint = CGPoint(x: 1, y: 0)
         cardBackground.isHidden = true
@@ -366,6 +371,9 @@ struct BrowserWindowsBehind {
         }
     }
 
+    /// Their window numbers, for LittleWindowRaise.comesBackWithoutLink.
+    var numbers: [Int] { pairs.map(\.window.windowNumber) }
+
     /// Their classes, back to front, for cra.log.
     var names: String { pairs.map { String(describing: type(of: $0.window)) }.joined(separator: ",") }
 
@@ -519,6 +527,7 @@ final class LittleWindow: NSPanel {
     /// A non-activating panel takes clicks without bringing Cra forward; a window brings it. Also once it is an ordinary
     /// panel on a desktop (#581): a click comes the same way as before then (#641).
     override func sendEvent(_ event: NSEvent) {
+        tellKeyIfMismatched(before: event)
         if event.type == .keyDown, AgentPill.isTakeOverKey(event),
            (windowController as? LittleWindowController)?.takeOverHandoff() == true { return }
         if styleMask.contains(.nonactivatingPanel) || styleMask.contains(.titled), !NSApp.isActive,

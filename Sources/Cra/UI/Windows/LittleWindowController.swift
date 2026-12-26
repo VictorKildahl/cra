@@ -96,7 +96,7 @@ enum LittleMetrics {
     static let minSize = NSSize(width: 480, height: 360)
 }
 
-/// The Little Window's fixed colours: its tips, toast and ⌥⌘N's card, and the padlock. The strip and the
+/// The Little Window's fixed colours: its tips, toast and dark ⌥⌘N card, and the padlock. The strip and the
 /// "Open in" menu take theirs from the page and the Mac's appearance (CraCore LittleChromeTones).
 enum LittlePalette {
     /// The open padlock for an http page (Arc's `hasInsecureContext`): orange on a pale orange wash.
@@ -341,8 +341,14 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// 490 × 329 pt at the top right of the screen, with no strip, traffic lights or page. A row that
     /// opens a page turns it into the full window (`expandCard`); anything else that closes the bar
     /// fades it out (`dismissCard`).
-    private(set) var isCard = false
+    var isCard: Bool { shell.isCard }
     var cardFading = false
+
+    /// The card and the page it opens keep the strip's opening appearance (#1178).
+    private var pageAppearance: NSAppearance? {
+        NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
+    }
+
     /// The size the window takes when the card opens a page: the one the user left it at, or the default.
     private let openSize: NSSize
     /// The size Cra last gave the window, or the last one remembered, and the displays then (LittleWindowPlacement.remembers).
@@ -418,7 +424,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.title = L10n.tr("Little Window")
-        window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = LittlePalette.barNS
         window.contentView = shell
         // Tab (with Full Keyboard Access) reaches a Peek's bar buttons as they are now (ToolbarKeyboard).
@@ -485,6 +490,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             // host has no URL yet but is a page.
             if let url, url.isEmpty || url == "about:blank", adoptedBrowser == nil { enterCard() } else { placeWindow() }
         }
+        window.appearance = isPeek ? NSAppearance(named: .darkAqua) : pageAppearance
         if let handoff {
             let presentation = MCPHandoffBanner.presentation(
                 agentName: handoff.agentName,
@@ -493,7 +499,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 waiterState: handoff.waiterState
             )
             let banner = LittleHandoffBannerView(presentation: presentation)
-            banner.appearance = NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
+            banner.appearance = pageAppearance
             banner.onReturn = { [weak self] in self?.returnHandoffToAgent() }
             shell.handoffBanner = banner
         }
@@ -914,8 +920,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     private func enterCard() {
         guard let window else { return }
-        isCard = true
-        shell.isCard = true
+        shell.showCard(dark: state.openedDark)
         shell.hidesBar = true
         for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(type)?.isHidden = true }
         // Arc's card isn't resized; its edges would offer it.
@@ -929,7 +934,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// the page.
     func expandCard() {
         guard isCard, let window else { return }
-        isCard = false
         commandHost.card = nil
         commandPanel.appearance = nil
         shell.isCard = false
@@ -1165,7 +1169,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         let fullscreen = pageFullscreen
         // The page arrives styled: the tab keeps what was put on it rather than running its boost's script again.
         destination.browsers.adopt(page, for: tab, style: pageStyle)
-        ExtensionActions.shared.watchVideoFrames(in: page)
         // What it asked for and nobody answered, its tab asks, once the move is done (as BrowserManager.handOffPermissions).
         if !asked.isEmpty {
             DispatchQueue.main.async {

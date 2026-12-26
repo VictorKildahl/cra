@@ -178,8 +178,9 @@ public enum LiveFolderAlert: Equatable {
 }
 
 extension LiveFolderData {
-    /// The row's warning, if any: a failed refresh beats a partial sign-in.
+    /// The row's warning, if any, in Cra's language: a failed refresh beats a partial sign-in.
     public var alert: LiveFolderAlert? {
+        let plugin = plugin?.localized
         if lastError == .notSignedIn, let plugin, let warning = plugin.signInWarning {
             return .signIn(help: warning, url: plugin.signIn?.url)
         }

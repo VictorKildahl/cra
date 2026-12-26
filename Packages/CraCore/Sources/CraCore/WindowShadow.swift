@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Whether a browser window casts the system shadow. Arc's windows do, and so do Cra's, unless Settings ▸ Advanced ▸
 /// Power saving mode is on: then a see-through (vibrant) window drops it. With the shadow, macOS kept redrawing an idle
@@ -12,15 +13,17 @@ public enum WindowShadow {
     /// several times busier than with no shadow, an opaque window, or the shadow drawn once in a window of its own
     /// (12 Dec 2026). So a see-through window's shadow is drawn once (`DrawnShadowLook`), under it, and
     /// looks the same; an opaque window keeps the system's, which costs nothing. In full screen there is none to draw, and
-    /// while the user drags its size the system's follows every frame where a drawn one would trail by one.
+    /// while the user drags its size the system's follows every frame where a drawn one would trail by one. The same goes
+    /// for `inDock`, from the window starting for the Dock until it has landed again: macOS moves its own shadow with the
+    /// window, where the drawn one stood at full size before the window came out of the Dock (#2673).
     public enum Kind: String, Sendable {
         case none, system, drawn
     }
 
-    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false,
+    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false, inDock: Bool = false,
                             macOSMajor: Int = 26, macOSMinor: Int = 0) -> Kind {
         guard casts(seeThrough: seeThrough, powerSaving: powerSaving) else { return .none }
-        return seeThrough && !fullScreen && !liveResize && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
+        return seeThrough && !fullScreen && !liveResize && !inDock && drawsShadow(macOSMajor: macOSMajor, macOSMinor: macOSMinor)
             ? .drawn : .system
     }
 
@@ -34,10 +37,42 @@ public enum WindowShadow {
     }
 }
 
+/// A window's way to the Dock and back, during which it has the system's shadow (WindowShadow.kind's `inDock`, #2673).
+/// macOS 26.7 says a window is back once it has landed (measured, 24 Dec 2026). On macOS 27.3 the drawn shadow stood there
+/// from the first frame of the way out, about 0.5 s before the window landed (ikoshura's recording), so it seems to say so
+/// as the window starts. Whichever it is, the window counts as in the Dock for `settle` longer.
+public struct WindowDockTrip: Equatable, Sendable {
+    /// Twice the way out of the Dock.
+    public static let settle: TimeInterval = 1
+
+    private enum Place: Equatable, Sendable {
+        case home, dock
+        /// Out of the Dock, says macOS, since this time.
+        case back(TimeInterval)
+    }
+
+    private var place = Place.home
+
+    public init() {}
+
+    public mutating func willMinimize() { place = .dock }
+    public mutating func didDeminimize(at now: TimeInterval) { place = .back(now) }
+
+    public func inDock(at now: TimeInterval) -> Bool {
+        switch place {
+        case .home: false
+        case .dock: true
+        case .back(let since): now < since + Self.settle
+        }
+    }
+}
+
 /// The light line just inside a window's edge, which macOS draws as part of the system shadow (#1881). A window with the
 /// drawn shadow or none has to draw it itself, else its edge melts into a dark window or desktop behind it. Measured on a
 /// plain titled window at 2x on macOS 26 (screencapture -l, the edge's first pixels against the body): 1 pt of white at 20 %
 /// in Dark (67 over a body of 20), 18 % while the window is not key (62), and 1 px of white at 10 % in Light (237 over 235).
+/// macOS 27 draws it half as bright: 10 % in Dark (53 over 30) and 8 % while not key (48 over 30), still 1 pt wide (TextEdit
+/// at 2x on 27.3.1, ikoshura's captures, #2673). Light was not measured there and keeps macOS 26's.
 public struct WindowRim: Equatable, Sendable {
     /// How opaque the white is.
     public var white: Double
@@ -49,8 +84,10 @@ public struct WindowRim: Equatable, Sendable {
         self.width = width
     }
 
-    public static func look(dark: Bool, active: Bool) -> WindowRim {
-        dark ? WindowRim(white: active ? 0.2 : 0.18, width: 1) : WindowRim(white: 0.1, width: 0.5)
+    public static func look(dark: Bool, active: Bool, macOSMajor: Int = 26) -> WindowRim {
+        guard dark else { return WindowRim(white: 0.1, width: 0.5) }
+        if macOSMajor >= 27 { return WindowRim(white: active ? 0.1 : 0.08, width: 1) }
+        return WindowRim(white: active ? 0.2 : 0.18, width: 1)
     }
 
     /// Whether Cra draws it: wherever the system's shadow, which brings its own, is not on the window. Full screen has
@@ -58,32 +95,31 @@ public struct WindowRim: Equatable, Sendable {
     public static func drawn(kind: WindowShadow.Kind, fullScreen: Bool) -> Bool { kind != .system && !fullScreen }
 }
 
-/// The system window shadow of macOS 26, drawn once: a CoreGraphics shadow of the window's shape and a thin dark ring at
-/// its edge, outside the shape only. Fitted to the system's shadow of a Cra window and of a plain titled window
-/// (screencapture -l, alpha 2 px from the edge outward at the middle of each side): within 1.2 % alpha, 0.4 % on
-/// average, for the active window and 0.8 % for the inactive one. All lengths in points.
+/// The system shadow, drawn once. Blur, drop and reach in points, measured on macOS 26.
 public struct DrawnShadowLook: Equatable, Sendable {
     /// CoreGraphics' shadow blur.
     public var blur: Double
     /// How far the shadow falls below the window.
     public var drop: Double
     public var opacity: Double
-    /// The dark line round the window, as the system draws it.
+    /// One device pixel outside the window, with a faint second pixel on Retina.
     public var ringOpacity: Double
-    public var ringWidth: Double
+    public var feather = 0.0
+    public enum Corner: Equatable, Sendable { case plain, blended, solid }
+    public var corner: Corner = .blended
+    public static let cornerBlend = 0.65
     /// How far the shadow reaches past each side, as the system's does (what screencapture -l adds to the window).
     public var left: Double
     public var right: Double
     public var top: Double
     public var bottom: Double
 
-    public init(blur: Double, drop: Double, opacity: Double, ringOpacity: Double, ringWidth: Double,
+    public init(blur: Double, drop: Double, opacity: Double, ringOpacity: Double,
                 left: Double, right: Double, top: Double, bottom: Double) {
         self.blur = blur
         self.drop = drop
         self.opacity = opacity
         self.ringOpacity = ringOpacity
-        self.ringWidth = ringWidth
         self.left = left
         self.right = right
         self.top = top
@@ -91,13 +127,30 @@ public struct DrawnShadowLook: Equatable, Sendable {
     }
 
     /// The key window's.
-    public static let active = DrawnShadowLook(blur: 43, drop: 18, opacity: 0.71, ringOpacity: 0.9, ringWidth: 0.625,
+    public static let active = DrawnShadowLook(blur: 43, drop: 18, opacity: 0.71, ringOpacity: 0.93,
                                                left: 56, right: 56, top: 38, bottom: 74)
     /// Any other window's.
-    public static let inactive = DrawnShadowLook(blur: 26, drop: 8, opacity: 0.45, ringOpacity: 0.85, ringWidth: 0.5,
+    public static let inactive = DrawnShadowLook(blur: 26, drop: 8, opacity: 0.45, ringOpacity: 0.83,
                                                  left: 34, right: 34, top: 26, bottom: 42)
 
-    public static func look(active: Bool) -> DrawnShadowLook { active ? .active : .inactive }
+    /// Fitted to the alpha outside a titled AppKit window at 1× and 2× on macOS 27.3.1,
+    /// key and non-key. The key outline matches the native edge after compositing over the blur
+    /// and Retina feather. In Dark the edge covers more of a corner than a straight side.
+    public static func look(active: Bool, dark: Bool = true, scale: Double = 1) -> DrawnShadowLook {
+        var look: Self = active ? .active : .inactive
+        if !dark {
+            look.opacity = active ? 0.40 : 0.22
+            look.ringOpacity = scale > 1 ? 0.20 : (active ? 39.0 / 255 : 0.15)
+            look.corner = .plain
+        } else if active && scale > 1 {
+            look.ringOpacity = 236.0 / 255
+        } else if active && scale == 1 {
+            // The key window's one-pixel outline stays solid under the antialiased edge.
+            look.corner = .solid
+        }
+        if scale > 1 { look.feather = dark ? 0.02 : 0.025 }
+        return look
+    }
 
     /// The shadow window's frame for a window's, in AppKit's screen coordinates (y up).
     public func frame(around window: CGRect) -> CGRect {

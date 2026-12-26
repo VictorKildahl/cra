@@ -41,13 +41,15 @@ extension MainWindowController {
     /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
     /// A see-through window's shadow is drawn once under it (DrawnWindowShadow) instead of by macOS, which redraws it on
-    /// every change on screen; during a live resize and in full screen it is the system's, which follows every frame.
+    /// every change on screen; during a live resize, in full screen and on the way to and from the Dock (#2673) it is the
+    /// system's, which follows every frame.
     func refreshShadow() {
         guard let w = window else { return }
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
                                                          batteryLevel: PowerSource.shared.batteryLevel)
         let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
                                      fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize,
+                                     inDock: dockTrip.inDock(at: CACurrentMediaTime()),
                                      macOSMajor: DrawnWindowShadow.macOS.major, macOSMinor: DrawnWindowShadow.macOS.minor)
         // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
         if isTornDown { drawnShadow?.hide(); return }
@@ -122,8 +124,8 @@ extension MainWindowController {
             NowPlayingIslandCardView.densityChanged()
             SidebarURLPill.densityChanged()
         }
-        // Its extensions belong to the space's profile.
-        if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
+        // It is its tab's: ⌃Tab left it open over the new tab (#2565). Its extensions belong to the space's profile.
+        if siteControlCenter.isShown, siteControlCenterOrigin?.stays(space: space.id, tab: selectedTabID) != true { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
         // Before the theme: a switch to another tab shows its colour in the same frame, not the last tab's (#84).
@@ -635,7 +637,7 @@ extension MainWindowController {
         }
         // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
         func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
-        for item in flat(menu) where item.title == "Single Sign-On" {
+        for item in flat(menu) where item.title == L10n.lookup("Single Sign-On") {
             if let requests = item.menu { CraLog.note("\(kind) \(label) requests: \(Self.menuReadout(requests))") }
             CraLog.note("\(kind) \(label) \(item.title): " + item.submenu!.items.map { $0.isSeparatorItem ? "──" : $0.title + ($0.state == .on ? " ✓" : "") }
                 .joined(separator: "|"))

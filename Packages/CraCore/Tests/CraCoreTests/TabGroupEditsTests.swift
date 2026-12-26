@@ -4,6 +4,26 @@ import Testing
 
 /// Open folders on cards: what a move does to a group, and the groups a person makes from a tab's menu.
 struct TabGroupEditsTests {
+    @Test func contextualFolderActionsUseTheirOwnTranslations() {
+        let french = L10nCatalog(language: "fr", strings: ["Share Folder…": "Partager le dossier…",
+                                                            "Create Group": "Créer un groupe",
+                                                            "Export “%@” into Folder": "Exporter « %@ » dans un dossier"])
+        L10n.using(french) {
+            #expect(TabGroupEdits.shareRow(cards: false) == "Partager le dossier…")
+            #expect(TabGroupEdits.createFolderHelp(cards: true) == "Créer un groupe")
+            #expect(TabGroupEdits.createFolderHelp(cards: false) == "Create Folder")
+            #expect(TabGroupEdits.exportRow(cards: false, space: "Travail") == "Exporter « Travail » dans un dossier")
+            #expect(TabGroupEdits.exportRow(cards: true, space: "Travail") == "Export “Travail” into Group")
+        }
+        // A language that has only the old sentence and its word keeps them.
+        let older = L10nCatalog(language: "xx", strings: ["Share %@…": "Teile %@ …", "Create %@": "%@ anlegen", "Export “%@” into %@": "„%@“ nach %@", "Folder": "Ordner", "Group": "Gruppe"])
+        L10n.using(older) {
+            #expect(TabGroupEdits.shareRow(cards: false) == "Teile Ordner …")
+            #expect(TabGroupEdits.createFolderHelp(cards: true) == "Gruppe anlegen")
+            #expect(TabGroupEdits.exportRow(cards: false, space: "Büro") == "„Büro“ nach Ordner")
+        }
+    }
+
     let space = UUID()
 
     func lookup(_ all: [SidebarItem]) -> (UUID) -> SidebarItem? {
@@ -773,6 +793,22 @@ struct TabGroupEditsTests {
                 && ![TabCustomIcon.emojiPrefix, TabCustomIcon.symbolPrefix].contains { picture.hasPrefix($0) }, "and a picture's")
     }
 
+    /// The copy of a group an extension made, and of one inside it, is the person's: it shows no extension's icon (GroupIcon).
+    @Test func aCopyOfAnExtensionsGroupIsNotTheExtensions() throws {
+        var today = SidebarItem.container(.today(spaceID: space))
+        var claude = SidebarItem.folder("Claude", parent: today.id)
+        claude.groupMaker = "claude"
+        var inner = SidebarItem.folder("Agent", parent: claude.id)
+        inner.groupMaker = "claude"
+        let tab = SidebarItem.tab("https://a.example", parent: inner.id)
+        inner.children = [tab.id]
+        claude.children = [inner.id]
+        today.children = [claude.id]
+        let copy = try #require(TabGroupEdits.duplicate(claude.id, item: lookup([today, claude, inner, tab]), opener: nil,
+                                                        now: Date(timeIntervalSince1970: 0)))
+        #expect(copy.items.count == 3 && copy.items.allSatisfy { $0.groupMaker == nil })
+    }
+
     /// A grid split's column and row sizes (`SplitData.grid`) go with its copy, as its orientation and widths do, so the
     /// copy's grid is drawn at the same sizes, as Duplicate on the split itself leaves it (SidebarStore.duplicateSplit).
     @Test func duplicateKeepsAGridSplitsSizes() throws {
@@ -850,6 +886,46 @@ struct TabGroupEditsTests {
     @Test func newTabInGroupIsOfferedWithCardsOnOrOff() {
         #expect(TabGroupEdits.offers(action: "newTabInGroup", cards: true))
         #expect(TabGroupEdits.offers(action: "newTabInGroup", cards: false))
+    }
+
+    /// File ▸ Close Group closes the innermost group around the open tab, a split's group for a pane, a Tidy Tabs or ⌘-click
+    /// group too, where the group's own menu says Close. None where it would delete what is pinned (a pinned group, one
+    /// inside it, a live folder), none for a loose tab, and none with cards off.
+    @Test func closeGroupClosesTheOpenTabsInnermostGroup() {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var favorites = SidebarItem.container(.favorites(spaceID: space))
+        var trip = SidebarItem.folder("Trip", parent: today.id), museums = SidebarItem.folder("Museums", parent: trip.id)
+        var split = SidebarItem.split(parent: museums.id), looseSplit = SidebarItem.split(parent: today.id)
+        var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
+        var work = SidebarItem.folder("Work", parent: pinned.id), inner = SidebarItem.folder("Inner", parent: work.id)
+        var live = SidebarItem.folder("Pull Requests", parent: pinned.id), kept = SidebarItem.folder("Kept", parent: favorites.id)
+        live.liveFolder = LiveFolderData()
+        func tab(_ name: String, in parent: UUID) -> SidebarItem { .tab("https://\(name).example", parent: parent) }
+        let hotel = tab("hotel", in: trip.id), pane = tab("pane", in: split.id), loosePane = tab("lp", in: looseSplit.id)
+        let read = tab("read", in: tidy.id), loose = tab("loose", in: today.id), w = tab("w", in: work.id), i = tab("i", in: inner.id)
+        let pr = tab("pr", in: live.id), pin = tab("pin", in: pinned.id), k = tab("k", in: kept.id)
+        split.children = [pane.id]
+        museums.children = [split.id]
+        trip.children = [hotel.id, museums.id]
+        looseSplit.children = [loosePane.id]
+        tidy.children = [read.id]
+        today.children = [tidy.id, trip.id, looseSplit.id, loose.id]
+        inner.children = [i.id]
+        work.children = [w.id, inner.id]
+        live.children = [pr.id]
+        pinned.children = [work.id, live.id, pin.id]
+        kept.children = [k.id]
+        favorites.children = [kept.id]
+        let all = lookup([favorites, pinned, today, trip, museums, split, looseSplit, tidy, work, inner, live, kept,
+                          hotel, pane, loosePane, read, loose, w, i, pr, pin, k])
+        func closes(_ tab: SidebarItem, cards: Bool = true) -> UUID? { TabGroupEdits.groupToClose(with: tab.id, cards: cards, item: all) }
+        #expect(closes(hotel) == trip.id)
+        #expect(closes(pane) == museums.id, "the innermost group, and not Trip around it")
+        #expect(closes(read) == tidy.id)
+        for tab in [w, i, pr, pin, k] { #expect(closes(tab) == nil, "nothing above the line goes") }
+        for tab in [loose, loosePane, trip] { #expect(closes(tab) == nil) }
+        for tab in [hotel, pane, read, w] { #expect(closes(tab, cards: false) == nil) }
+        #expect(TabGroupEdits.offers(action: "closeGroup", cards: true) && !TabGroupEdits.offers(action: "closeGroup", cards: false))
     }
 
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where

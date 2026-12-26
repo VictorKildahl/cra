@@ -232,7 +232,7 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     }
 
     /// The scripts every page of this tab starts with. WebKit removes user scripts only all at once, so a change to
-    /// Dark Websites puts them all back.
+    /// one puts them all back.
     private func installScripts() {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
@@ -244,11 +244,16 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         if cookieBannerStylesheet {
             controller.addUserScript(WKUserScript(source: MobileCookieBanners.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
+        if let scriptletScript {
+            controller.addUserScript(WKUserScript(source: scriptletScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
     }
 
     /// Whether this tab's pages get the cookie banners' stylesheet (`MobileCookieBanners`): set with the block lists for
     /// each page the tab goes to, before it starts.
     private var cookieBannerStylesheet = false
+    /// The added block lists' scriptlets (#2641), set the same way.
+    private var scriptletScript: String?
 
     func load(_ address: String) {
         guard let url = URL(string: address) else { return }
@@ -268,10 +273,22 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         let options = unblockedSite == nil ? siteOptions(url?.host) : nil
         ContentBlocker.shared.apply(options, to: webView.configuration.userContentController)
         // Hidden banners whose page stays locked get scrolling back (#1466).
-        if MobileCookieBanners.addsStylesheet(options) != cookieBannerStylesheet {
-            cookieBannerStylesheet.toggle()
+        let stylesheet = MobileCookieBanners.addsStylesheet(options)
+        let scriptlets = ContentBlocker.shared.scriptletScript(for: options)
+        if stylesheet != cookieBannerStylesheet || scriptlets != scriptletScript {
+            cookieBannerStylesheet = stylesheet
+            scriptletScript = scriptlets
             installScripts()
         }
+    }
+
+    /// Hides what the added block lists find by its text or surroundings (#2641) on the page that just committed, now
+    /// and as it changes.
+    private func runProceduralHiding() {
+        let host = webView.url?.host
+        let options = unblockedSite == nil ? siteOptions(host) : nil
+        guard let script = ContentBlocker.shared.proceduralScript(for: host, with: options) else { return }
+        webView.evaluateJavaScript(script, in: nil, in: PageRuleScripts.world)
     }
 
     /// Reports the address of every request that fails, from every frame. Requests stopped by a
@@ -525,6 +542,7 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         blockedCount = 0
         countedHosts = []
         isTranslated = false
+        runProceduralHiding()
         changed()
         answerRefusalShownAsBlank(requested: requestedURL)
     }
@@ -679,8 +697,9 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
             delegate?.webPageDidReachTop(self)
         }
         // A downward drag at the top moves the page's frame, not its content: the scroll view's
-        // own downward movement is gathered, and its content is pinned back at the top.
-        if scrollView.isTracking, isPulling || offset < -0.5 {
+        // own downward movement is gathered, and its content is pinned back at the top. Only while a finger drags: with
+        // fingers down after a pinch took the drag away, no release would come to end the pull (#2652).
+        if scrollView.isTracking, scrollView.isDragging, isPulling || offset < -0.5 {
             if !isPulling {
                 // The pull begins where the page reaches its top, so an earlier scroll up the
                 // page does not have to be retraced, and the overshoot that brought it there

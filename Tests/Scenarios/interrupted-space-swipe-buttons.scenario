@@ -1,0 +1,38 @@
+# After a sideways swipe that lost its last event the strip ignored right and middle clicks too, so no menu opened and no
+# tab closed. Either press now brings it home as a left one does (favorite-interrupted-space-swipe). One that finds
+# another item under the pointer does only that: a middle press's release then closes nothing.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"autoArchiveEnabled":false}
+cra://debug?windowSize=1280x800
+cra://debug?sidebarWidth=180
+cra://open?url=${PAGE}?n=favorite
+expect-log n=favorite HTTP
+cra://action/favoriteTab
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+cra://debug?selectTab=n=favorite
+until-log cra://debug?selectedTab=start selected tab start: \S*\?n=favorite$
+until-log cra://debug?hitAt=148,110 hit at 148,110: FavoriteTileView
+
+# Right: the tile is pulled out from under the pointer, so the press brings it back and opens no menu.
+cra://debug?newSpacePull=60
+cra://debug?hitAt=149,110
+expect-log hit at 149,110: FlippedView
+cra://debug?clickAt=150,110&button=right
+until-log cra://debug?hitAt=151,110 hit at 151,110: FavoriteTileView
+
+# Middle, the same pull: the tile is back under the pointer by the release, which must not close it.
+cra://debug?newSpacePull=60
+cra://debug?hitAt=152,110
+expect-log hit at 152,110: FlippedView
+cra://debug?clickAt=150,110&button=middle
+until-log cra://debug?hitAt=153,110 hit at 153,110: FavoriteTileView
+wait 0.5
+cra://debug?selectedTab=kept
+expect-log selected tab kept: \S*\?n=favorite$
+
+# Middle, a fraction of a point out: the tile is still under the pointer, and the click closes it.
+cra://debug?newSpacePull=0.6
+cra://debug?clickAt=40,110&button=middle
+until-log cra://debug?selectedTab=closed selected tab closed: \S*\?n=today$
+reject-log space creation opens

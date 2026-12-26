@@ -110,9 +110,9 @@ extension LittleWindowController {
             next.takeKeyboard()
             return
         }
-        guard let pid = focusReturn.target(closingKeyWindow: close.closingKeyWindow, craActive: close.craActive, movedToTab: movedToTab,
-                                           littleWindowsLeft: next != nil),
-              let other = NSRunningApplication(processIdentifier: pid), !other.isTerminated else { return }
+        guard let id = focusReturn.target(closingKeyWindow: close.closingKeyWindow, craActive: close.craActive, movedToTab: movedToTab,
+                                          littleWindowsLeft: next != nil),
+              let other = app.appToReturnTo(id) else { return }
         CraLog.note("Little Window closed: the app it was opened over comes forward (#430)")
         // Cra is still the active app for a moment, or about to become it (the close button clicked while that app
         // was in front): with this window gone, AppKit gave the keyboard to the browser window then, which came
@@ -287,6 +287,8 @@ extension LittleWindowController {
             // A click on the card below a shrunk bar keeps it; another window or app closes it.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
+                // Another app's panel over Cra (a clipboard history, #2793) keeps the keys, and the card is there to paste into.
+                if NSApp.otherAppsPanelHasKeys { return }
                 if NSApp.isActive, NSApp.keyWindow === self.window { self.commandPanel.makeKeyAndOrderFront(nil); return }
                 if NSApp.keyWindow === self.commandPanel { return }
                 // A test copy runs behind other apps (CRA_TEST_BACKGROUND): it never has the focus to lose.
@@ -307,7 +309,8 @@ extension LittleWindowController {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
                 // Another app took them (⌘Tab away right after ⌘T): they stay there (#1427).
-                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive) else {
+                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive,
+                                                      otherAppsPanel: NSApp.otherAppsPanelHasKeys) else {
                     self.commandBarLostTheKeys()
                     return
                 }
@@ -415,6 +418,7 @@ extension LittleWindowController {
         state.isLoading = browser.showsPageLoading
         peekParent?.syncPeekAddress()
         guard !isIncognito else { return }
+        BrowserManager.watchDeletedPages(browser, store: store)
         store.recordVisit(url: url, title: title, profile: state.profileID)
     }
 

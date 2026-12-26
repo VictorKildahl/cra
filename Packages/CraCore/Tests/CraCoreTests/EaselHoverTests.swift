@@ -56,4 +56,23 @@ import Testing
         #expect(Easel.hoverOutline(of: tall, longestLine: 30, visibleHeight: 3, picked: [], editing: nil, tool: .pointer)?.height
                 == Easel.textLineHeight(size: 18))
     }
+
+    /// The image editor (#2154): the shape a click would pick, in front of what is under it.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
+    func onACaptureTheShapeAClickWouldPickIsOutlined() {
+        let ring = Easel.Item(kind: .ellipse, frame: .init(x: 420, y: 120, width: 40, height: 40))
+        let arrow = Easel.Item(kind: .arrow(from: .init(0, 0), to: .init(50, 50)), frame: .init(x: 0, y: 0, width: 50, height: 50))
+        let line = Easel.Item(kind: .freehand([.init(0, 300), .init(50, 350)]), frame: .init(x: 0, y: 300, width: 50, height: 50))
+        let easel = Easel(items: [note, shape, ring, arrow, line])
+        func hovered(_ x: Double, _ y: Double, picked: [UUID] = [], tool: Easel.Tool = .pointer) -> UUID? {
+            easel.hoveredShape(at: .init(x, y), picked: picked, tool: tool)
+        }
+        #expect(hovered(410, 250) == shape.id && hovered(20, 20) == arrow.id && hovered(20, 320) == line.id)
+        #expect(hovered(440, 140) == ring.id, "the one in front")
+        #expect(hovered(440, 140, picked: [ring.id]) == nil, "picked, it has its own outline")
+        #expect(hovered(440, 140, picked: [shape.id]) == ring.id, "another one picked doesn't matter")
+        #expect(hovered(110, 110) == nil, "a text has its band's outline")
+        #expect(hovered(900, 900) == nil && easel.hoveredShape(at: nil, picked: [], tool: .pointer) == nil)
+        #expect(hovered(440, 140, tool: .ellipse) == nil, "a tool that draws")
+    }
 }

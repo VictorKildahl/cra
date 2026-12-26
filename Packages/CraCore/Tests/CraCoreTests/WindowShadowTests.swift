@@ -95,6 +95,37 @@ struct WindowShadowKindTests {
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, liveResize: true) == .none)
     }
 
+    /// #2673: the drawn shadow's window came back at full size as the window started out of the Dock, and the window
+    /// trailed behind it. macOS moves its own shadow with the window, so that one is on from the way in to the way out.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2673"))
+    func aWindowGoingToOrFromTheDockHasTheSystemShadow() {
+        for minor in [3, 4] {
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, inDock: true,
+                                      macOSMajor: 27, macOSMinor: minor) == .system)
+        }
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, inDock: true) == .system)
+        #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false, inDock: true) == .system)
+        // Power saving still drops it, and back from the Dock it is drawn again.
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, inDock: true) == .none)
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, inDock: false) == .drawn)
+    }
+
+    /// #2673: macOS 27.3 seems to say the window is back as it starts out of the Dock, about 0.5 s before it lands. The
+    /// system's shadow stays on until it surely has, and through a second trip begun before that.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2673"))
+    func theWindowHasLandedBeforeItsShadowIsDrawnAgain() {
+        var trip = WindowDockTrip()
+        #expect(!trip.inDock(at: 0))
+        trip.willMinimize()
+        #expect(trip.inDock(at: 0) && trip.inDock(at: 3600))
+        trip.didDeminimize(at: 100)
+        #expect(trip.inDock(at: 100) && trip.inDock(at: 100.6))
+        #expect(!trip.inDock(at: 101))
+        trip.didDeminimize(at: 200)
+        trip.willMinimize()
+        #expect(trip.inDock(at: 202))
+    }
+
     /// #1672: on macOS 27.0 to 27.2 the drawn shadow's window lightened what was behind it in a hard-edged box, taller
     /// under the key window, instead of darkening it. There the window keeps the system's shadow; power saving still
     /// drops it. (Victor, 18 Dec 2026: 27.0 to 27.2 only; 27.3 draws it again, `macOS27_3DrawsTheShadowAgain`.)
@@ -150,6 +181,57 @@ struct WindowShadowKindTests {
 }
 
 struct DrawnShadowLookTests {
+    @Test
+    func keyWindowMatchesTheNativeTopEdge() {
+        // At the top midpoint, the blur and Retina feather under the outline, then AppKit's
+        // finished edge (8-bit alpha, macOS 27.3.1). Use the captured backdrop across OS versions.
+        let samples = [(false, 1.0, 18.0, 54), (false, 2.0, 24.0, 70),
+                       (true, 1.0, 33.0, 239), (true, 2.0, 37.0, 239)]
+        for (dark, scale, backdrop, native) in samples {
+            let look = DrawnShadowLook.look(active: true, dark: dark, scale: scale)
+            let ring = (look.ringOpacity * 255).rounded()
+            let edge = ring + backdrop * (1 - ring / 255)
+            #expect(Int(edge.rounded()) == native)
+        }
+    }
+
+    @Test
+    func onlyTheKeyDarkWindowAtOneXHasASolidCorner() {
+        for active in [true, false] {
+            for scale in [1.0, 2.0] {
+                let light = DrawnShadowLook.look(active: active, dark: false, scale: scale)
+                let dark = DrawnShadowLook.look(active: active, dark: true, scale: scale)
+                #expect(light.corner == .plain)
+                #expect(dark.corner == (active && scale == 1 ? .solid : .blended))
+            }
+        }
+    }
+
+    @Test
+    func lightSoftensTheShadowWithoutMovingIt() {
+        for active in [true, false] {
+            let light = DrawnShadowLook.look(active: active, dark: false, scale: 2)
+            let dark = DrawnShadowLook.look(active: active, dark: true, scale: 2)
+            #expect(light.opacity < dark.opacity)
+            #expect(light.ringOpacity < dark.ringOpacity)
+            #expect(light.frame(around: .zero) == dark.frame(around: .zero))
+            #expect(light.drop == dark.drop && light.blur == dark.blur)
+        }
+    }
+
+    /// #2688: in Light the active window had Dark's outline, 0.93 opaque, so a see-through window stood in a sharp black
+    /// line that went away when another app was in front (1.0.4, macOS 15). Light's is a faint one, active or not.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2688"))
+    func lightHasNoBlackLineRoundTheWindow() {
+        for scale in [1.0, 2.0] {
+            for active in [true, false] {
+                let light = DrawnShadowLook.look(active: active, dark: false, scale: scale)
+                #expect(light.ringOpacity <= 0.25, "active \(active), \(scale)x")
+            }
+            #expect(DrawnShadowLook.look(active: true, dark: true, scale: scale).ringOpacity > 0.9)
+        }
+    }
+
     @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theShadowReachesAsFarAsTheSystems() {
         // What screencapture -l adds round a 1400x900 window: 112 px each side, 76 above, 148 below on a 2x screen.
@@ -245,5 +327,19 @@ struct WindowRimTests {
             let rim = WindowRim.look(dark: dark, active: true)
             #expect(abs(body + rim.white * (255 - body) - edge) < 1.5)
         }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2673"))
+    func theLineIsMacOS27sOnMacOS27() {
+        // A TextEdit window at 2x on macOS 27.3.1 in Dark: 53 over a body of 30 (key), 48 over 30 (not key), both 1 pt wide.
+        // With macOS 26's the line jumped to twice as bright when the drawn shadow took over, a second after the Dock.
+        for (active, body, edge) in [(true, 30.0, 53.0), (false, 30.0, 48.0), (true, 40.0, 61.0), (false, 40.0, 57.0)] {
+            let rim = WindowRim.look(dark: true, active: active, macOSMajor: 27)
+            #expect(rim.width == 1)
+            #expect(abs(body + rim.white * (255 - body) - edge) < 1)
+        }
+        // Light was not measured there: it stays as it is.
+        #expect(WindowRim.look(dark: false, active: true, macOSMajor: 27) == WindowRim.look(dark: false, active: true))
+        #expect(WindowRim.look(dark: true, active: true, macOSMajor: 26) == WindowRim(white: 0.2, width: 1))
     }
 }

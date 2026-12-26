@@ -73,11 +73,27 @@ final class SpacePagerView: NSView {
         ui.spaceSwipe != 0 || ui.libraryPage != nil ? nil : super.hitTest(point)
     }
 
-    /// The view under a press, even while the strip is ignoring clicks during a swipe.
+    /// The view under a press, even while the strip is ignoring clicks during a swipe; nil when something drawn over
+    /// the strip takes the press (the open downloads list, an opened player, a Peek drawn in this window).
     func viewAtPress(_ event: NSEvent) -> NSView? {
         guard let window, event.window === window, let superview, ui.libraryPage == nil,
-              visibleRect.contains(convert(event.locationInWindow, from: nil)) else { return nil }
+              visibleRect.contains(convert(event.locationInWindow, from: nil)), !isCovered(at: event.locationInWindow) else { return nil }
         return super.hitTest(superview.convert(event.locationInWindow, from: nil))
+    }
+
+    /// Whether the window's own hit test ends in a view in front of the strip: one after it, or after a view that holds
+    /// it, among their siblings. While the strip ignores clicks, a press on it lands on a view behind it.
+    private func isCovered(at windowPoint: NSPoint) -> Bool {
+        guard let content = window?.contentView else { return false }
+        let root = content.superview ?? content
+        guard let hit = root.hitTest(root.convert(windowPoint, from: nil)) else { return false }
+        for case let (view, parent?) in sequence(first: self as NSView, next: \.superview).lazy.map({ ($0, $0.superview) }) {
+            guard hit.isDescendant(of: parent) else { continue }
+            guard let own = parent.subviews.firstIndex(of: view),
+                  let other = parent.subviews.firstIndex(where: { hit.isDescendant(of: $0) }) else { return false }
+            return other > own
+        }
+        return false
     }
 
     private func observeSpaces() {

@@ -38,7 +38,7 @@ struct TabRowTrailingTests {
     /// Several controls stay at least 11 pt apart (more where one sits centred in a wider slot), the
     /// last in its place, the name 15 pt before the first:
     /// on hover the capture dot and the close button, at rest the capture dot, a peek badge and the
-    /// unread dot (the badge and the dot give way to the button on hover).
+    /// unread dot (the dot gives way to the button on hover).
     @Test(arguments: [
         [TabRowTrailing.Control(width: 8), TabRowTrailingTests.close],
         [TabRowTrailing.Control(width: 8), TabRowTrailing.Control(width: 16, slot: 24), TabRowTrailing.Control(width: 6, slot: 24)],
@@ -64,16 +64,34 @@ struct TabRowTrailingTests {
         #expect(Self.textX + empty.textWidth == Self.width - TabRowTrailing.restingTail)
 
         let unread = TabRowTrailing.restingControls(agentFace: nil, peekBadge: nil, unreadDot: 6, slot: 24)
-        #expect(unread == [TabRowTrailing.Control(width: 6, slot: 24)])
+        #expect(unread.map(\.width) == [6] && unread[0].slot == 24)
         let dot = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: unread)
         #expect(dot.textWidth == empty.textWidth - 15)
 
         // An agent's tab with a Peek open and an unread page: three slots, the face first, as the row shows them.
         let three = TabRowTrailing.restingControls(agentFace: 20, peekBadge: 16, unreadDot: 6, slot: 24)
-        #expect(three.map(\.width) == [20, 16, 6])
-        #expect(three.allSatisfy { $0.slot == 24 && $0.gapAfter == TabRowTrailing.controlGap })
+        #expect(three.map(\.width) == [20, 6, 16])
+        #expect(three.allSatisfy { $0.slot == 24 })
         let all = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: three)
         #expect(all.textWidth < dot.textWidth)
+    }
+
+    /// A peek badge has the row's last place at rest and on hover, and the close button comes in 2 pt before its slot, as
+    /// in Arc. The close button came in after it, and the badge jumped 31 pt under the pointer.
+    @Test(arguments: [120.0, 228.5, 360.0])
+    func peekBadgeStaysPutWhenTheCloseButtonComesIn(rowWidth: CGFloat) {
+        let peek = TabRowTrailing.Control(width: 16, slot: 24)
+        let close = TabRowTrailing.Control(width: 24, gapAfter: TabRowTrailing.peekGap)
+        let resting = TabRowTrailing.restingControls(agentFace: nil, peekBadge: 16, unreadDot: nil, slot: 24)
+        #expect(resting == [peek])
+        let rest = TabRowTrailing.layout(rowWidth: rowWidth, textX: Self.textX, controls: resting)
+        let hover = TabRowTrailing.layout(rowWidth: rowWidth, textX: Self.textX, controls: [close, peek])
+        #expect(rest.controlX == [rowWidth - 6 - 20])
+        #expect(hover.controlX == [rowWidth - 6 - 24 - 2 - 24, rowWidth - 6 - 20])
+        // The unread dot rests where the close button comes in.
+        let unread = TabRowTrailing.restingControls(agentFace: nil, peekBadge: 16, unreadDot: 6, slot: 24)
+        let dot = TabRowTrailing.layout(rowWidth: rowWidth, textX: Self.textX, controls: unread)
+        #expect(dot.controlX == [hover.controlX[0] + 9, hover.controlX[1]])
     }
 
     /// A row too narrow for its name gives it no width rather than a negative one.

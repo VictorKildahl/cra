@@ -181,6 +181,20 @@ function createPasskey() {
             self.send_header('Content-Length', str(len(encoded)))
             self.end_headers()
             self.wfile.write(encoded)
+        elif url.path == '/linked-pdf':
+            self.page('<meta name="viewport" content="width=device-width"><title>Linked PDF</title><h1>Linked PDF</h1>'
+                      '<a href="/linked-pdf/file" style="font-size:40px">The report</a>',
+                      cookie='linkedPDF=1; Path=/; Max-Age=86400')
+        elif url.path == '/linked-pdf/file':
+            # Shown as a page, not sent as an attachment (#2670). Its name says whether the page's cookie came along.
+            name = 'signed-in-report' if 'linkedPDF=1' in (self.headers.get('Cookie') or '') else 'signed-out-report'
+            encoded = b'%PDF-1.4\n%%EOF\n'
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/pdf')
+            self.send_header('Content-Disposition', f'inline; filename="{name}.pdf"')
+            self.send_header('Content-Length', str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
         elif url.path == '/icon-shapes/touch.png':
             self.image(square_png(180, (20, 80, 230)))
         elif url.path == '/icon-shapes/triangle.png':
@@ -201,6 +215,10 @@ function ask() {
         elif url.path == '/located':
             answer = html.escape(parse_qs(url.query).get('answer', ['none'])[0])
             self.page(f'<title>Located</title><h1>Location {answer}</h1>')
+        elif url.path == '/other-site':
+            # A link to another site: this server under its other name, localhost.
+            self.page('<meta name="viewport" content="width=device-width"><title>Row Page</title><h1>Row Page</h1>'
+                      f'<p><a href="http://localhost:{self.server.server_port}/plain" style="font-size:40px">Another site</a></p>')
         elif url.path == '/plain':
             # A plain-http page (PlainHTTPTests), opened by a domain name: iOS's App Transport
             # Security lets IP addresses and plain `localhost` through, but not `cra.localhost`.
@@ -289,9 +307,9 @@ function ask() {
                       " : 'Sign in with Google available';</script>")
         elif url.path == '/cra-570/list.txt':
             # A block list in Adblock Plus syntax (BlockingTests, #570): a path rule for a script on
-            # a host no list has, a hiding rule, and a scriptlet Cra can't run.
+            # a host no list has, a hiding rule, and a scriptlet Cra doesn't have.
             self.text('[Adblock Plus 2.0]\n! Title: Cra test list 570\n'
-                      '/cra-570-ads/loader.js$script\n##.cra-570-banner\ncra.localhost##+js(nowoif)\n')
+                      '/cra-570-ads/loader.js$script\n##.cra-570-banner\ncra.localhost##+js(made-up-scriptlet)\n')
         elif url.path == '/cra-570/page':
             # A page asking for that script from cra.localhost (the loopback by another name); its
             # title says whether the script loaded or was stopped.
@@ -302,6 +320,23 @@ function ask() {
         elif url.path == '/cra-570-ads/loader.js':
             # What that path rule stops; let through, it loads.
             self.text('window.craLoaderRan = true;\n', 'text/javascript')
+        elif url.path == '/cra-2641/list.txt':
+            # A block list of rules that run on the page (BlockingTests, #2641): a scriptlet that answers
+            # the page's paywall flag, a hiding rule by an element's text, and a scriptlet Cra doesn't have.
+            self.text('! Title: Cra test list 2641\n'
+                      '127.0.0.1##+js(set-constant, craPaywall, false)\n'
+                      '127.0.0.1#?#.notice:has-text(/^Subscribe/)\n'
+                      '127.0.0.1##+js(made-up-scriptlet)\n')
+        elif url.path == '/cra-2641/page':
+            # A page whose own script reads that flag, with one notice in it and one added later.
+            self.page('<title>waiting</title><h1>Page rules</h1><p class="notice">Subscribe now</p>'
+                      '<p class="notice">Weather today</p><p id="story"></p>'
+                      '<script>window.craPaywall = true;'
+                      'document.getElementById("story").textContent = window.craPaywall ? "Story locked" : "Story open";'
+                      'setTimeout(() => { const p = document.createElement("p"); p.className = "notice";'
+                      ' p.textContent = "Subscribe later"; document.body.append(p);'
+                      ' const q = document.createElement("p"); q.textContent = "All added"; document.body.append(q); }, 700);'
+                      '</script>')
         elif url.path == '/untrusted':
             self.page('<title>Untrusted Fixture</title><h1>Untrusted Fixture</h1>')
         elif url.path == '/checkout':

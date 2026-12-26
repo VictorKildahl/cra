@@ -70,6 +70,28 @@ public struct NowPlayingMedia: Equatable, Sendable {
     })
     """
 
+    /// Compact cards only need the cover. Bound the reply here, before a large inline
+    /// image crosses the browser bridge and is parsed on the main thread every two seconds.
+    public static let artworkScript = """
+    (() => {
+      const md = navigator.mediaSession ? navigator.mediaSession.metadata : null;
+      const items = md && md.artwork || [];
+      const artwork = [];
+      for (let i = 0; i < Math.min(items.length, 16); i++) {
+        const {src, sizes} = items[i];
+        if (src && src.length <= 4096) artwork.push({src, sizes: (sizes || '').slice(0, 128)});
+      }
+      if (!items.length) {
+        const og = document.querySelector('meta[property="og:image"]');
+        if (og && og.content && og.content.length <= 4096) {
+          const src = new URL(og.content, location.href).href;
+          if (src.length <= 4096) artwork.push({src, sizes: ''});
+        }
+      }
+      return JSON.stringify({artwork});
+    })()
+    """
+
     /// Run in the page's isolated world: the media session's metadata (DOM objects are shared between worlds)
     /// and the element `choose` picks among the document's and, in Safari's engine, those playing outside it
     /// (`window.__cra.outside()`, PageScript: their clocks, a length of -1 for a live one). A page whose media session names no
@@ -157,6 +179,12 @@ public struct NowPlayingClock: Equatable, Sendable {
     public func fraction(at now: TimeInterval) -> Double? {
         guard let d = duration, d.isFinite, d > 0 else { return nil }
         return min(1, max(0, position(at: now) / d))
+    }
+
+    /// Whether its times move on after `now`: it plays, forwards, and hasn't reached a finite end.
+    public func advances(at now: TimeInterval) -> Bool {
+        guard let d = duration, d.isFinite else { return false }
+        return playing && rate > 0 && position(at: now) < d
     }
 }
 
@@ -307,6 +335,12 @@ public enum NowPlayingIsland {
         guard d.isFinite else { return .live }
         let p = clock.position(at: now)
         return .times(elapsed: timeLabel(p), remaining: "-" + timeLabel(max(0, d - p)), fraction: clock.fraction(at: now) ?? 0)
+    }
+
+    /// How often the cards' progress rows move on by themselves, nil for not at all: only while the stack is open and in
+    /// sight and one of its times runs. `clocks`: the cards', nil for one with no times to show (a call, an agent's).
+    public static func tickInterval(open: Bool, visible: Bool, clocks: [NowPlayingClock?], at now: TimeInterval) -> TimeInterval? {
+        open && visible && clocks.contains { $0?.advances(at: now) == true } ? 0.25 : nil
     }
 
     /// What a card's next model changes on it.

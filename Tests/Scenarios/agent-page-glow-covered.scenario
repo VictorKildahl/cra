@@ -1,6 +1,6 @@
 # The glow on the page an agent controls (agent-page-glow) goes while another window covers all of its window, and
-# comes back over the page when that window goes, with no step of the agent, while the pill is still up: the glow keeps
-# looking for as long as the pill is up. agent-page-glow minimises the window and brings it back.
+# comes back over the page when that window goes, with no step of the agent, while the pill is still up: the glow's looks
+# rest while the window is covered, and it looks again once it is seen. agent-page-glow minimises the window and brings it back.
 # Needs the screen, as pip-window-covered does: a background test copy reports every window visible (HitchMonitor), so
 # a cover changes nothing there. No mcpWatched: the agent's tab counts as watched only while macOS says it can be seen.
 requires screen

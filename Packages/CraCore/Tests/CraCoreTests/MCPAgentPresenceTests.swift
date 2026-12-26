@@ -418,6 +418,20 @@ struct MCPAgentPresenceTests {
         #expect(!Glow.shows(enabled: false, pillUp: false, tabWatched: false))
     }
 
+    /// The glow follows its page five times a second only while it could be seen. Before, once it had come in it looked
+    /// for as long as the pill was up, 300 times a minute, with the agent's tab behind and the window covered too.
+    @Test func thePageGlowLooksOnlyWhileItCouldBeSeen() {
+        func looks(enabled: Bool = true, pillUp: Bool = true, tabInFront: Bool = true, windowSeen: Bool = true) -> Int {
+            MCPAgentPresence.PageGlow.lookInterval(enabled: enabled, pillUp: pillUp, tabInFront: tabInFront, windowSeen: windowSeen)
+                .map { Int((60 / $0).rounded()) } ?? 0
+        }
+        #expect(looks() == 300)
+        #expect(looks(tabInFront: false) == 0)
+        #expect(looks(windowSeen: false) == 0)
+        #expect(looks(pillUp: false) == 0)
+        #expect(looks(enabled: false) == 0)
+    }
+
     /// Victor, 3 Dec 2026: the glow went in and out at every step. Several agents in one window (a Discord run in the
     /// tab in front, an X run in tabs out of sight) took the glow off the front page at each step of the other, and its
     /// looks brought it back over the page they last knew of; a step that named no tab (tab_open) took it away too.

@@ -80,8 +80,14 @@ extension Easel {
         return texts == 0 || texts == kinds.count
     }
 
+    /// Whether the picker over these picks also offers Filled and Outline (#2154): in the image editor, when all of them are
+    /// circles and rectangles. An easel keeps Arc's picker.
+    public static func offersFill(to kinds: [Item.Kind], editsImage: Bool) -> Bool {
+        editsImage && !kinds.isEmpty && kinds.allSatisfy { $0 == .rectangle || $0 == .ellipse }
+    }
+
     /// How a shape is painted: Arc fills rectangles and ellipses at 75 % and strokes everything
-    /// 2.5 pt in the same colour.
+    /// 2.5 pt in the same colour. An outlined one (Item.outlined) is only stroked.
     public static let shapeFillOpacity = 0.75
     public static let shapeStroke = 2.5
 

@@ -330,6 +330,7 @@ final class ShellView: NSView {
     private var toolbarTracker = ToolbarAutoHideTracker()
     /// Mouse events find the strip. A timer covers missed moves, the strip's wait and dismissal.
     private var toolbarPoll: Timer?
+    private var toolbarMoveCoalesce: Timer?
     private var toolbarMoves: [Any] = []
     private var toolbarActivation: [NSObjectProtocol] = []
     /// The window's first responder, watched while a bar floats: Tab onto one of its buttons brings it out.
@@ -792,7 +793,7 @@ final class ShellView: NSView {
             h.onDragBegan = { [weak self] in self?.beginPaneDrag(index) }
             h.onDrag = { [weak self] d in self?.dragPane(index, delta: d) }
             h.onDragEnded = { [weak self] in self?.endPaneDrag() }
-            h.onDoubleClick = { [weak self] in self?.resetPaneWidths() }
+            h.onDoubleClick = { [weak self] in self?.evenPanes(beside: index) }
             contentContainer.addSubview(h, positioned: .below, relativeTo: sidePanel)
             handles.append(h)
         }
@@ -1217,7 +1218,8 @@ final class ShellView: NSView {
     }
 
     /// What dragging divider `index` by `delta` from where the drag began gives: whether it snaps, and the change.
-    private func paneDrag(_ index: Int, delta: CGFloat) -> (snapped: Bool, apply: () -> Void)? {
+    /// A nil `delta` evens its two panes.
+    private func paneDrag(_ index: Int, delta: CGFloat?) -> (snapped: Bool, apply: () -> Void)? {
         let ids = paneCards.map(\.tabID)
         if let start = dragStartStacks {
             var layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
@@ -1247,18 +1249,19 @@ final class ShellView: NSView {
         if showsGrid { onGridResizeEnded?(gridFactors) } else { onPaneResizeEnded?(paneFactors) }
     }
 
-    private func resetPaneWidths() {
-        let n = CGFloat(max(1, paneCards.count))
-        let grid = showsGrid, stacked = showsStacks
-        if stacked, let s = splitStacks { splitStacks = SplitStackLayout.evened(s) }
-        else if grid { gridFactors = SplitGridFactors() } else { for c in paneCards { paneFactors[c.tabID] = 1 / n } }
+    /// A double-click on divider `index`: the two panes beside it share their room equally, the others stay (#2320).
+    private func evenPanes(beside index: Int) {
+        dragStartFactors = paneFactors
+        dragStartGrid = gridFactors
+        dragStartStacks = showsStacks ? splitStacks : nil
+        paneDrag(index, delta: nil)?.apply()
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
             ctx.allowsImplicitAnimation = true
             layoutContentChildren(animated: true)
         }
-        if stacked, let s = splitStacks { onStacksResizeEnded?(s) } else if grid { onGridResizeEnded?(nil) } else { onPaneResizeEnded?(paneFactors) }
+        endPaneDrag()
     }
 
     // MARK: Tracking
@@ -1302,6 +1305,7 @@ final class ShellView: NSView {
 
     deinit {
         toolbarPoll?.invalidate()
+        toolbarMoveCoalesce?.invalidate()
         toolbarMoves.forEach(NSEvent.removeMonitor)
         toolbarActivation.forEach(NotificationCenter.default.removeObserver)
     }
@@ -1425,6 +1429,10 @@ final class ShellView: NSView {
     private func syncToolbarPolling() {
         let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive && window?.occlusionState.contains(.visible) == true
         let receivesPointer = watch && toolbarReceivesPointer
+        if !receivesPointer || !toolbarTracker.shown {
+            toolbarMoveCoalesce?.invalidate()
+            toolbarMoveCoalesce = nil
+        }
         if !receivesPointer, !toolbarMoves.isEmpty {
             toolbarMoves.forEach(NSEvent.removeMonitor)
             toolbarMoves.removeAll()
@@ -1433,13 +1441,14 @@ final class ShellView: NSView {
             // the window, where another app can get the move.
             let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
                                                 .leftMouseUp, .rightMouseUp, .otherMouseUp]
-            let localMoves = moves.union([.mouseEntered, .mouseExited])
+            // A press too: a menu or a drag begun on the bar can end with the pointer away and no event to say so.
+            let localMoves = moves.union([.mouseEntered, .mouseExited, .leftMouseDown, .rightMouseDown, .otherMouseDown])
             if let local = NSEvent.addLocalMonitorForEvents(matching: localMoves, handler: { [weak self] event in
-                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+                MainActor.assumeIsolated { self?.toolbarPointerEvent(event) }
                 return event
             }) { toolbarMoves.append(local) }
-            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
-                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.toolbarPointerEvent(event) }
             }) { toolbarMoves.append(global) }
         }
         let interval = watch ? toolbarTracker.pollInterval(receivesPointer: receivesPointer) : nil
@@ -1453,13 +1462,30 @@ final class ShellView: NSView {
         toolbarPoll?.tolerance = interval >= 0.2 ? interval / 4 : 0.015
     }
 
-    private func toolbarPointerMoved() {
-        // While out the fast timer already checks the bar, its followers and its popovers.
-        if !toolbarTracker.shown { sampleToolbarPointer() }
+    private func toolbarPointerEvent(_ event: NSEvent) {
+        let kind: ToolbarAutoHide.PointerEvent = switch event.type {
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: .move
+        default: .transition
+        }
+        if let delay = toolbarTracker.sampleDelay(for: kind, at: toolbarNow()) {
+            if toolbarMoveCoalesce == nil {
+                toolbarMoveCoalesce = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.toolbarMoveCoalesce = nil
+                        self?.sampleToolbarPointer()
+                    }
+                }
+                toolbarMoveCoalesce?.tolerance = min(0.015, delay / 4)
+            }
+            return
+        }
+        sampleToolbarPointer()
     }
 
     /// One look at the pointer.
     func sampleToolbarPointer() {
+        toolbarMoveCoalesce?.invalidate()
+        toolbarMoveCoalesce = nil
         guard let card = floatingCard else { return }
         let where_: ToolbarAutoHide.Pointer
         if let p = toolbarPointer() {

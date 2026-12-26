@@ -35,6 +35,15 @@ extension Shortcut {
     }
 }
 
+extension NSEvent {
+    /// Whether this press is macOS's key for the next window (NextWindowKey), read live so a changed setting applies.
+    var isNextWindowKey: Bool {
+        guard type == .keyDown else { return false }
+        let stored = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString)
+        return NextWindowKey.matches(keyCode: keyCode, modifiers: modifierFlags.rawValue, stored: stored as? [String: Any])
+    }
+}
+
 enum MenuSection: String, Codable {
     case app, file, edit, view, tabs, spaces, archive, window, help, none
 }
@@ -273,6 +282,9 @@ extension KeyBindingRegistry {
                       triggers: ["easel", "whiteboard", "canvas", "draw"]),
             KeyAction(id: "closeWindow", name: L10n.key("Close Window"), section: .file, shortcuts: [Shortcut("w", cmdShift)], inCommandBar: false),
             KeyAction(id: "closeTab", name: L10n.key("Close Tab"), section: .file, shortcuts: [Shortcut("w", cmd)], triggers: ["close", "archive tab"]),
+            // Not in Arc or Dia: the open tab's whole group (Open folders on cards, TabGroupEdits.groupToClose), listed only
+            // while cards are on. No key until one is set.
+            KeyAction(id: "closeGroup", name: L10n.key("Close Group"), section: .file, shortcuts: [], triggers: ["close tab group"]),
             // Arc: File ▸ Share…, the system's share list for the page (#279).
             KeyAction(id: "share", name: L10n.key("Share…"), section: .file, shortcuts: [], triggers: ["share", "airdrop"]),
             KeyAction(id: "capturePage", name: L10n.key("Capture…"), section: .file, shortcuts: [Shortcut("2", cmdShift)], triggers: ["capture", "screenshot"]),

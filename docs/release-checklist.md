@@ -186,6 +186,9 @@ built release app with a test profile. Note anything that fails in the release's
   space's darkest tone. Recent open tabs show "Switch to Tab" before typing. Arrow through results
   and check every row's inks follow the selection; long titles truncate before the trailing action.
 
+- **#2320, resting drag:** with a real pointer, hold a tab still on the middle of a closed folder, then a file from the
+  Finder on a tab: each row lights up, blinks twice and opens after the Mac's own spring-loading wait. A scenario can't
+  rest a real pointer.
 - **#419/#422, insertion line:** drag a tab between two Today rows, then a page's link, with a real
   pointer, on a dark space and a light one: a hollow ring 2 pt before the favicons, then a line to 3 pt
   inside the row, near-white on dark. Put it next to Arc's on the same spaces; Arc's ink was measured
@@ -347,6 +350,15 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
+- **Prime Video ads on Safari's engine:** with Block ads on Strict, play a free, ad-supported episode: each break is
+  jumped over and playback goes on. `filter-hls-skip` covers a stand-in stream; Amazon's stream changes.
+- **Subtitles in Picture in Picture (Discussion #2485):** on YouTube and on Prime Video with Safari's Engine off, turn
+  subtitles on and start Picture in Picture: the line shows at the bottom of the window and keeps up with another tab in
+  front. `pip-subtitles` covers a text track and a player laying out its text as YouTube does; the real players change.
+- **#2680:** turn on Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture away at the screen's edge" and drag a
+  playing video's window past the right edge with the mouse, held by its middle and by its right end: a strip with a chevron
+  stays, and the sound goes on. Click the strip, then tuck it away again and drag the strip in: both times it is back where
+  it was. Then the left edge, with the Dock on that side too.
 - **#2400:** with Cra in full screen, a video in Picture in Picture on a desktop and another app in front, pinch and swipe
   over the window before any click: a pinch does nothing, and the app keeps the keyboard (type while you swipe). Click the
   window once, then pinch, slowly and fast: it resizes each time and the desktop stays. A second later Space and the arrow
@@ -364,7 +376,10 @@ built release app with a test profile. Note anything that fails in the release's
   One left alone comes home too, and one opened with the page's own button stays (#2017). (`WindowCoverageTests` checks
   the decision; ⌃→ from a scenario brought Cra forward another way and the video home without the fix.)
 - **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
-  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account).
+  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account). In the
+  picture theme, scroll a newsletter with dark and white parts and resize the window: Gmail stays dark throughout.
+- **Dark websites, real sites:** with Dark websites on, open linkedin.com and reddit.com signed out and signed in: both
+  are drawn dark and nothing flashes, Google's sign-in box included (scenario `dark-websites-light-dark` stands in).
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
@@ -421,8 +436,8 @@ built release app with a test profile. Note anything that fails in the release's
   player makes its video with `disablePictureInPicture`; the `webkit-pip-opted-out` scenario covers such
   a video on a fixture, this checks the real player and its FairPlay video.
 - **#357:** play an embedded YouTube video aloud on a blog (the player in an iframe), switch tabs:
-  it goes into Picture in Picture. A background test copy can't hand the iframe its key press,
-  before or after #357; the pip-leave-tab scenario covers a player in the page itself.
+  it goes into Picture in Picture. The `pip-opted-out-frame` scenario covers a player in another site's
+  frame on a fixture, pip-leave-tab one in the page itself; this checks YouTube's real embed.
 - **#357:** on crabrowser.app/folder with a 4-tab folder, Open All opens one tab and the toolbar's
   crossed-out windows button (or "Pop-ups Blocked" under the sidebar's address) shows; its menu
   opens the rest, and Always Allow Pop-ups from crabrowser.app lets the next Open All open all.
@@ -500,6 +515,9 @@ built release app with a test profile. Note anything that fails in the release's
   sidebar player shows the call's card (the tab's icon, a microphone and a camera). Its microphone
   mutes Meet and shows `mic.slash`; Meet's own mute button changes the card too; its camera turns
   Meet's camera off (`video.slash.fill`). Leaving the call removes the card.
+- **#2586:** in a real Meet call, share the entire screen with its sound (macOS 14.2 or later): macOS asks
+  once to let Cra record this Mac's audio. After Allow the others hear what the Mac plays, you still hear the
+  call, and the microphone keeps working. (CraCore checks the text macOS needs to ask; the answer is a person's.)
 - **#134:** with another app in front, the PiP edges show resize cursors, and a click on play
   doesn't move the window.
 - **#516:** on a trackpad, swipe the PiP with two fingers hard into each edge of the screen, into
@@ -605,6 +623,9 @@ built release app with a test profile. Note anything that fails in the release's
   `filter-node-text-trusted-types` pin the wiring; only real YouTube shows whether uBlock Origin's current rules still
   win. If next videos stall again, check that uBO's script ran: `ytcfg.data_.INNERTUBE_CONTEXT.client.userAgent` gains
   a "; channel" marker once a stall is detected, and YouTube's `if (window.ytcsi)…js_ld` script starts with uBO's code.
+- **#2667:** signed in to YouTube on an account it checks for ad blockers (it picks them; most never see the check), a video
+  plays on Standard and on Strict instead of "Ad blockers violate YouTube's Terms of Service".
+  `ad-blocker-check-scriptlets` pins what uBlock Origin's rules do about it on a fixture.
 - **#1595:** signed in to Google, open a site with "Sign in with Google" (FedCM, the box at the page's top right).
   "Continue as <name>" is blue with white text while Cra is in front, and turns grey only with another app in front.
   `host-paints-active` pins the hidden window painting as active; only Google's real IdP shows the brand colours.
@@ -700,6 +721,15 @@ built release app with a test profile. Note anything that fails in the release's
   minutes. No grey pane flashes and Stage Manager shows no window coming and going. After a
   minute pass, the GPU helper's footprint (`footprint -p <pid>`) still drops as the hidden tabs
   let go of their tiles (#195: 20 tabs, 386 → about 235 MB).
+- **#2596, Mission Control with Stage Manager (macOS 27, and once with two displays):** Stage Manager on, another
+  app's window in front and Cra's in the strip. Open Mission Control and pick Cra's window, ten times, and a Little
+  Window the same way: it comes in front every time, not only Cra's name in the menu bar. `link-that-never-comes`
+  pins the rule with Mission Control open; only a real pick shows macOS's own order. Then click Cra in the strip, ten
+  times: it comes out once, and doesn't fly back in first. Else see "coming forward" in cra.log.
+- **#2673, the shadow and the Dock (macOS 27.3 or later):** a Cra window with a see-through theme, minimized with ⌘M and
+  brought back with a click in the Dock, five times. The shadow grows out of the Dock with the window and never stands
+  there first, and nothing flickers a second later: the light line at the window's edge stays as bright as it was
+  (`window-rim-macos27`). macOS 26 never showed it; `window-shadow-dock` pins the rest.
 - **#308:** in full screen, drag the toolbar, the sidebar's top strip and the page's margin by
   hand. The window stays put. With the sidebar hidden, the pointer at the top of the screen
   reveals the title bar with the traffic lights in it. The `fullscreen-window-chrome` scenario
@@ -935,6 +965,11 @@ built release app with a test profile. Note anything that fails in the release's
   again). Needs a phone for WebKit's compile time and the real list: CraCore's
   `AddedListRulesTests` compile a list of EasyList's shape on the Mac, and
   `testAnAddedListsPathRuleStopsAScriptFromAnUnlistedDomain` pins a served list in the simulator.
+
+- **#2641, a paywall list:** on a real iPhone, add the Bypass Paywalls Clean filter under Default Site
+  Settings ▸ Block Lists. Its row counts most of its rules as rules in use, and a site it names shows the
+  article after a reload. Needs the real list and sites: `ListPageRulesTests` and the UI test
+  `testAnAddedListsScriptletsAndTextRulesRunOnThePage` pin the rules on made-up ones.
 
 - **PR #827, the filter helper's new permissions on an existing profile:** update a Mac from the previous
   release, with EasyList (or any list with network rules) on in Settings ▸ Privacy ▸ Block lists. After

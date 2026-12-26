@@ -29,7 +29,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Services menu | Arc ▸ Services | done | GitHub #2205: Cra ▸ Services under Check for Updates…, where Arc 1.178.2 has it, is AppKit's Services menu, so Services and Shortcuts-app keyboard shortcuts work in Cra and its Settings window (`AppMenu`, scenario services-menu). |
 | Tabs menu: Arc's rows and groups, extras kept as shortcuts | Tabs | done | GitHub #622: the visible menu has Arc 1.173.1's three groups. Cra's additional actions stay available through hidden shortcut rows, Settings ▸ Shortcuts, the command bar and tab menus. Rows are dimmed when choosing them would do nothing; unlike Arc, Next and Previous are dimmed in a fully empty space or with one tab (a deviation Victor approved, 20 Nov 2026). |
 | Capture Full Page / Portrait Mode | File, URL-bar menu | done | Capture in Portrait Mode is Arc 1.176.1's (GitHub #1295): a popover off the page's left edge with a preview, a watermark switch, Use Website Color, a colour slider and Use Desktop Wallpaper (remembered); its button copies the visible page framed in glass on that background, 5088 px wide, "Captured with Cra" under it (`PortraitCapture`, `PortraitCapturePopover`, scenario portrait-capture). It was a 390 × 844 pt phone-width shot before. |
-| Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | The camera is Arc's "Capture a portion of this page", its tip with the shortcut (#2154). Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Edit / Retake / New Easel (CaptureOverlay). Edit's card comes out of the capture and goes back into it, and its text sits on Arc's black band (#2154; Arc's darkens the whole window, Cra's the page). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
+| Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | The camera is Arc's "Capture a portion of this page", its tip with the shortcut (#2154). Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Edit / Retake / New Easel (CaptureOverlay). Edit's card comes out of the capture and goes back into it, and its text sits on Arc's black band (#2154; Arc's darkens the whole window, Cra's the page). Cra's own there: a circle or rectangle can be Outline instead of Filled, from the picker over it (#2154, Victor 24 Dec 2026). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
 | Copy URL without trackers | Copy URL ⇧⌘C ("Copy the current tab's URL without trackers") | done | utm_* and click ids dropped (CleanURL). |
 | Moving a tab to a space on another profile | Move to ▸, a drag, the command bar | done | GitHub #2320, item 02: Arc's question ("Move tab to Work?", Don't ask again, Cancel, Move it) before every move a person makes; none within a profile, for a container's tab (it has its own question), an agent or Air Traffic Control (`ProfileMove`, scenario `tab-move-other-profile-asks`). |
 | Menu on several picked tabs | ⌘/⇧-click tabs, right-click one | done | Arc 1.17x's rows, read over AX (PickedTabsMenu, #356): Copy Links, Share N Items… \| Change Icon… (dimmed), Mute \| Open in Split View (dimmed past four), Duplicate, Move to ▸ (spaces, New Space…), New Folder with N Items \| Archive Tabs (pinned picks too), Archive Tabs Below (dimmed, Today rows only); with an Easel among the picks the short menu ending in Archive Items. Share asks first with Arc's "Send this Folder to anyone, on any browser." sheet (AppDialog.shareLink), as Share Folder… now does. |
@@ -91,7 +91,7 @@ Arc's actions (Settings ▸ Shortcuts, 106 rows) that Cra has no action for:
 | Expand Current Split | — | done | View ▸ Expand Current Split and the command bar ("expand", "maximize"), no default shortcut, as in Arc 1.172.2 (measured live 11 Nov 2026, docs/arc-reverse-engineering.md "Expand Current Split"). The focused pane takes the window and the others keep the 220 pt minimum, stored as width factors 1 and 0; laid out in one frame. Cra's pane minimum went from 200 to Arc's 220 pt with it. |
 | Drag a tab onto the page to split | drag a sidebar tab over the page | done | Arc 1.173.1, measured with real drags (13 Nov 2026, docs/arc-reverse-engineering.md "Drag and drop"): on a lone page the nearest edge opens an empty pane there, left or right side by side, top or bottom stacked; in a split a pane's sides (a fifth each) and the gaps open one between panes, and a pane's middle rings it to be replaced (it goes back to the sidebar). Nothing next to the sidebar (40 pt), no fifth pane. The page shows the tab from before the press while the drag offers a split, and the drag image is Arc's dark card. *Cra's own (Victor, 13 Nov 2026, #419):* a page's link does the same near a pane's edge (60 pt), never replaces a pane, and leaves the rest of the page to the page; Arc takes no link there. Not measured: how far in a pane's edge reaches in a split (Arc: past 20 pt, short of a quarter), the region's colour on light themes. |
 | Drag a pane by its toolbar to rearrange a split | drag a pane's toolbar over the panes | done (*Cra's own*) | The pane lifts out as the card a dragged tab has, an empty place shows where it would land and says so ("Add Bottom Split", with "Stack panes in a split" on, as for a dragged tab), and the others slide to make room (`SplitPaneMove`, `SplitPaneSlide`). A pane's middle takes its place; the top or bottom of two panes turns the split the other way; with three or more, a pane's top or bottom stacks (Links ▸ "Stack panes in a split") and the side of a stack opens a column. Nothing is stored until it is let go; Escape, or letting go outside the panes, puts it back. Swap Panes slides the same way. Scenarios split-pane-move, split-swap-slides. |
-| Hold a dragged tab at the sidebar's edge to change space | drag a sidebar tab to the sidebar's left or right edge and hold it there | done | Arc's `TablistEdgeDragController` (fields `timer`, `proposedDirection: Direction` = `next`/`previous`, `lastDragPosition`, `switchThreshold`, read from its Swift metadata 17 Nov 2026) pages the sidebar while a tab is held at its edge (#499, a user's muscle memory from Arc). Cra (`SidebarEdgeDrag`): the right edge, from 6 pt inside the sidebar to 30 pt over the page or past the window, pages to the next space and the left edge to the previous one, every 0.5 s the tab stays, stopping at the first and last space; the drag goes on in the new space's list. Not measured: Arc's `switchThreshold` (0.5 s is Cra's space-icon wait), the band's width, whether Arc wraps past the last space, any highlight at the edge. |
+| Hold a dragged tab at the sidebar's edge to change space | drag a sidebar tab to the sidebar's left or right edge and hold it there | done | Arc's `TablistEdgeDragController` (fields `timer`, `proposedDirection: Direction` = `next`/`previous`, `lastDragPosition`, `switchThreshold`, read from its Swift metadata 17 Nov 2026) pages the sidebar while a tab is held at its edge (#499, a user's muscle memory from Arc). Cra (`SidebarEdgeDrag`): the right edge, from 6 pt inside the sidebar to 30 pt over the page or past the window, pages to the next space and the left edge to the previous one, every 0.5 s the tab stays, stopping at the first and last space; the drag goes on in the new space's list. A two-finger swipe under a drag stops at the same ends: the Library and New Space take no dragged tab, so neither opens (`SidebarSwipeEnds`, scenario sidebar-drag-swipe-ends; not measured in Arc). Not measured: Arc's `switchThreshold` (0.5 s is Cra's space-icon wait), the band's width, whether Arc wraps past the last space, any highlight at the edge. |
 | Open Extensions | ⌘E (hold ⌘, tap E to step through, let go to open: #709) | done |
 | Show Little Arc "Open In" Menu | ⇧⌘O | done |
 | Open Little Arc or Peek in… | ⌘O | done | 11 Nov, Arc 1.172.2: Tabs ▸ "Open in <space>" after Pin Tab, with the space's icon, shown only while a Little Window or Peek is in front, out of the Window menu; ⌘O moves the page there at once (the picker is ⇧⌘O). On 9 Dec, Arc 1.176.1 showed “Open in Personal” as plain text in the Little Arc toolbar and added the Space’s 🏠 emoji in Tabs. Cra also uses a text label in the toolbar and shows the destination Space’s configured icon in Tabs. Settings ▸ Shortcuts lists it under Tabs as "Open Little Window or Peek in…". |
@@ -129,10 +129,12 @@ Before that walk, ⌘W on a Today tab follows Arc 1.177 and Dia 1.60 (10 Dec 202
 The window is Arc's since GitHub #372 (684 × 650 pt, eight tabs in a toolbar, measured on Arc 1.172.2: see "Arc Settings window" in
 arc-reverse-engineering.md). Arc's seven tabs after Account are Cra's in Arc's order; Cra's first tab has the member card, sync and Share Cra in Account's place (no account) and carries the user's first name, and
 Privacy and Extensions follow Advanced. Tabs, Plugins and Performance have no tab: their rows sit in General, Extensions and Advanced.
-Cra's own, not in Arc (Discussion #1089): a magnifier at the title bar's right end, and ⌘F, put a search field in the
+Cra's own, not in Arc (Discussion #1089): a magnifier at the title bar's right end, ⌘F, and "/" outside a text field put a search field in the
 tabs' place; every word typed has to start a word of a row's name, details, section or tab (`SettingsSearch`), and a
 picked result opens its tab scrolled to the row, lit for a moment. The index is generated from the panes
 (`scripts/settings-index.py`; scripts/test.sh fails when it is stale).
+Also Cra's own, where Arc's window is fixed (Discussion #2138): its edge can be dragged to make it taller, never shorter
+than it opens (650 pt), and its width stays. It keeps that height until Cra quits (`SettingsWindowFrame`, scenario `settings-window`).
 
 | Arc tab | Rows Cra lacks |
 |---|---|
@@ -224,6 +226,17 @@ existing tabs" on, and the pinned tab stays as it was. A click with ⌘, ⇧, �
 click. A pinned folder's menu starts with Open All in New Tabs, with the switch on or off: its saved pages, nested folders'
 too, open in Today in the folder's order with the first one in front (`PinnedTabOpening`, scenario pinned-in-today).
 
+Cra's own, not in Arc (Victor's yes, 23 Dec 2026, Discussion #2485): the Picture in Picture window shows the subtitles the
+site's player shows, above the scrubber while the controls are up. The site's own subtitle switch turns them on and off. They
+come from a standard text track, or from the player's own text on YouTube and Prime Video (`PictureInPictureCaptions`,
+scenario pip-subtitles). Safari's Engine uses the system's window, unchanged.
+
+Cra's own, not in Arc (Victor's yes, 25 Dec 2026, #2680): Settings ▸ Tabs & Links ▸ Behavior ▸ "Tuck Picture in Picture
+away at the screen's edge", off by default. A drag well past the left or right edge leaves a strip of the window in sight and
+the video playing; a click on the strip, or a drag of it into the screen, brings the window back where it was. With the
+switch off, a flick and at the other edges the window goes into a corner, as Arc's does (`PictureInPictureTuck`, scenario
+pip-tuck-edge).
+
 Max ▸ Responsive tab titles (Cra's own, after Dia's demo of Responsive Tab Titles, Josh Miller, 10 Nov 2025), off by
 default, beside Tidy Tab Titles and dimmed while Apple Intelligence can't run: a tab title too long for its sidebar row
 shows a shorter title of two words or more that the Mac's Apple Intelligence model writes for about that width. A drag
@@ -289,7 +302,9 @@ Cra's own, not in Arc (Discussions #988, tronic1983's patches, Victor 1 Dec 2026
 sidebar", off by default. Favorites keep four columns of tiles at least 32 pt wide, 6 pt apart and square up to the Tab
 height's tile; pinned extensions take cells at least 18 pt wide, 3 pt apart, with 16 pt icons, so seven fit one row from
 165 pt; the space dock keeps every icon, smaller in a narrower cell, until a space's share drops under 10 pt
-(`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`, `TabSize.narrow`). Off, all three are Arc's as measured.
+(`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`, `TabSize.narrow`). In a wider sidebar the gap
+between rows of favorites and the pinned extensions' gaps open to Arc's 8 pt a point at a time, where Arc's tiles and cells
+fit in the same rows, so the list sits as high as with the setting off. Off, all three are Arc's as measured.
 
 Cra's own, not in Arc, pending Victor: Settings ▸ Tabs ▸ "Click beside the Library closes it", off by default. With the
 Library open, a left click on the page beside it leaves the Library the way its back arrow does, and goes no further:
@@ -298,6 +313,14 @@ click that closes a sheet, a popover or the command bar, and the click that brin
 stay as they were
 (`LibraryClickBeside`, scenario library-click-beside). Off, Cra does what Arc 1.176.0 does: that click leaves the Library
 open, and only its back arrow or Esc closes it.
+
+A pick in the command bar with the Library open: when the window shows another tab or another space right after it, by a row
+or by a command such as Restore Last Closed Tab, the Library closes, since it covers the tab list. The row of the tab in
+front, a folder's row, a page that fills an empty tab, and Instant Links, whose own row is in that list, close it too.
+Anything else leaves it open: a command that shows no other tab, one that opens the bar again (Add Split View; the pick
+made there decides), a page opened in the background, in a Little Window or in another app, and an address typed in ⌘L that
+loads in the tab in front (`LibraryCommandBarPick`, scenario command-bar-pick-closes-library). What Arc does there has not
+been looked at.
 
 Cra's own, not in Arc (GitHub #971, after Dia, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Open folders on cards", off by
 default, puts an open folder and its rows on a rounded card in Dia 1.58.1's own colours (white 12 % on dark spaces,
@@ -321,7 +344,8 @@ with no color of its own draws the nearest color around it and follows it, and a
 Dia; a second click on a group's own color removes it, which Dia has no way to do. Every swatch, box and name is
 measured on a running Dia 1.59 in a dark and a light appearance and drawn in Display P3, as Dia draws it: a box is the
 color's own tone laid over the space at its own share, about 15 % on a dark space and 12 to 19 % on a light one
-(`GroupColor.look`). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
+(`GroupColor.look`). A name under 3 : 1 on its card keeps its hue and gets lighter on a dark space or darker on a light
+one, only until it reads (`GroupColor.title`, #1268). Dia's look of a swatch under the pointer is not built. After the 8, Cra's own ring (Victor,
 Discussion #915) closes the menu and opens a picker beside the group: a Back button to the menu, a saturation and
 brightness square over a hue strip, the color's Display P3 hex, which takes one typed, More Colors… for the macOS color
 panel, and under Recent the last 3 custom colors picked, newest first, the group's own first and ringed
@@ -418,11 +442,17 @@ and Archive Tabs in the menu of picked tabs do the same, and a tab's ✕ leaves 
 scenario tab-group-command-w). After a group's ✕, Close or ⌘W on its last tab, one ⇧⌘T or ⌘Z brings the whole group back
 in its place with its tabs and the groups inside it, as after a ⌘-click group's ✕; after Delete on a pinned group, ⇧⌘T
 brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
-`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). Tabs picked with
+`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). File ▸ Close
+Group, which neither Arc nor Dia has, does what Close in the menu of the open tab's group does: the innermost group
+around the tab, or around its split, goes with every tab in it. The command bar has it too. It has no key until one is
+set. It is dimmed for a tab in no group, in a pinned group, whose menu says Delete, or in a live folder, and with cards
+off it isn't there (`TabGroupEdits.groupToClose`, scenario tab-group-close-command). Tabs picked with
 ⌘/⇧-click get New Group with N Tabs in place of Arc's New Folder with N Items: a group in the first pick's place in
 Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). The
 New Group with Tab shortcut and command bar action group every picked row in sidebar order too, clearing the picks so
 Escape closes the new group's name field (`TabGroupEdits.targetsForNewGroup`, scenario tab-group-new-group-picks, #2368). New
+Folder's shortcut, the Tabs menu and the command bar take the picks the same way: with cards off in a folder at the end of
+Pinned, as in Arc 1.152.0, and on cards in a group, as New Group with N Tabs (scenario new-folder-picked-tabs, #2516). New
 Folder in the + menu, the Tabs menu, a space's menu and the command bar reads New Group and makes an empty group at the
 top of Today (scenario tab-group-new-group-empty). ⌘Z right after New Group with Tab or New Group with N Tabs removes
 the group and puts each tab back where it was, also from the group's name field until a name is typed
@@ -442,11 +472,29 @@ its first tab in Today, with the extension's name, or Group N while it has none,
 neutral, yellow amber, pink rose, and cyan, which has no swatch, blue). It holds the group's tabs in that space's Today,
 in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in a live folder stay where they are.
 chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
-ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Nothing goes back to the
-extension: a rename, a color or a tab moved in Cra stays in Cra, and a later change from the extension leaves it. Cra
-keeps the engine's group ids in memory only, so after a relaunch the group is a plain one of the person's. Off, none
-shows. It needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
-`EngineTabGroups`, scenario tab-group-from-extension).
+ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Cra
+keeps the engine's group ids in memory only, so after a relaunch the group is the person's. In place of its first tab's
+logo, or of Arc's folder with Site icons on folders off, the group shows the icon of the extension that made it, with the
+monochrome icon, the symbol or the image picked for its toolbar button; an icon the extension sets while it runs
+(chrome.action.setIcon) shows on the button only. The command bar's Show in Sidebar row shows the extension's own icon, as
+its "Extension: <name>" row does. That extension is saved as sidebar.json's `groupMaker`, so its icon stays after a
+relaunch; an icon or a folder picked in Change Icon… wins, Max ▸ Add emoji to new tab groups leaves the group alone while
+it shows the extension's icon, and once the extension is removed the logo or the folder is back. Off, none shows. It
+needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
+`EngineTabGroups`, `GroupIcon`, scenarios tab-group-from-extension, tab-group-extension-icon and
+tab-group-extension-icon-tinted).
+
+What the person changes in such a group's sidebar group goes to the extension, as a change in Chrome's tab strip does
+(#2622): its name, its color, a tab dragged in, which the extension can then use as any tab of its group, and a tab
+dragged out. The last tab out closes the group, and the empty sidebar group goes. A custom color, which Chrome has none
+of, goes as the nearest of Chrome's 9 in hue, and stays in Cra. The last change wins, the person's or the extension's. A
+sleeping tab stays in both; one whose page Cra closed leaves the extension's and joins it again with its next page. An
+Easel and a page on Safari's engine, which no extension sees, are in the sidebar group only, and their tab joins with its
+next page in Chromium, if the extension's group is still open. What sync brings from another Mac does not go, nor does a color from "Add color to new tab
+groups", which leaves these groups alone. With cards off nothing goes. On an
+engine without `editTabGroup` nothing goes either: a rename, a color or a tab moved in Cra stays in Cra, and a later
+change from the extension leaves it (`EngineTabGroup.look`, scenarios tab-group-edits, tab-group-edits-reach-extension and
+tab-group-edits-seen).
 
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab

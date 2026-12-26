@@ -16,12 +16,19 @@ public enum LaunchStart {
         case firstRun
         /// A site installed as an app was opened while Cra was quit, and its launcher started Cra to run it (#2072).
         case forWebApp
+        /// Chromium was started in headless mode (`--headless` / `--headless=*`): no onboarding, no windows, no Dock icon.
+        case headless
     }
 
     /// Whether the browser windows come up as the launch ends. Not for a web app's launch: Safari's and Chrome's web
     /// apps open only the app's window, and Cra's windows wait, hidden, until Cra itself is asked for (its Dock icon,
-    /// ⌘⇥, a link that opens in Cra).
-    public static func showsBrowserWindows(_ launch: Launch) -> Bool { launch != .forWebApp }
+    /// ⌘⇥, a link that opens in Cra). Nor for a headless Chromium launch, which never shows Cra's UI.
+    public static func showsBrowserWindows(_ launch: Launch) -> Bool { launch != .forWebApp && launch != .headless }
+
+    /// Whether this launch holds its browser windows back only while waiting for an installed web app's window
+    /// (and quits after `WebAppLaunch.waitForItsApp` if none opens). Headless launches keep no windows either,
+    /// but must never be terminated by that timer.
+    public static func waitsForWebApp(_ launch: Launch) -> Bool { launch == .forWebApp }
 
     public static func startsOnNewTab(enabled: Bool, launch: Launch) -> Bool {
         enabled && launch == .opened
@@ -31,6 +38,12 @@ public enum LaunchStart {
     /// restart can't have brought a link with it.
     /// `launch(firstRun:automaticUpdate:withLinks:)`, then a web app's launch (WebAppLaunch.startedByLauncher): a link
     /// that came with it still shows its tab.
+    public static func launch(firstRun: Bool, automaticUpdate: Bool, withLinks: Bool, byWebApp: Bool,
+                              headless: Bool) -> Launch {
+        if headless { return .headless }
+        return launch(firstRun: firstRun, automaticUpdate: automaticUpdate, withLinks: withLinks, byWebApp: byWebApp)
+    }
+
     public static func launch(firstRun: Bool, automaticUpdate: Bool, withLinks: Bool, byWebApp: Bool) -> Launch {
         let other = launch(firstRun: firstRun, automaticUpdate: automaticUpdate, withLinks: withLinks)
         return byWebApp && other == .opened ? .forWebApp : other

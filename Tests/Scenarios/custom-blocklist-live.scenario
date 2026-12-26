@@ -23,6 +23,8 @@ expect-log GET /page\.html\?probe=none-yet
 cra://debug?blockLists=http://127.0.0.1:47132/blocklist-abp.txt
 expect-log GET /blocklist-abp\.txt
 expect-log block lists: [0-9]+ domains, 1 added list
+# The engine's filter follows a moment later, up to 3 s on a busy Mac: ask under another name until it does.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.judi-slot.example:'+location.port+'/page.html?probe=until-added',{mode:'no-cors'}).then(()=>'until-added:sent',e=>'until-added:'+e.name)","awaitPromise":true} Cra cdp Runtime.evaluate .*"value":"until-added:TypeError"
 cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.judi-slot.example:'+location.port+'/page.html?probe=with-list',{mode:'no-cors'}).then(()=>'with-list:sent',e=>'with-list:'+e.name)","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"with-list:TypeError"
 reject-log probe=with-list
@@ -39,10 +41,10 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.judi-sl
 expect-log Cra cdp Runtime.evaluate .*"value":"switch-on:TypeError"
 reject-log probe=switch-on
 
-# Removed: its domains load again (the engine's new set is built off the main thread, hence the wait).
+# Removed: its domains load again (the engine's new set is built off the main thread, hence the asking).
 cra://debug?blockLists=none
 expect-log block list 127\.0\.0\.1 removed
-wait 1
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.judi-slot.example:'+location.port+'/page.html?probe=until-removed',{mode:'no-cors'}).then(()=>'until-removed:sent',e=>'until-removed:'+e.name)","awaitPromise":true} Cra cdp Runtime.evaluate .*"value":"until-removed:sent"
 cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://ads.judi-slot.example:'+location.port+'/page.html?probe=list-removed',{mode:'no-cors'}).then(()=>'list-removed:sent',e=>'list-removed:'+e.name)","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"list-removed:sent"
 expect-log GET /page\.html\?probe=list-removed

@@ -18,7 +18,7 @@ expect-log command bar scope enter: ChatGPT, .* placeholder Send a Message…
 cra://commandbar?query=what%20is%202%2B2
 wait 1
 cra://debug?commandBarRows=scoped
-expect-log Cra command bar rows scoped: open=1 mode=newTab selected=0 other:https://chatgpt\.com/\?q=what%20is%202\+2 
+expect-log Cra command bar rows scoped: open=1 mode=newTab selected=0 other:https://chatgpt\.com/\?q=what%20is%202%2B2 
 cra://dismiss
 wait 1
 

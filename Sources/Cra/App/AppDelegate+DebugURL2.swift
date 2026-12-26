@@ -344,6 +344,8 @@ extension AppDelegate {
             return true
         }
         // mcpScripts=on|off: Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
+        // mcpUploadsWrite=1|0: page_upload writes its copies out instead of cloning them, as for a file on another disk.
+        if let on = dict["mcpUploadsWrite"] { MCPTransfers.writesUploads = on == "1"; return true }
         if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return true }
         // mcpApprovesAgents=on|off: Settings ▸ AI ▸ Agents ▸ Approve local agents without asking.
         if let approve = dict["mcpApprovesAgents"] { MCPServer.shared.approvesAgents = approve == "on"; return true }
@@ -504,6 +506,7 @@ extension AppDelegate {
         if let watched = dict["mcpWatched"] {
             MainWindowController.agentTabsWatchedUnseen = watched == "on"
             MainWindowController.agentTabsNeverWatched = watched == "never"
+            for window in mainWindows { window.agentGlow?.look() }
             CraLog.note("mcp watched: \(watched)")
             return true
         }
@@ -534,13 +537,47 @@ extension AppDelegate {
             return true
         }
         // settingsHeight=<pt>: the Settings window that tall, its top where it was, so a capture holds a whole page
-        // (it can't be resized by hand); "settings height <pt>" in cra.log.
+        // or a scenario has it as a drag of its bottom edge leaves it; settingsWidth=<pt> with it asks for a width too,
+        // which the window refuses (Discussion #2138). "settings height <pt>", what it got, in cra.log.
         if let h = dict["settingsHeight"].flatMap(Double.init), let w = settingsWindow {
             var frame = w.frame
             frame.origin.y += frame.height - h
             frame.size.height = h
+            if let width = dict["settingsWidth"].flatMap(Double.init) { frame.size.width = width }
             w.setFrame(frame, display: true)
+            w.layoutIfNeeded()   // the window's limits are its content's constraints
             CraLog.note("settings height \(Int(w.frame.height))")
+            return true
+        }
+        // settingsSegment=<n>: the nth part of the page's segmented control (Reports: Overview, Events, Export), as picked
+        // there (#2650).
+        if let n = dict["settingsSegment"].flatMap(Int.init), let root = settingsWindow?.contentView {
+            func control(_ v: NSView) -> NSSegmentedControl? {
+                if let c = v as? NSSegmentedControl, !c.isHiddenOrHasHiddenAncestor { return c }
+                return v.subviews.lazy.compactMap(control).first
+            }
+            guard let c = control(root), (0..<c.segmentCount).contains(n) else { CraLog.note("settings segment \(n): none"); return true }
+            c.selectedSegment = n
+            c.sendAction(c.action, to: c.target)
+            CraLog.note("settings segment \(n): picked")
+            return true
+        }
+        // settingsEnd=1: the page Settings shows scrolled to its end, for a button below the fold (#2650).
+        if dict["settingsEnd"] != nil, let root = settingsWindow?.contentView {
+            func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+            for s in scrolls(root) {
+                guard let page = s.documentView, page.frame.height > s.contentSize.height else { continue }
+                s.contentView.scroll(to: NSPoint(x: 0, y: page.isFlipped ? page.frame.height - s.contentSize.height : 0))
+                s.reflectScrolledClipView(s.contentView)
+            }
+            return true
+        }
+        // settingsClick=<button>: a click on that button of the page Settings shows, as a person's click arrives
+        // (DialogClick); "settings click <button>: clicked|not in sight" (#2650).
+        if let button = dict["settingsClick"].map({ $0.removingPercentEncoding ?? $0 }) {
+            let clicked = settingsWindow.map { DialogClick.post(button, in: $0) } ?? false
+            let at = DialogClick.frames[button].map { NSStringFromRect($0) } ?? "no frame"
+            CraLog.note("settings click \(button): \(clicked ? "clicked" : "not in sight (\(at) of \(NSStringFromSize(settingsWindow?.frame.size ?? .zero)))")")
             return true
         }
         // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
@@ -576,6 +613,20 @@ extension AppDelegate {
             return true
         }
         if let label = dict["settingsTitle"] { CraLog.note("settings title \(label): \(settingsWindow?.title ?? "none")"); return true }
+        // settingsFocus=<label> (#2522): which responder holds keyboard focus in Settings ("window" when nothing is
+        // focused) and the title-bar search button's frame and focus-ring fit.
+        if let label = dict["settingsFocus"] {
+            guard let w = settingsWindow, let c = settingsController else {
+                CraLog.note("settings focus \(label): none")
+                return true
+            }
+            let responder = w.firstResponder === w ? "window" : w.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "none"
+            let f = c.debugSearchButtonFrame
+            let fits = SettingsWindowFrame.focusRingFits(f, windowWidth: w.frame.width, titleBarHeight: SettingsMetrics.tabBarTop) ? 1 : 0
+            CraLog.note(String(format: "settings focus %@: responder=%@ search=%.0f,%.0f,%.0fx%.0f fits=%d",
+                               label, responder, f.minX, f.minY, f.width, f.height, fits))
+            return true
+        }
         if let v = dict["memberCardPoint"] {
             CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
             return true
@@ -610,6 +661,12 @@ extension AppDelegate {
         // readerEval=<label>&js=<expression>: the expression's value in the selected tab's Reader page.
         if let label = dict["readerEval"], let js = dict["js"] {
             main.readerEvaluate(js) { CraLog.note("reader eval \(label): \($0)") }
+            return true
+        }
+        // readerMenu=<label>: the Aa menu's themes with the settings in use, "reader menu <label>: … cut=…".
+        if let label = dict["readerMenu"] {
+            let menu = ReaderSettingsController(settings: store.settings.reader) { _ in }
+            CraLog.note("reader menu \(label): \(menu.readout)")
             return true
         }
         // readerSettings=font:sans,size:23,width:wide,theme:sepia: what the Aa menu does with those picks.
@@ -945,9 +1002,13 @@ extension AppDelegate {
         // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
         // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
         if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return true }
+        // customFullScreenEntry=1: ⌘N's window from one in full screen goes in as on macOS 27, with Cra's own transition.
+        if let v = dict["customFullScreenEntry"] { MainWindowController.customEntryForTests = v == "1"; return true }
         // failFullScreenEntry=<n> (#1289): AppKit fails the next n of Cra's own full-screen entries, as macOS 27 failed
         // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
+        // screenLocked=<0|1> (#2587): Cra hears that the screen was locked or unlocked.
+        if let v = dict["screenLocked"] { MainWindowController.setScreenLockedForTests(v == "1"); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
         // The visible Library empty message's presentation animation for the scenario.
         if let label = dict["libraryEmptyAppearance"] {
@@ -995,6 +1056,14 @@ extension AppDelegate {
         // importPrivacy=<label>: the import window goes to its privacy step and logs the width each row wants on one
         // line, and the rows that take a second one.
         if let label = dict["importPrivacy"] { CraLog.note("import privacy \(label): \(main.debugImportPrivacy())"); return true }
+        // importPrivacyTick=standard|strict|sharing|read (#2694): a click on that row of the privacy step, then
+        // "import privacy tick <row>: ticked=… blocking=…", the second as Settings ▸ Privacy has it.
+        if let row = dict["importPrivacyTick"] {
+            let ticked = main.debugImportPrivacyTick(row)
+            let level = store.settings.adBlockingChoice.map { "\($0)" } ?? "off"
+            CraLog.note("import privacy tick \(row): \(ticked) blocking=\(level)")
+            return true
+        }
         // importDefaultBrowser=show|continue|read (#1962): the onboarding's default browser step, its Continue with
         // nothing ticked that asks macOS (the press that restarted the Dock before), then
         // "import default browser <action>: step=… applying=… error=…".

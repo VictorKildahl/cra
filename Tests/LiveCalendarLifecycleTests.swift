@@ -55,6 +55,15 @@ struct LiveCalendarLifecycleTests {
         client.pollWatchedIfDue(now: later, secondsSinceInput: CalendarPreview.idleThreshold)
         check(client.runningCount == 0, "background poll skips spawning a hidden page while idle")
 
+        client.windowSeen = { false }
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        client.pollWatchedIfDue(now: later, secondsSinceInput: 1)
+        check(client.runningCount == 0, "covered windows skip even an overdue poll")
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        check(client.runningCount == 0, "activation does not re-read fresh calendars")
+        client.windowSeen = { true }
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+
         // A favorite on the same account in another space keeps its watch, not the removed account's.
         favorites = [(sameAccount, nil)]
         client.pollWatchedIfDue(now: later, secondsSinceInput: 1)
@@ -81,6 +90,21 @@ struct LiveCalendarLifecycleTests {
         for (url, profile) in favorites { client.watch(favorite: url, profilePath: profile) }
         client.pollWatchedIfDue(now: later, secondsSinceInput: 1)
         check(client.runningCount == 2 && client.nextCall(now: now) == earlier, "re-enabling resumes both profiles without stale watches")
+
+        client.windowSeen = { false }
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        favorites.append((other, "New"))
+        client.watch(favorite: other, profilePath: "New")
+        check(client.runningCount == 2, "registering a favorite off screen does not load a hidden page")
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        check(client.runningCount == 3, "activation catches up before window visibility changes")
+
+        // Added before its window is on screen and with nobody at the Mac: its first read waits for the window only.
+        favorites.append((favorite, "New"))
+        client.watch(favorite: favorite, profilePath: "New")
+        client.windowSeen = { true }
+        client.pollWatchedIfDue(now: now, secondsSinceInput: CalendarPreview.idleThreshold)
+        check(client.runningCount == 4, "a calendar never read is read once a window shows, even while idle")
 
         HiddenPage.onClose = nil
         if failed > 0 { exit(1) }

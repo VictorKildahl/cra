@@ -4,7 +4,7 @@ import Foundation
 /// Keeps `--json` and MCP responses untouched while shrinking `tabs_list`, `tabs_search`,
 /// `page_read`, and `page_snapshot` output by 3x to 5x for agent prompts.
 public enum MCPCommandLineCompact {
-    /// Character ceiling for plain compact `page_read` unless the caller passed `maxChars`.
+    /// UTF-16 code-unit ceiling for plain compact `page_read` unless the caller passed `maxChars`.
     public static let defaultReadCharLimit = 8_000
     /// UTF-8 byte ceiling for plain compact `page_snapshot` unless the caller passed `maxElements`.
     public static let defaultSnapshotByteLimit = 9_000
@@ -62,6 +62,7 @@ public enum MCPCommandLineCompact {
             var flags: [String] = []
             if tab["active"] as? Bool == true { flags.append("active") }
             else if tab["selected"] as? Bool == true { flags.append("selected") }
+            if !isWindowless && tab["owned"] as? Bool == true { flags.append("owned") }
             if tab["splitId"] != nil { flags.append("split") }
             if tab["dialog"] != nil { flags.append("dialog") }
             if tab["blocker"] != nil { flags.append("blocker") }
@@ -113,23 +114,24 @@ public enum MCPCommandLineCompact {
         if !url.isEmpty { lines.append(url) }
 
         let callerPassedMaxChars = arguments["maxChars"] != nil
-        let offset = nonBoolInt(arguments["offset"]) ?? 0
-        var truncatedLocally = false
+        let offset = max(0, nonBoolInt(arguments["offset"]) ?? 0)
         let renderedBody: String
-        if !callerPassedMaxChars && body.count > defaultReadCharLimit {
-            renderedBody = String(body.prefix(defaultReadCharLimit))
-            truncatedLocally = true
+        let localNextOffset: Int?
+        if !callerPassedMaxChars {
+            let trimmed = trimToUTF16Limit(body, limit: defaultReadCharLimit)
+            renderedBody = trimmed.text
+            localNextOffset = trimmed.truncated ? offset + trimmed.utf16Count : nil
         } else {
             renderedBody = body
+            localNextOffset = nil
         }
         if !renderedBody.isEmpty {
             if !lines.isEmpty { lines.append("") }
             lines.append(renderedBody)
         }
 
-        if truncatedLocally {
-            let nextOffset = offset + renderedBody.utf16.count
-            lines.append("\n[truncated at \(defaultReadCharLimit) chars; pass offset=\(nextOffset), maxChars=20000, or --json for more]")
+        if let localNextOffset {
+            lines.append("\n[truncated at \(defaultReadCharLimit) chars; pass offset=\(localNextOffset), maxChars=20000, or --json for more]")
         } else if let serverNext = nonBoolInt(obj["nextOffset"]) {
             lines.append("\n[more available; pass offset=\(serverNext)]")
         }
@@ -266,20 +268,17 @@ public enum MCPCommandLineCompact {
             shown += 1
         }
 
+        let callerOffset = max(0, nonBoolInt(arguments["offset"]) ?? 0)
         let serverHint = (obj["hint"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let serverNextOffset = nonBoolInt(obj["nextOffset"])
         let serverSummary = formatServerTruncationSummary(obj)
         let serverTruncated = (obj["truncated"] as? Bool == true) || serverNextOffset != nil || serverHint != nil
         if truncatedLocally {
-            out.append("[showing \(shown) of \(total) elements; narrow with interactive=true viewport=true query=... or pass maxElements=... / --json]")
+            let resumeOffset = callerOffset + shown
+            out.append("[showing \(shown) of \(total) elements; narrow with interactive=true viewport=true query=... or pass offset=\(resumeOffset), maxElements=... / --json]")
             if serverTruncated {
-                if let serverHint {
-                    out.append("[\(serverHint)]")
-                } else if let serverNextOffset {
-                    out.append("[server truncated; nextOffset=\(serverNextOffset)]")
-                } else {
-                    out.append("[server truncated]")
-                }
+                // Suppress serverHint and serverNextOffset so agents do not skip rows past the local cutoff.
+                out.append("[server truncated]")
                 if let serverSummary { out.append(serverSummary) }
             }
         } else {
@@ -357,6 +356,26 @@ public enum MCPCommandLineCompact {
         if row["crossSite"] != nil && !(row["crossSite"] is NSNull) { tags.append("crossSite") }
         if !tags.isEmpty { body += " " + tags.joined(separator: " ") }
         return body
+    }
+
+    /// Trims `text` to at most `limit` UTF-16 code units on valid `Character` boundaries,
+    /// always keeping the first grapheme cluster so pagination can advance.
+    private static func trimToUTF16Limit(_ text: String, limit: Int) -> (text: String, utf16Count: Int, truncated: Bool) {
+        var usedUTF16 = 0
+        var end = text.startIndex
+        while end < text.endIndex {
+            let next = text.index(after: end)
+            let width = text.utf16.distance(from: end, to: next)
+            if end != text.startIndex && usedUTF16 + width > limit {
+                break
+            }
+            usedUTF16 += width
+            end = next
+        }
+        if end < text.endIndex {
+            return (String(text[..<end]), usedUTF16, true)
+        }
+        return (text, usedUTF16, false)
     }
 
     private static func nonBoolInt(_ value: Any?) -> Int? {

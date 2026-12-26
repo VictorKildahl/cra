@@ -3,6 +3,15 @@ import Foundation
 import Testing
 
 struct BrowserHeadersTests {
+    @Test func handoffWaitsWhileHeaderRulesAreOnTheirWay() {
+        #expect(!BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: false))
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: true, hasPushedRules: true, isSyncing: false))
+        // Cleared or aborted: the store is empty, Chromium still has the rules.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: true, isSyncing: false))
+        // The first `set`: Chromium is getting the rules, the store has none yet.
+        #expect(BrowserHeaders.handoffNeedsSync(hasRules: false, hasPushedRules: false, isSyncing: true))
+    }
+
     @Test func domainNormalizationAllowsGlobalWildcardsTLDsAndExactHosts() {
         if case .failure = BrowserHeaders.normalizeDomains(nil) {} else { Issue.record("Expected nil domains rejection") }
         if case .failure = BrowserHeaders.normalizeDomains([]) {} else { Issue.record("Expected empty domains rejection") }
@@ -324,5 +333,28 @@ struct BrowserHeadersTests {
         #expect(BrowserHeaders.bannerLayoutTier(width: 200) == .compactAll)
         #expect(BrowserHeaders.formatNotice(.pausedByUser).contains("paused"))
         #expect(BrowserHeaders.formatNotice(.resumedByUser).contains("resumed"))
+    }
+
+    /// Chromium's MV3 filter worker can take more than 5 s to confirm `updateSessionRules` on cold start or behind a
+    /// queued snapshot update; keep the wait at 10 s while preserving headroom inside MCP's 20 s default tool timeout.
+    @Test func dnrApplyTimeoutAbsorbsSlowConfirmationWithMCPHeadroom() {
+        #expect(
+            BrowserHeaders.dnrApplyTimeout > 5.0,
+            "dnrApplyTimeout must exceed 5.0 s to avoid flaky >5 s Chromium DNR confirmation timeouts"
+        )
+        #expect(BrowserHeaders.dnrApplyTimeout == 10.0)
+
+        for action in ["set", "clear"] {
+            let mcpTimeout = MCPProtocol.responseTimeout(parsed: [
+                "method": "tools/call",
+                "params": ["name": "browser_headers", "arguments": ["action": action]],
+            ])
+            #expect(
+                mcpTimeout - BrowserHeaders.dnrApplyTimeout >= 5.0,
+                "browser_headers \(action) needs >=5 s headroom inside MCP's \(mcpTimeout) s response timeout"
+            )
+        }
+
+        #expect(BrowserHeaders.dnrApplyTimeout <= Double(MCPReplLimits.defaultTimeoutMs) / 1000.0)
     }
 }

@@ -1,0 +1,2 @@
+! Title: HLS skip fixture
+localhost##+js(hls-skip, /interstitial/)

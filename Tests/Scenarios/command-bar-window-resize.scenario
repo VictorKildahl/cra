@@ -1,0 +1,35 @@
+# promise: #2747
+# The window resized by its edge with ⌘T's bar open: the bar stays open, as in Arc, and its shadow goes with it. Cra's took
+# the press for a click outside the bar, and the shadow stayed where the bar had been (GitHub #2747, ikoshura, 1.0.4). A real
+# drag through the window server (scripts/hid-click/click.m) of the window's right edge, 1 pt inside it.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+wait 2
+cra://debug?mainFrame=100,100,1200,750
+wait 1
+cra://debug?activate=1
+wait 1
+cra://commandbar
+wait 1
+cra://debug?commandBarShadow=open
+expect-log Cra command bar shadow open: margin=156,156,156,156 .*below=1$
+cra://debug?commandBarPlace=open
+expect-log command bar place open: .* 0\.0 right of the window's middle, 217\.0 inside
+drag window-edge -200
+wait 1
+cra://debug?commandPanelShown=resized
+expect-log command panel shown resized: visible=1 .*open=1
+cra://debug?commandBarPlace=resized
+expect-log command bar place resized: .* 0\.0 right of the window's middle, 117\.0 inside
+cra://debug?commandBarShadow=resized
+expect-log Cra command bar shadow resized: margin=156,156,156,156 .*below=1$
+
+# A click inside the window, outside the bar, still closes it.
+click content-empty
+wait 1
+cra://debug?commandPanelShown=clicked
+expect-log command panel shown clicked: visible=0
+reject-log fault:

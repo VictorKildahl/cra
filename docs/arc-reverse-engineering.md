@@ -148,7 +148,8 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   (Gmail's keyword is mail.google.com). Tab (not Space: the space trigger flag is off) puts a 73×23 pt round pill
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
-  field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+  field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all,
+  seeded into each profile's keywords once as active rows (SiteSearchSeed, #2563).
   With no matching past search only the typed row was listed (here and in ChatGPT's scope on 1.174). A reporter's recording of
   1.167.1 (23 Dec, #2478) shows what happens with one: `s` in GitHub's scope completes to `swi` in the field ("wi" selected),
   the past search is the first row and selected, the typed `s` the second, both with a magnifier. A second
@@ -181,6 +182,14 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   Split) and the glyph before the field becomes the row's. Backspace on the empty field leaves it, Escape returns
   to how the bar opened, a second Escape closes. Neither New Tab nor the command bar itself is listed. Cra:
   ActionSearchScope, CommandBarScope.actions (most used first, then menu order: Cra keeps counts, not times).
+- [O] The Actions list is the whole list (24 Dec, the reporter's recording of Arc in GitHub #2588): with nothing typed it
+  scrolls through every command, window and tab ones too (Close Window, Next Tab), not only the first few rows.
+  Cra: ActionSearchScope.lists, no cut in SuggestionEngine. The plain ⌘T bar leaves those out (ours, not measured).
+- [O] Arc's other words for a command (24 Dec, Arc 1.178.2, `MainMenu.nib`; GitHub #2590): a menu item carries user-defined
+  attributes `arcTypeTravelID`, `arcTypeTravelTitle`, `arcTypeTravelIcon`, `arcTypeTravelCandidateBump` and
+  `arcTypeTravelTriggers`, a semicolon-separated list of words the command bar finds it by besides its title ("clear
+  tabs" for Clear Today, "mood board" for New Easel). Cra: ActionAliases.arc holds the lists for
+  the commands Cra has, without "extension" for New Boost and "unload" for Close Tab, which name other things in Cra.
 - [O] Entering and leaving a scope (3 Nov, Arc 1.171, disassembly of `CommandBar.CommandBarContainer` + a 120 fps
   recording of Little Arc, "youtube" Tab): the container's layer gets `arc_commandBarBounce`, a CASpringAnimation on
   `transform` toward scale 0.95 about the centre (damping ratio 0.9, response 0.7: stiffness ≈ 80.57, damping ≈ 16.16,
@@ -555,7 +564,8 @@ No decompiler, so property names and types are observed; the algorithms are infe
   last one hidden or used as the "insert a pane here" handle when `displayInteractivePaneInsertionDraggerHandle`.
 - [O] Resize: `PaneResizeState { initialClickLocationInDragHandle: CGPoint, canSnapToCenter, isCenterSnapped }`
   driven by `handleDraggerPanGesture:` (NSPanGestureRecognizer) and `handleDraggerDoubleClickGesture:`
-  (double-click a handle = reset to equal widths, [I]). Dragging snaps to the 50/50 centre when allowed.
+  (double-click a handle = the two panes beside it share their combined width equally; a third pane and the
+  selection stay: giladgd's Arc comparison in #2320, item 14, Dec 2026). Dragging snaps to the 50/50 centre when allowed.
   Pane add/remove animates via `StateTransition` (collapsed ↔ expanded, remove on completion).
 - [O] Panes are hosted in `SplitViewContentPaneView: NSView { contentView, contentConstraints:
   LayoutConstraintsMap<NSLayoutConstraint.Attribute>, lockContentWidth: Bool, lockedContentAlignment:
@@ -687,7 +697,7 @@ No decompiler, so property names and types are observed; the algorithms are infe
    `BrowserManager.show` to a set of visible tabs and `onWebFrame` to deliver per-tab rects.
 3. Resize: pan on the handle updates factors; during the drag freeze each page window's size (Cra already
    has `frozenWebBounds`) and only move it, resize once on mouse-up (Arc's lockContentWidth/throttle);
-   double-click = equal widths; snap at 50/50.
+   double-click = its two panes equal; snap at 50/50.
 4. Creation: ⌃⇧= adds an empty pane (placeholder with dashed border + command bar); drag a sidebar tab onto
    the content card: edges insert, centre replaces; option-click a tab adds it as a pane; context menu
    "Open in Split View"; "Separate", "Flip orientation", "Close pane".
@@ -1018,7 +1028,8 @@ Arc 1.172 binary (otool/llvm-objdump on the arm64 slice, 8 Nov, #246):
   `backToPipClicked`) then has it. The #246 reporter's Arc windows had no Minimize at 224 and 277 pt
   wide and had it at 396. Cra (#434): Minimize 6 pt left of Close at every window size (from 280 pt
   until #462, when the maintainer chose to show it on tiny windows too, which have the room); it leaves PiP without pausing and without selecting the tab (`exitPictureInPicture`), so
-  the tab's card comes back in the sidebar player. No per-site switch, and no `offscreen` stash.
+  the tab's card comes back in the sidebar player. No per-site switch. Cra has a stash of its
+  own behind a switch that is off by default (#2680, `PictureInPictureTuck`): Arc's window always came back from a drag.
 - [O static] Scrubber: 5 pt capsule (15 pt drag area) 8 pt above the bottom (4 when tiny), white over
   white 30 %; dragging upwards slows seeking by 2^round(dy / 60 pt), down to 1/16. Cra draws it
   (`PictureInPictureScrubber` in CraCore, 12 Nov) for a video with an end, and a press goes to that
@@ -1469,6 +1480,11 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   command bar, as with nothing picked; the picks stay picked, and Esc closes the bar and the empty pane. Arc has no
   key for the picks: Open in Split View in their menu is the only way to split them. Esc doesn't clear Arc's picks.
   Cra: ⌃⇧= unchanged; the menu row is pinned by Tests/Scenarios/picked-tabs-split.scenario.
+- [O live] Arc 1.152.0, 23 Dec 2026 (issue #2516, offline copy on a fake home, three throwaway Today tabs, New Folder on a shortcut):
+  New Folder first asks for a name in a dialog ("New Folder…", "What are you organizing?", Cancel, Create). With two
+  tabs picked by real clicks, both went in the new folder in sidebar order; with only the open tab it was empty. Each
+  folder went to the end of Pinned. Cra: the same, with the name typed in the row, pinned by
+  Tests/Scenarios/new-folder-picked-tabs.scenario.
 - [O live] Arc 1.175, 5 Dec 2026 (issue #1226, a Blank Window with example.com): View ▸ Add Split View, then one real click
   on the example.com pane closes the command bar and the empty pane together; Esc does the same. Cra closed only the
   bar. Cra: a bar dismissed without a pick closes its empty pane (EmptyPaneBar), pinned by
@@ -2211,7 +2227,7 @@ lives in `Sources/CraEngine/CraContentBlocker.h` (lock-free: an immutable set be
 pointer, plus an atomic switch), the API is `+[CraEngineRuntime setContentBlockingEnabled:]`,
 `setBlockedDomains:`, `loadBlockedDomainsFromFile:completion:`, `shouldBlockRequestURL:onPageURL:`.
 
-The list is `resources/blocklist/domains.txt` (22,510 domains, copied into
+The list is `resources/blocklist/domains.txt` (22,509 domains, copied into
 `Contents/Resources/blocklist` by `scripts/build.sh` and `scripts/dev.sh`), fetched 2026-10-25 and
 merged from:
 
@@ -2342,6 +2358,10 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   under it, the next stands 20 pt apart with no rule. The chosen row is tinted with the accent at 9 %, 17.5 % when its keys conflict. Both actions
   with the same keys get a red mark left of the chip, and the chip a tooltip: `^2 is already in use by “Add Split View”`. The content is 560 pt
   wide in the middle of the 684 pt window.
+- [O] **The recording chip's ring** (giladgd's later recordings on #2156, frame by frame, 23 Dec 2026): the chip's colours change over about
+  0.15 s. Half a second later a ring of about 1 pt in the accent colour leaves its edge, 1 pt out at half strength after 0.1 s, 2 to 3 pt out
+  after 0.3 s, gone by 0.7 s about 4 pt out; the next comes 1.2 s after the one before. In Arc the pointer entering or leaving the chip starts the
+  half second again, a side effect Cra leaves out (`ShortcutChipRipple`).
 - [O] **The big key's face** (same recordings; [binary] `ARCUI/SmileyView.swift`, `_AnimatedSmileyView`): it plays on the first two visits to the tab
   after Settings opens, not later. 0.92 s in it blinks and tilts 5° one way, at 1.87 s it blinks and tilts 5.4° the other way, at 2.86 s it winks
   the right eye with a 10.7° tilt, and it is still again by 4 s. At rest the eyes are 4 × 12.5 pt at ±5.25 and the mouth is 24 pt wide.
@@ -2606,6 +2626,8 @@ the arm64 slice. [O] = observed, [I] = inferred.
   `{"littleWindow": {"space": "<id>"}}` (`{}` without one, as before), which older Cra reads as a plain Little
   Window. An imported `littleArc(space(id))` keeps its space.
   Past Arc (Discussion #2480): a third match, "Host equals" (`LinkMatchStyle.host`), takes every page of one host.
+  Past Arc (#258, #2529): a route is dragged by the handle left of it, which shows under the pointer, so the order (first
+  match wins) can be changed. The sheet at rest looks as Arc's (`UI/Settings/RouteDrag.swift`, CraCore `LinkRouteList`).
   "Contains" x.com also takes 500px.com, and "Is equal to" only the front page. It compares the hosts alone (no case,
   port or leading `www.`; a subdomain is another host). Saved as `"match": "contains", "host": true`, which older Cra
   reads as "Contains" instead of failing and losing every route. Scenario external-route-host-equals.
@@ -2710,6 +2732,11 @@ Arc's popup this time, so geometry is not measured.
     popover (75 to 125, 90 to 137), where Cra's is an opaque #6A6A6F on dark.
   - An extension's tip has its square bottom left corner 5.5 pt inside the tile's top right one; Pin's and Unpin's has its
     square top left corner 1.5 pt right of and 2 pt below the badge's middle.
+  - A boost's name has the row to its end (cut at "Increase width of comm…", so 174 to 177 pt). With the pointer on the
+    row it is 146 to 148 pt ("Increase width of c…", "Show pending requi…"): the letters past that go at once, the "…"
+    slides left over about 0.1 s while the chevron fades in, and going back it slides right and the letters follow it
+    (CraCore `SiteRowTitle`).
+  - An extension's tile and "+" don't brighten. Cra's tiles, action buttons, footer and chevron do, over the same 0.1 s.
   - By the reporter: plain http from this Mac (localhost) reads "Secure".
 - [O] The toolbar's sliders button is "Site Control Center" (32×28 at the bar's right end, after the pinned extension
   icons at a 36 pt pitch; `SiteControlCenterView` in ARC_SiteControlCenter). It opens an `AXPopover` 262 wide whose
@@ -2892,6 +2919,10 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   a tab is created: tabs there carry it equal to `createdAt` to the microsecond. Cra stamps a tab opened with
   `select: false` when it opens and keeps the window's current tab first (`SidebarStore.recentTabs`), scenario
   `tab-switcher-background-tab`.
+- **A duplicated tab** is in the switcher too (issue #2575, an Arc user's account: Duplicate, then ⌃Tab, goes to the
+  copy). Not measured live, Arc was switched off by then. Arc saves the copy with no `timeLastActiveAt` ("Duplicate"
+  above, #600), so what the switcher counts it by isn't in that file. Cra: `SidebarStore.duplicatedAt`, for this session
+  only, a split's copy as well; scenario `tab-switcher-duplicate`.
 - **A split is one card** ([O live] Arc 1.172, 18 Nov 2026, 2× capture of a Blank Window with Delta, Gamma and an
   Alpha | Beta split; issue #554). The switcher lists sidebar items: StorableSidebar.json gives a split its own
   `timeLastActiveAt`. The thumbnail's rectangle becomes a frame filled #161616 (selected or not), each pane's own
@@ -2909,8 +2940,15 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   `TabSwitcherKeys.closes`, `TabSwitcherKeys.selection(afterClosing:count:)`, `MainWindowController.closeSwitcherCard`;
   a split's card closes all its panes (assumed from the switcher listing sidebar items); scenarios
   `tab-switcher-close-tab` and `tab-switcher-close-split`.
+- **The slide after ⌘W** ([O recording] an Arc user's, 2x, posted on #2473 on 24 Dec 2026; five cards, the second closed,
+  no sixth tab). In the first frame the panel has its new size (still centred), the closed card is gone and the highlight
+  stays in its place, empty. What is on the cards after it (thumbnail, icon, title) then slides one place left, over the
+  highlight and cut off at the panel's edge; the card before it only moves with the panel. Left to go, in places: 0.64
+  after 25 ms, 0.24 (58), 0.08 (100), 0.01 (133), 0 (208). `cubic-bezier(0.22, 1, 0.36, 1)` over 0.22 s is within 0.012 of
+  it. Not seen: a sixth tab filling the row (Cra slides it in with the others) and the last card closing (nothing slides).
+  Cra: `SwitcherCloseSlide`; scenario `tab-switcher-close-slides`.
 - **Pointer:** moving over a card selects it (no separate hover style). It stays selected after the pointer leaves.
-- **No animation:** the panel appears, moves its selection and closes from one frame to the next.
+- **No other animation:** the panel appears, moves its selection and closes from one frame to the next.
 - **Geometry (pt):** centred on the whole window (sidebar included), integral origin. Panel 941×190 for five cards:
   16.5 left/right, 16 top/bottom, cards 180×158 on a 182 pitch. Thumbnail 158×105 at (11.5, 12), corners about 6.5
   (continuous), soft shadow below. Title row under it: favicon 16×16 at (13.5, 130.5), title 8 pt after it, SF 14
@@ -4176,6 +4214,9 @@ was frontmost, 1x region captures and 100 fps recordings; test tabs archived aft
   Two more clicks on the folder kept it closed with Page 3 listed (the pre-#213 behaviour above). Arc doesn't dim
   pinned tabs that aren't loaded either: all five rows looked the same. Cra matches (FolderPeekTests
   `closingAFolderKeepsOnlyTheOpenTab`).
+- [O] The list survives quitting (#2601 remembered it going back into the folder): seen live after a relaunch on 29 Oct 2026,
+  and the copies Arc keeps of StorableWindows.json from before a launch still hold `peeked` entries (2024 to Oct 2026).
+  [U] Closing the last window with Arc still running and opening a new one: never tried. Cra keeps it both ways.
 
 ## Secure DNS (Arc 1.171, 2 Nov 2026, issue #110, live net log)
 - [O] Arc leaves Chromium's default. Victor's Arc `Local State` has no `dns_over_https` key, and a net log of Arc
@@ -5103,6 +5144,10 @@ its button (and the user's clipboard put back).
   lines differ rounded too. A new box is as wide as its placeholder on that band (283 pt) and longer text wraps there;
   the Aa pill changes the look and the size. Picked, a text has no colours to choose, and the outline under the pointer follows
   the band. Cra: `Easel.CaptureText`.
+- [O, giladgd's second recording on #2154, Dec 2026] A shape or a drawn line on the capture that isn't picked gets a blue edge about 1 pt
+  wide along both sides of its own lines while the pointer is over it, not a box round it; circles and rectangles are filled. Cra:
+  `Easel.hoveredShape`, in the image editor only (an easel's shapes show the hand alone, #2247).
+- [O, same recording] A tooltip's key cap takes 0.10 s down as its key is pressed and 0.11 s up again. Cra: `TooltipKeys.sink`.
 - [O, same recording] Save to Library's circle fills with a check and the row reads "Saved to Library"; the menu stays.
   [?] What a second click does; Cra's takes the capture out of the Library again.
 - [?] A scripted HID click on an element did not capture (no menu after 0.6 s), so the click result, Copy's toast text
@@ -5523,6 +5568,11 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
   an eighth turn by default) and dark pixels take `hue + darkHue`; moving the big handle carries the offset with
   it. Arc's model has no secondary saturation, so the small handle stays on the big one's circle. The exact
   radius behaviour while dragging it was not measured.
+- [O] Where Boosts are kept (#1858, bdbb's Arc 1.175 with 15 of them, 24 Dec 2026): not beside the sidebar but in the
+  account's Firestore cache, a LevelDB folder, `~/Library/Application Support/firestore/Arc/bcny-arc-server/main`: a
+  `remote_document` per Boost under `boosts/<UUID>`, whose string fields are `hostPattern`, `title`, `isActive`,
+  `lastModified` and `data`, JSON with what it changes. `StorableBoostsData.json` has only ids. The import reads the
+  files and never opens the database (CraCore `ArcBoostsImport`, `LevelDBFolder`).
 - [O live] Incognito (#620): an offline Arc on a fake home, every space on "Profile 2", each profile's Chromium
   `download.default_directory` its own folder. File ▸ New Incognito Window from that space, then a file:// zip:
   it landed in Profile 2's folder. Arc's incognito window is the incognito side of the opening space's profile.
@@ -5701,7 +5751,7 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   Inspect in Cra's own windows and DevTools. Items Chromium has words for read in Chromium's language, as Arc's do
   (#276, a Russian UI: «Открыть ссылку в новой вкладке», «Найти картинку (Google)»): New Tab is Chromium's label and
   the image search is Chromium's "&Search $1 for Image" filled with the engine Lens's label names (PageMenuLabels).
-  Little Window, Split View and Capture Image… stay English, as Arc's Little Arc, Split View and Capture Image… do.
+  Little Window, Split View and Capture Image… follow Cra’s display language since #2608, a departure from Arc’s English.
   One "Open Link in New Tab", behind the page as in Arc; Settings ▸ Tabs ▸ "“Open Link in New Tab” switches to the
   new tab" (openLinksInForeground, off) makes it switch (#276; until then Cra switched and had "Open Link in
   Background Tab" under it, #183). Open Link in Split View (#257) sits under New Window, as Arc's does; the link
@@ -5817,6 +5867,10 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
 - Cra (#266): `SidebarStore.dropIntoFolder` inserts at index 0 in the picks' order, leaves the folder's open state
   alone and peeks an open tab it took; the 0.6 s spring-loaded opening in `SpaceListView.dragUpdated` is gone.
   Not changed: Cra still doesn't open the tab a drag picks up (only a split drop does).
+- Cra, since #2320 (item 24, Victor's call, 22 Dec 2026): a stated deviation. A drag that rests on a closed folder or group
+  opens it after the Mac's own spring-loading wait (AppKit's `NSSpringLoadingDestination`, `SidebarSpring`), and it closes
+  again unless the drag is let go in it. A file or a link opens a tab the same way. Arc 1.178 (20 Dec 2026, 4 s rests)
+  opened neither.
 
 ### Back closes a link's tab, and history outlasts a relaunch (Arc 1.172.1, 9 Nov 2026, GitHub #273)
 - [O data] StorableSidebar.json: a tab a link opened keeps `referrerID` (the tab it came from, always equal to its

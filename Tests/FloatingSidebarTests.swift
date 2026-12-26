@@ -2283,8 +2283,8 @@ extension FloatingSidebarTests {
         probe.orderFrontRegardless()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
         let own = WindowColourProbe.ownPixel(probe)
-        // Red through the display's profile (F14B2D here, as the scenario's red page reads), opaque.
-        expect(own == nil || own!.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]FF$", options: .regularExpression) != nil,
+        // Red through the display's profile (F14B2D here; F4501F and DE4D1B on two Macs with macOS 27.3), opaque.
+        expect(own == nil || own!.range(of: "^[C-F][0-9A-F][0-6][0-9A-F][0-6][0-9A-F]FF$", options: .regularExpression) != nil,
                "a window's own pixel is its opaque red fill, alpha included (got \(own ?? "nil"))")
         let shown = WindowColourProbe.shownPixel(middleOf: probe)
         expect(shown == nil || shown?.count == 6, "the screen's pixel there is RRGGBB (got \(shown ?? "nil"))")
@@ -2293,7 +2293,7 @@ extension FloatingSidebarTests {
                "fivePoints produces five samples and empty points returns nil")
         let multi = WindowColourProbe.colours(in: probe.contentView!, at: points)
         expect(multi == nil || (multi?.count == 5 && multi?.allSatisfy {
-            $0.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]$", options: .regularExpression) != nil
+            $0.range(of: "^[C-F][0-9A-F][0-6][0-9A-F][0-6][0-9A-F]$", options: .regularExpression) != nil
         } == true),
                "multi-point probe reads the window's true colour even off screen (got \(multi?.joined(separator: ",") ?? "nil"))")
         probe.orderOut(nil)
@@ -2324,9 +2324,9 @@ extension FloatingSidebarTests {
         let sampled = Date(timeIntervalSinceNow: 3)
         while runs.count < 2, Date() < sampled { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025)) }
         // "none" where the window server gives no picture, as on a Mac without a session.
-        expect(runs["menu"] == "none" || runs["menu"]?.range(of: "^[0-4][0-9A-F][0-4][0-9A-F][EF][0-9A-F]x", options: .regularExpression) != nil,
+        expect(runs["menu"] == "none" || runs["menu"]?.range(of: "^[0-6][0-9A-F][0-6][0-9A-F][C-F][0-9A-F]x", options: .regularExpression) != nil,
                "a sample at a point reads the blue patch there (got \(runs["menu"] ?? "nil"))")
-        expect(runs["centre"] == "none" || runs["centre"]?.range(of: "^[EF][0-9A-F][0-4][0-9A-F][0-4][0-9A-F]x", options: .regularExpression) != nil,
+        expect(runs["centre"] == "none" || runs["centre"]?.range(of: "^[C-F][0-9A-F][0-6][0-9A-F][0-6][0-9A-F]x", options: .regularExpression) != nil,
                "without a point it reads the red centre (got \(runs["centre"] ?? "nil"))")
         probe.orderOut(nil)
     }

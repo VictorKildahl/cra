@@ -152,7 +152,8 @@ public enum MCPRedaction {
                 let plain = !name.isEmpty && name.allSatisfy { $0.isLetter || $0.isNumber || "_.-[]".contains($0) }
                 if !plain { return "…=…" }
                 if kv.count == 1 { return name }
-                return secretKeys.contains(where: name.lowercased().contains) ? name + "=…" : name + "=" + kv[1]
+                let isSecret = secretKeys.contains(where: name.lowercased().contains) || MCPNetworkLog.isSecretKey(name)
+                return isSecret ? name + "=…" : name + "=" + kv[1]
             }.joined(separator: "&")
         }
         return String(out.prefix(500))

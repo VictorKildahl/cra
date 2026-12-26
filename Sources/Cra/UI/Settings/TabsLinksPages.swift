@@ -59,6 +59,11 @@ struct BehaviorPage: View {
                                   detail: "Spaces on the same profile share their Favorites.",
                                   isOn: Binding(get: { store.settings.sharedFavorites }, set: { store.setFavoritesShared($0) }))
                 SettingsCardDivider()
+                // GitHub #2589, not in Arc: its Blank Window has no Favorites.
+                SettingsToggleRow("Show Favorites in dragged-out windows",
+                                  detail: "Drag a tab out and its window has your Favorites too.",
+                                  isOn: $store.settings.favoritesInDraggedOutWindows)
+                SettingsCardDivider()
                 SettingsToggleRow("Open pinned tabs in Today",
                                   detail: "Clicking a pinned tab opens its saved page in a new Today tab. The pin stays unchanged.",
                                   isOn: $store.settings.openPinnedTabsInToday)
@@ -163,10 +168,7 @@ struct BehaviorPage: View {
                     Text(L10n.tr("Links to other sites in apps:")).font(.system(size: 13))
                         .help(L10n.tr("A link you click in an installed app to another site opens in Cra, through Air Traffic Control, or stays in the app’s window."))
                 } trailing: {
-                    Picker(L10n.tr("Links to other sites in apps"), selection: $store.settings.appLinks) {
-                        ForEach(WebAppLinkPolicy.allCases) { Text($0.label).tag($0) }
-                    }
-                    .labelsHidden().fixedSize()
+                    SettingsMenu("Links to other sites in apps", selection: $store.settings.appLinks, values: WebAppLinkPolicy.allCases) { $0.label }
                 }
             }
 
@@ -176,6 +178,11 @@ struct BehaviorPage: View {
                 SettingsSwitchRow("Full-screen videos in their own Space",
                                   detail: "A full-screen video gets its own Space; the window stays put.",
                                   isOn: $store.settings.fullscreenVideosOwnSpace) { SettingsArt.fullscreenVideosOwnSpace }
+                SettingsCardDivider()
+                // GitHub #2680, not in Arc: its window springs back into a corner.
+                SettingsSwitchRow("Tuck Picture in Picture away at the screen’s edge",
+                                  detail: "Drag it past the left or right edge. Click the strip to bring it back.",
+                                  isOn: $store.settings.pictureInPictureTucksAway) { SettingsArt.pictureInPictureTucksAway }
             }
             // Arc's Advanced ▸ the third card's first switch.
             SettingsCard {
@@ -203,11 +210,9 @@ struct BehaviorPage: View {
 
     private var routesDetail: String {
         let lead = L10n.tr("Send links from other apps to the space you choose, by what their address contains.")
-        switch store.settings.linkRoutes.count {
-        case 0: return lead
-        case 1: return lead + " 1 route set."
-        case let n: return lead + " \(n) routes set."
-        }
+        let count = store.settings.linkRoutes.count
+        guard count > 0 else { return lead }
+        return "\(lead) \(L10n.plural("%lld routes set.", one: "%lld route set.", count))"
     }
 }
 

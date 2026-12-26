@@ -144,8 +144,6 @@ cra://action/newWindow
 wait 2
 cra://open?url=${PAGE}?n=front
 wait 2
-cra://action/closeTab
-expect-log close tab: commandBar
 # Split View on the open tab's card in the window behind: the pane joins that tab there, and the window in use keeps
 # its page, unsplit. It went to the app's Add Split View, which acts on the window in use.
 cra://debug?tabHoverCardRow=n=ask&window=0
@@ -167,7 +165,6 @@ cra://action/newWindow
 wait 2
 cra://open?url=${PAGE}?n=third
 wait 2
-cra://action/closeTab
 cra://debug?tabHoverCardRow=n=with&window=0
 wait 0.5
 cra://debug?tabHoverCard=ask

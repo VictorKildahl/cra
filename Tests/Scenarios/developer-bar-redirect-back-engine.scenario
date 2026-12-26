@@ -1,0 +1,42 @@
+# promise: #2142
+# Three more ways a page reaches a Developer Mode site on its own, with the toolbar hidden (Cra's default): a server's
+# 302, a move that changes engine, and Back. #2142's own scenario drives one page with location.href and keeps every
+# page in Chromium (CRA_WEBKIT_HOSTS=nothing.invalid); these runs take the other paths into the same store and the
+# engine a run gives localhost. Before the fix the window laid its bars out only at the next tab switch, so a page sent
+# on to a local server showed no developer bar (bar=0) while its row said Developer Mode.
+# ${WEBKIT} is the fixture server as localhost, which is in Developer Mode by itself and which a run opens in WebKit,
+# so a page that moves there changes engine too; ${PAGE} is the same server as 127.0.0.1, which a run takes out of
+# Developer Mode; ${LOCALNET} is nas.local, the home server this run puts in Developer Mode by hand, in Chromium.
+# Each step waits for its own page before it reads the bar: the tab takes the new address before the new engine has the page.
+budget rss=700 stalls50=12
+pace 0.5
+arg --host-resolver-rules=MAP nas.local 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "developerHosts": ["nas.local"]}
+cra://debug?windowSize=1280x800
+
+# A new tab whose server sends it on to a local server, as a link wrapper or a sign-in hop does.
+cra://open?url=${ORIGIN}/redirect?to=${WEBKIT}/page.html?n=landed
+until-log cra://debug?pageEval=whereLanded&js=location.search page eval whereLanded: \?n=landed
+until-log cra://debug?paneBars=landed pane bars landed: bar=40 page=
+
+# The same tab, sent off the local server and back onto it by its own page, which changes engine both ways.
+cra://debug?pageEval=leave&js=location.href='${PAGE}?n=left'
+until-log cra://debug?pageEval=whereLeft&js=location.search page eval whereLeft: \?n=left
+until-log cra://debug?paneBars=left pane bars left: bar=0 page=
+cra://debug?pageEval=return&js=location.href='${WEBKIT}/page.html?n=back'
+until-log cra://debug?pageEval=whereBack&js=location.search page eval whereBack: \?n=back
+until-log cra://debug?paneBars=back pane bars back: bar=40 page=
+
+# In one engine: a 302 onto the home server, a link off it, then Back onto it and Forward off it again.
+cra://open?url=${ORIGIN}/redirect?to=${LOCALNET}/page.html?n=home
+until-log cra://debug?pageEval=whereHome&js=location.search page eval whereHome: \?n=home
+until-log cra://debug?paneBars=home pane bars home: bar=40 page=
+cra://debug?pageEval=away&js=location.href='${PAGE}?n=away'
+until-log cra://debug?pageEval=whereAway&js=location.search page eval whereAway: \?n=away
+until-log cra://debug?paneBars=away pane bars away: bar=0 page=
+cra://debug?pageEval=goBack&js=history.back()
+until-log cra://debug?pageEval=whereOnHome&js=location.search page eval whereOnHome: \?n=home
+until-log cra://debug?paneBars=onHome pane bars onHome: bar=40 page=
+cra://debug?pageEval=goForward&js=history.forward()
+until-log cra://debug?pageEval=whereOffHome&js=location.search page eval whereOffHome: \?n=away
+until-log cra://debug?paneBars=offHome pane bars offHome: bar=0 page=

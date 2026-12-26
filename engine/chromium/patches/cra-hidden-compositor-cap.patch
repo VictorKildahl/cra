@@ -1,0 +1,129 @@
+Cra: cap how many hidden pages keep a compositor of their own. On Chromium 159
+the one-pixel frame in cra-page-compositor.patch no longer frees the last
+frame's swapchain buffers, so flipping through many tabs held a window of GPU
+buffers per hidden tab until the 30 s DropHiddenCompositor timer fired. Keep at
+most two hidden compositors in most-recently-hidden order alongside the 30 s
+idle drop. A hidden page that still holds its last picture for the next page
+(KeepsPicture() or picture_lent_) is never evicted until kKeepPicture ends, and
+the cap runs again once StopHiddenCompositor finishes.
+
+diff --git a/content/browser/renderer_host/browser_compositor_view_mac.h b/content/browser/renderer_host/browser_compositor_view_mac.h
+index eed1026..c2c7f04 100644
+--- a/content/browser/renderer_host/browser_compositor_view_mac.h
++++ b/content/browser/renderer_host/browser_compositor_view_mac.h
+@@ -190,6 +190,8 @@ class CONTENT_EXPORT BrowserCompositorMac : public DelegatedFrameHostClient,
+   void StopHiddenCompositor(uint64_t hide);
+   // Cra: lets a kept compositor go once its page has been hidden a while.
+   void DropHiddenCompositor(uint64_t hide);
++  // Cra: drops the oldest idle hidden compositors over the cap.
++  static void TrimHiddenCompositors();
+ 
+   // Weak pointer to the layer supplied and reset via SetParentUiLayer. |this|
+   // is an observer of |parent_ui_layer_|, to ensure that |parent_ui_layer_|
+diff --git a/content/browser/renderer_host/browser_compositor_view_mac.mm b/content/browser/renderer_host/browser_compositor_view_mac.mm
+index ee02898..f172b24 100644
+--- a/content/browser/renderer_host/browser_compositor_view_mac.mm
++++ b/content/browser/renderer_host/browser_compositor_view_mac.mm
+@@ -62,6 +62,28 @@ void DropOldestLentCompositor() {
+   }
+ }
+ 
++// Cra: at most this many hidden pages keep a compositor of their own. A page
++// still holding a picture for the next one waits until kKeepPicture ends.
++constexpr size_t kMaxHiddenCompositors = 2;
++
++// Cra: hidden pages keeping a compositor of their own, oldest first.
++base::circular_deque<BrowserCompositorMac*>& GetHiddenCompositors() {
++  static base::NoDestructor<base::circular_deque<BrowserCompositorMac*>>
++      instance;
++  return *instance.get();
++}
++
++void ForgetHiddenCompositor(BrowserCompositorMac* compositor) {
++  auto& hidden = GetHiddenCompositors();
++  for (auto it = hidden.begin(); it != hidden.end();) {
++    if (*it == compositor) {
++      it = hidden.erase(it);
++    } else {
++      ++it;
++    }
++  }
++}
++
+ }  // namespace
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+@@ -265,6 +287,7 @@ void DropOldestLentCompositor() {
+     if (state_ == HasOwnCompositor && own_compositor_hidden_) {
+       own_compositor_hidden_ = false;
+       picture_lent_ = false;
++      ForgetHiddenCompositor(this);
+       recyclable_compositor_->Unsuspend();
+       ui::Compositor* compositor = recyclable_compositor_->compositor();
+       display::ScreenInfo current = client_->GetCurrentScreenInfo();
+@@ -304,6 +327,9 @@ void DropOldestLentCompositor() {
+       delegated_frame_host_->WasHidden(DelegatedFrameHost::HiddenCause::kOther);
+       own_compositor_emptied_ = false;
+       recyclable_compositor_->Suspend();
++      ForgetHiddenCompositor(this);
++      GetHiddenCompositors().push_back(this);
++      TrimHiddenCompositors();
+       GetUIThreadTaskRunner({})->PostDelayedTask(
+           FROM_HERE,
+           base::BindOnce(&BrowserCompositorMac::EmptyHiddenCompositor,
+@@ -344,6 +370,11 @@ void DropOldestLentCompositor() {
+   if (state_ == HasOwnCompositor && own_compositor_hidden_ &&
+       hide == own_compositor_hides_) {
+     recyclable_compositor_->compositor()->SetVisible(false);
++    TrimHiddenCompositors();
++    if (state_ != HasOwnCompositor || !own_compositor_hidden_ ||
++        hide != own_compositor_hides_) {
++      return;
++    }
+     // Cra: the kept compositor holds the buffers of the last frame it drew,
+     // and on Chromium 159 the one-pixel frame no longer replaces them: every
+     // tab ever shown kept a full window of them in the GPU process. A page
+@@ -364,6 +395,27 @@ void DropOldestLentCompositor() {
+   }
+ }
+ 
++void BrowserCompositorMac::TrimHiddenCompositors() {
++  auto& hidden = GetHiddenCompositors();
++  while (hidden.size() > kMaxHiddenCompositors) {
++    BrowserCompositorMac* evict = nullptr;
++    for (auto it = hidden.begin(); it != hidden.end(); ++it) {
++      BrowserCompositorMac* candidate = *it;
++      if (candidate->state_ == HasOwnCompositor &&
++          candidate->own_compositor_hidden_ && !candidate->KeepsPicture() &&
++          !candidate->picture_lent_) {
++        evict = candidate;
++        hidden.erase(it);
++        break;
++      }
++    }
++    if (!evict) {
++      break;
++    }
++    evict->TransitionToState(HasNoCompositor);
++  }
++}
++
+ void BrowserCompositorMac::TransitionToState(State new_state) {
+   // Skip if there is no change to make.
+   bool is_no_op = false;
+@@ -386,6 +438,7 @@ void DropOldestLentCompositor() {
+   }
+   if (state_ == HasOwnCompositor) {
+     own_compositor_hidden_ = false;
++    ForgetHiddenCompositor(this);
+     recyclable_compositor_->widget()->ResetNSView();
+     // Cra: a page closed as it is left (one the back/forward cache can't
+     // keep) would take the picture the next page shows with it (#2332).
+@@ -450,6 +503,7 @@ void DropOldestLentCompositor() {
+     browser_compositor->client_->DestroyCompositorForShutdown();
+   }
+   GetLentCompositors().clear();
++  GetHiddenCompositors().clear();
+ }
+ 
+ void BrowserCompositorMac::TakeFallbackContentFrom(

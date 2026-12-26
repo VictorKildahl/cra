@@ -930,6 +930,14 @@ extension MainWindowController {
         return "faded folders \(label): \(shown)"
     }
 
+    /// `cra://debug?fadedSplits=<label>`: each shown split's panes by title, or a renamed split's name, with 1 where it is
+    /// drawn faded (UnloadedTabFade, #2549), sorted.
+    func fadedSplitsReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(SplitRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        return "faded splits \(label): \(rows.map(\.fadedReadout).sorted().joined(separator: " | "))"
+    }
+
     /// `cra://debug?fadedFavorites=<label>`: each shown favorite by its page's address, with 1 where its icon is drawn faded
     /// ("Fade tabs that aren’t loaded" ▸ Favorites, UnloadedTabFade, #1715), sorted.
     func fadedFavoritesReadout(_ label: String) -> String {
@@ -1037,6 +1045,8 @@ extension MainWindowController {
     }
 
     /// Sharing spans windows: a call in one window can switch to a tab another window's sidebar lists.
+    func browserManagerSoundStarted() { lookAtWindowsUsedThrough() }
+
     func browserManagerTabSharingChanged() {
         for w in app.mainWindows { w.syncTabSharing() }
     }
@@ -1319,15 +1329,24 @@ extension MainWindowController {
     /// What comes forward is TabActivationRaise's: never this window from behind another
     /// browser window in use (#239).
     func browserManagerActivationRequested(_ tabID: UUID, byPage: Bool) {
-        store.selectTab(tabID, window: windowID)
+        let agentKeepsBehind = MCPServer.shared.keepsActivationBehind(
+            tabID,
+            onScreen: { browsers.visibleTabIDs.contains($0) },
+            opener: { browsers.runtime(for: $0)?.liveOpener(in: store, runtime: browsers.runtime(for:)) }
+        )
         var key = NSApp.keyWindow
         while let parent = key?.parent { key = parent }
         let windowIsKey = key != nil && key === window
         let otherKey = key.map { k in app.mainWindows.contains { $0 !== self && $0.window === k } } ?? false
         let outcome = TabActivationRaise.outcome(byPage: byPage, appActive: NSApp.isActive, windowIsKey: windowIsKey,
-                                                 anotherBrowserWindowIsKey: otherKey)
+                                                 anotherBrowserWindowIsKey: otherKey, headless: app.isHeadless,
+                                                 agentKeepsBehind: agentKeepsBehind)
+        if !agentKeepsBehind {
+            store.selectTab(tabID, window: windowID)
+        }
         CraLog.note("tab \(tabID.uuidString.prefix(8)) brought to the front by its \(byPage ? "page" : "extension"): "
-                    + "\(outcome) (window key=\(windowIsKey), another window key=\(otherKey))")
+                    + "\(outcome) (window key=\(windowIsKey), another window key=\(otherKey)"
+                    + "\(agentKeepsBehind ? ", kept behind for agent" : ""))")
         switch outcome {
         case .windowAndApp where !HitchMonitor.background:
             showWindow(nil)

@@ -492,6 +492,43 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "status": true]) == "status must be a whole number.")
     }
 
+    @Test func mockMethodIsCaseInsensitiveWithoutRelaxingOtherEnums() {
+        let allowedError = "method must be one of " + MCPMock.allowedMethods.sorted().joined(separator: ", ") + "."
+        for method in ["get", "Post", "delete", "pUt", "patch", "Head", "options"] {
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "method": method]) == nil,
+                    "expected set to accept method \(method)")
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "url": "/a", "method": method]) == nil,
+                    "expected clear to accept method \(method)")
+        }
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "list", "method": "get"])
+                == "list does not take url, method, status, body, contentType, headers or error.")
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "method": "get"])
+                == "method in clear requires url.")
+
+        for invalid in ["fetch", "trace", "TRACE", ""] {
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "method": invalid]) == allowedError)
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "url": "/a", "method": invalid]) == allowedError)
+        }
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "list", "method": "TRACE"]) == allowedError)
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "clear", "method": "TRACE"]) == allowedError)
+
+        for nonString: Any in [123, true] {
+            #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "method": nonString]) == "method must be a string.")
+        }
+
+        // Unrelated enum properties must stay case-sensitive.
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "SET", "url": "/a"]) == "action must be one of set, list, clear.")
+        #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "error": "failed"])
+                == "error must be one of " + MCPMock.allowedErrorReasons.joined(separator: ", ") + ".")
+        #expect(MCPProtocol.problem(name: "page_click", arguments: ["tabId": "id", "selector": "a", "button": "LEFT"]) == "button must be one of left, right, middle.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "format": "PNG"]) == "format must be one of jpeg, png.")
+        #expect(MCPProtocol.problem(name: "page_dialog", arguments: ["tabId": "id", "action": "ACCEPT"]) == "action must be one of accept, dismiss.")
+        #expect(MCPProtocol.problem(name: "page_history", arguments: ["tabId": "id", "action": "BACK"]) == "action must be one of back, forward, reload.")
+        #expect(MCPProtocol.problem(name: "page_console", arguments: ["tabId": "id", "level": "ERROR"]) == "level must be one of all, warning, error.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "selector": "#go", "state": "VISIBLE"])
+                == "state must be one of visible, hidden, attached, detached, actionable.")
+    }
+
     @Test func pageSnapshotOffsetSchemaAndValidation() throws {
         let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
         let schema = try #require(tool["inputSchema"] as? [String: Any])
@@ -780,9 +817,15 @@ struct MCPProtocolTests {
         }
 
         let tabsListDesc = try description("tabs_list")
-        for token in ["blocker", "openerTabId", "splitId", "splitPaneIndex", "splitPaneCount"] {
+        for token in ["owned", "ownedOnly", "blocker", "openerTabId", "splitId", "splitPaneIndex", "splitPaneCount"] {
             #expect(tabsListDesc.contains(token), "tabs_list description missing \(token)")
         }
+        let tabsListProps = try properties("tabs_list")
+        #expect(tabsListProps["ownedOnly"]?["type"] as? String == "boolean")
+        #expect(MCPProtocol.validate(name: "tabs_list", arguments: [:]))
+        #expect(MCPProtocol.validate(name: "tabs_list", arguments: ["ownedOnly": true]))
+        #expect(MCPProtocol.validate(name: "tabs_list", arguments: ["ownedOnly": false]))
+        #expect(MCPProtocol.problem(name: "tabs_list", arguments: ["ownedOnly": "yes"]) == "ownedOnly must be true or false.")
 
         let tabOpenDesc = try description("tab_open")
         #expect(tabOpenDesc.contains("Show what agents do"))
@@ -864,7 +907,9 @@ struct MCPProtocolTests {
 
     @Test func resilienceConstantsAndRequestIDs() {
         #expect(MCPProtocol.inFlightLimit == 32)
-        #expect(MCPProtocol.requestTimeoutCode == -32002)
+        #expect(MCPProtocol.requestTimeoutCode == -31002)
+        // JSON-RPC and MCP own -32768...-32000; -32002 there is MCP's "Resource not found".
+        #expect(!(-32768 ... -32000).contains(MCPProtocol.requestTimeoutCode))
         #expect(MCPProtocol.overloadCode == -32003)
         #expect(MCPProtocol.requestTimeoutCode != MCPProtocol.fullCode)
         #expect(MCPProtocol.overloadCode != MCPProtocol.fullCode)
@@ -950,7 +995,7 @@ struct MCPProtocolTests {
     }
 
     @Test func timeoutOverloadRepliesAndFullMessageIsolation() throws {
-        let timeoutData = MCPProtocol.timeoutReply(id: 9, seconds: 20)
+        let timeoutData = MCPProtocol.timeoutReply(parsed: ["method": "tools/list"], id: 9, seconds: 20)
         let timeoutObj = try #require(try JSONSerialization.jsonObject(with: timeoutData) as? [String: Any])
         #expect(timeoutObj["id"] as? Int == 9)
         let timeoutErr = try #require(timeoutObj["error"] as? [String: Any])
@@ -959,10 +1004,10 @@ struct MCPProtocolTests {
         #expect((timeoutErr["message"] as? String)?.contains("inspect state") == true)
         #expect(MCPProtocol.fullMessage(in: timeoutData) == nil)
 
-        let fractionalTimeout = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.timeoutReply(id: "x", seconds: 0.25)) as? [String: Any])
+        let fractionalTimeout = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.timeoutReply(parsed: nil, id: "x", seconds: 0.25)) as? [String: Any])
         #expect(((fractionalTimeout["error"] as? [String: Any])?["message"] as? String)?.contains("0.25 s") == true)
 
-        let invalidIDTimeout = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.timeoutReply(id: NSNumber(value: true), seconds: .infinity)) as? [String: Any])
+        let invalidIDTimeout = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.timeoutReply(parsed: nil, id: NSNumber(value: true), seconds: .infinity)) as? [String: Any])
         #expect(invalidIDTimeout["id"] is NSNull)
 
         let overloadData = MCPProtocol.overloadReply(id: "req-33")
@@ -977,7 +1022,28 @@ struct MCPProtocolTests {
         #expect(invalidIDOverload["id"] is NSNull)
     }
 
-    @Test func admitInFlightHandlesAllBranches() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2715")) func timedOutToolCallIsAToolError() throws {
+        let call: [String: Any] = ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "page_click", "arguments": [:]]]
+        let line = MCPProtocol.timeoutReply(parsed: call, id: 2, seconds: 120)
+        let reply = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
+        #expect(reply["id"] as? Int == 2 && reply["error"] == nil)
+        let result = try #require(reply["result"] as? [String: Any])
+        #expect(result["isError"] as? Bool == true)
+        let text = (result["content"] as? [[String: Any]])?.first?["text"] as? String
+        #expect(text?.contains("timed out after 120 s") == true && text?.contains("inspect state") == true)
+        // No `input`: Cra can't say whether the page got any of it.
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        #expect(Array(structured.keys) == ["error"])
+        #expect(structured["error"] as? [String: String] == ["code": "timed_out"])
+
+        // A shell user's `cra` still fails.
+        #expect(MCPCommandLine.isAnswer(line))
+        let printed = MCPCommandLine.output(for: line, command: .call("page_click", arguments: "{}"), json: true)
+        #expect(printed.failed)
+        #expect(printed.structuredContent == #"{"error":{"code":"timed_out"}}"#)
+    }
+
+    @MainActor @Test(.bug("https://github.com/crabrowser/cra/issues/2715")) func admitInFlightHandlesAllBranches() throws {
         let ping = Data(#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#.utf8)
         let cancel = Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#.utf8)
         let note = Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)
@@ -1017,13 +1083,27 @@ struct MCPProtocolTests {
             Issue.record("expected overload reject for id 1")
         }
 
-        for nullReplyInput in [malformed, boolID, nonV2, missingMethod] {
-            if case .rejectOverload(let data) = MCPProtocol.admitInFlight(line: nullReplyInput, inFlight: 32, limit: 32) {
+        // What can't be a request gets the same answer at the limit as below it (MCPSession).
+        for (line, code) in [(malformed, -32700), (boolID, -32600), (nonV2, -32600), (missingMethod, -32600)] {
+            var below: Data?
+            MCPSession().receive(line, perform: { _, _, _ in }) { below = $0 }
+            if case .rejectOverload(let data) = MCPProtocol.admitInFlight(line: line, inFlight: 32, limit: 32) {
                 let obj = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
                 #expect(obj["id"] is NSNull)
-                #expect((obj["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.overloadCode)
+                #expect((obj["error"] as? [String: Any])?["code"] as? Int == code)
+                #expect(data == below)
             } else {
-                Issue.record("expected overload reject with null id")
+                Issue.record("expected an error reply with null id")
+            }
+        }
+
+        // A response is never answered and never takes a slot.
+        for text in [#"{"jsonrpc":"2.0","id":1,"result":{}}"#, #"{"jsonrpc":"2.0","id":"a","error":{"code":1,"message":"x"}}"#] {
+            for inFlight in [0, 32] {
+                if case .dropNotification = MCPProtocol.admitInFlight(line: Data(text.utf8), inFlight: inFlight, limit: 32) {
+                } else {
+                    Issue.record("expected a response to be dropped with \(inFlight) in flight")
+                }
             }
         }
     }

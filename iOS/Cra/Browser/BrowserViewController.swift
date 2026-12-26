@@ -346,6 +346,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// Where the bar swipe in hand touched down, in the bar.
     var barSwipeStartedAt: CGPoint = .zero
     var barSwipeOpensRow = false
+    /// What the pinch on the page does (`MobilePagePinch`), decided as it starts; none once the fingers go apart.
+    var pagePinchAction: MobilePagePinch.Action?
+    /// The fingers have come together enough for the page to follow them.
+    var pagePinchUnderWay = false
     var barSwipePullsSearch = false
     /// How far up the search sheet is being pulled out of the pill, while it is (#623).
     var searchPull: CGFloat?
@@ -526,6 +530,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
         center.addObserver(self, selector: #selector(syncedSidebarChanged), name: SyncedSidebar.changed, object: nil)
 
+        BrowseForMe.model.changed = { [weak self] in
+            guard let self, self.isSearching else { return }
+            self.sheet.offersBrowseForMe = BrowseForMe.isOffered
+            self.placeCoachMark()
+        }
         ContentBlocker.shared.prepare()
         BlockLists.shared.set(addresses: settings.value.customBlocklists)
         DownloadManager.shared.load(from: LaunchOptions.dataDirectory)
@@ -542,7 +551,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
            presentedViewController == nil {
             // First launch: onboarding first; the search sheet comes up when it is done.
             didShowOnboarding = true
-            return showOnboarding()
+            // Its steps depend on Apple Intelligence; a phone that doesn't say soon gets the ones without (#2479).
+            return BrowseForMe.model.whenKnown(within: 0.5) { [weak self] in self?.showOnboarding() }
         }
         if !didOfferSearchOnLaunch {
             didOfferSearchOnLaunch = true
@@ -616,6 +626,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             self.incognitoSearch = self.store.tabs.first { $0.id == page.tabID }?.isIncognito ?? false
             self.open(MobileBrowseForMe.tabAddress(query: query))
         }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        // Room under the bar on a screen with a Home button (#2706). The window's own, so what is added here isn't counted again.
+        guard let own = view.window?.safeAreaInsets.bottom else { return }
+        // `-CraHomeButton YES`: a screen with a Home button, for a test on a simulator without one.
+        let faked = LaunchOptions.homeButton
+        let added = MobileBottomBar.addedSafeBottom(own: faked ? 0 : own) - (faked ? own : 0)
+        if additionalSafeAreaInsets.bottom != added { additionalSafeAreaInsets.bottom = added }
     }
 
     override func viewDidLayoutSubviews() {
@@ -1271,6 +1291,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     @objc func appDidBecomeActive() {
         liftPrivacyCover()
+        BrowseForMe.model.refresh()
         takeSharedLinks()
         BlockLists.shared.refreshDue()
     }
@@ -2216,6 +2237,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         LaunchAction.pending = nil
         didOfferSearchOnLaunch = true
         switch action {
+        case .search, .browseForMe:
+            // Where the question goes depends on Apple Intelligence, which a launch may not have heard about yet (#2479).
+            BrowseForMe.model.whenKnown(within: 1) { [weak self] in self?.perform(action) }
+        default:
+            perform(action)
+        }
+    }
+
+    private func perform(_ action: LaunchAction) {
+        switch action {
         case .search(let query):
             if let query, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 incognitoSearch = false
@@ -2259,7 +2290,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             self.dismiss(animated: true)
             self.incognitoSearch = false
             self.open(address)
-            if let tab = self.store.selected { self.spaceTabs.opened(tab.id, from: space) }
+            if let tab = self.store.selected { self.spaceTabs.opened(tab.id, from: space, page: address) }
         }
         model.newTab = { [weak self] space in
             guard let self else { return }
@@ -2814,6 +2845,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func webPage(_ page: WebPage, didFinishLoading success: Bool) {
         pageDrew(page)
+        if success, let address = page.webView.url?.absoluteString { spaceTabs.loaded(page.tabID, page: address) }
         // A private page's icon too, for its card: kept in memory only.
         if success, let tab = store.tabs.first(where: { $0.id == page.tabID }), let address = page.webView.url?.absoluteString {
             page.iconCandidates { [weak self] candidates in
@@ -2881,7 +2913,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     private func send(_ leaving: MobileMacToday.Leaving, origin: UUID?) {
         var request: PhonePins.Request?
         macToday.change {
-            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, isMacTab: spaceTabs.isMacTab(leaving.tab),
+            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, macPages: spaceTabs.macPages(of: leaving.tab),
                                  macSpaces: SyncedSidebar.macSpaceIDs, search: settings.value.search, now: Date())
         }
         if let request { SyncedSidebar.send(request) }

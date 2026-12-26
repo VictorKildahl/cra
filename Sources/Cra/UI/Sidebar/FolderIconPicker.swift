@@ -106,10 +106,10 @@ extension FolderIconPicker {
                                      onRemove: { set(nil) },
                                      symbolSuggestions: FolderIconPick.pickerSuggestions, symbolArtwork: artwork,
                                      suggested: FolderIconSuggestionService.shared.suggestions(for: id, store: store),
-                                     footer: AnyView(place))
+                                     footer: AnyView(place), footerWidth: place.width)
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight)
+        host.preferredContentSize = picker.size
         popover.contentViewController = host
         popover.contentSize = host.preferredContentSize
         popover.show(relativeTo: anchor.convert(rect, to: content), of: content,
@@ -123,15 +123,63 @@ private struct FolderIconPlacePicker: View {
     @State var replaces: Bool
     let onChange: (Bool) -> Void
 
+    private var insideTitle: String { L10n.tr("Inside Folder") }
+    private var replaceTitle: String { L10n.tr("Replace Folder") }
+
+    var width: CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        let longestTitle = [insideTitle, replaceTitle].map {
+            ($0 as NSString).size(withAttributes: [.font: font]).width
+        }.max() ?? 0
+        // Both segments need room for the longer label in its selected state.
+        return max(220, 2 * (ceil(longestTitle) + 14))
+    }
+
     var body: some View {
-        Picker("", selection: $replaces) {
-            Text(L10n.tr("Inside Folder")).tag(false)
-            Text(L10n.tr("Replace Folder")).tag(true)
+        FolderIconSegments(titles: [insideTitle, replaceTitle], width: width,
+                           replaces: replaces) { on in
+            replaces = on
+            onChange(on)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(width: 220)
+        .frame(width: width, height: 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: replaces) { _, on in onChange(on) }
+    }
+}
+
+private struct FolderIconSegments: NSViewRepresentable {
+    let titles: [String]
+    let width: CGFloat
+    let replaces: Bool
+    let onChange: (Bool) -> Void
+
+    final class Coordinator: NSObject {
+        var onChange: (Bool) -> Void
+
+        init(onChange: @escaping (Bool) -> Void) {
+            self.onChange = onChange
+        }
+
+        @objc func select(_ sender: NSSegmentedControl) {
+            onChange(sender.selectedSegment == 1)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: titles, trackingMode: .selectOne,
+                                         target: context.coordinator, action: #selector(Coordinator.select(_:)))
+        control.segmentDistribution = .fillEqually
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.onChange = onChange
+        for (index, title) in titles.enumerated() {
+            control.setLabel(title, forSegment: index)
+            // A point goes to the line between the two.
+            control.setWidth((width - 1) / 2, forSegment: index)
+        }
+        control.selectedSegment = replaces ? 1 : 0
     }
 }

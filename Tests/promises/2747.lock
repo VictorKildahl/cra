@@ -1,0 +1,4 @@
+#2747  Tests/InWindowPanelTests.swift::aPressThatResizesTheWindowTakesNoKeys  c8a8c3ca1320
+#2747  Tests/InWindowPanelTests.swift::ownPanelsGoWhereItGoes  3813a48a92b5
+#2747  Tests/Scenarios/command-bar-shadow-resize.scenario  1b0253e6bcc8
+#2747  Tests/Scenarios/command-bar-window-resize.scenario  edbb341d07c8

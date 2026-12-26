@@ -27,15 +27,15 @@ struct MCPCommandLineCompactTests {
     @Test func tabsListFormatsCompactlyGroupedBySpace() {
         let raw = #"""
         [
-          {"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work","active":true},
-          {"id":"T2","title":"Mail","url":"https://mail.example.com","space":"Work","selected":true,"blocker":{"kind":"permission"}},
-          {"id":"T3","title":"Scratch","url":"https://example.com/tmp","windowless":true}
+          {"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work","active":true,"owned":false},
+          {"id":"T2","title":"Mail","url":"https://mail.example.com","space":"Work","selected":true,"owned":true,"blocker":{"kind":"permission"}},
+          {"id":"T3","title":"Scratch","url":"https://example.com/tmp","windowless":true,"owned":true}
         ]
         """#
         let formatted = MCPCommandLineCompact.format(tool: "tabs_list", text: raw)
         #expect(formatted.contains("[Work]"))
         #expect(formatted.contains("T1 [active] Docs | https://example.com/docs"))
-        #expect(formatted.contains("T2 [selected,blocker] Mail | https://mail.example.com"))
+        #expect(formatted.contains("T2 [selected,owned,blocker] Mail | https://mail.example.com"))
         #expect(formatted.contains("[Windowless]"))
         #expect(formatted.contains("T3 Scratch | https://example.com/tmp"))
         #expect(formatted.utf8.count < raw.utf8.count)
@@ -284,8 +284,12 @@ struct MCPCommandLineCompactTests {
         ]
         let raw = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
         let localCut = MCPCommandLineCompact.format(tool: "page_snapshot", text: raw, argumentsJSON: #"{"tabId":"T1"}"#)
-        #expect(localCut.contains("of 300 elements; narrow with interactive=true viewport=true"))
-        #expect(localCut.contains("[Cut off at 300 elements. Pass offset=300 to continue.]"))
+        let localShown = localCut.split(separator: "\n").filter { $0.hasPrefix("- link ") }.count
+        #expect(localShown > 0 && localShown < 300)
+        #expect(localCut.contains("[showing \(localShown) of 300 elements; narrow with interactive=true viewport=true query=... or pass offset=\(localShown), maxElements=... / --json]"))
+        #expect(localCut.contains("[server truncated]"))
+        #expect(!localCut.contains("offset=300"))
+        #expect(!localCut.contains("nextOffset=300"))
         #expect(localCut.contains("[totalMatched=1200; omitted: StaticText 410, button 190, link 190]"))
 
         // Locally truncated with server truncated=true and nextOffset but NO hint.
@@ -293,7 +297,12 @@ struct MCPCommandLineCompactTests {
         noHint.removeValue(forKey: "hint")
         let noHintRaw = String(decoding: try JSONSerialization.data(withJSONObject: noHint), as: UTF8.self)
         let noHintOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: noHintRaw, argumentsJSON: #"{"tabId":"T1"}"#)
-        #expect(noHintOut.contains("[server truncated; nextOffset=300]"))
+        let noHintShown = noHintOut.split(separator: "\n").filter { $0.hasPrefix("- link ") }.count
+        #expect(noHintShown == localShown)
+        #expect(noHintOut.contains("pass offset=\(noHintShown), maxElements=... / --json"))
+        #expect(noHintOut.contains("[server truncated]"))
+        #expect(!noHintOut.contains("offset=300"))
+        #expect(!noHintOut.contains("nextOffset=300"))
         #expect(noHintOut.contains("[totalMatched=1200; omitted: StaticText 410, button 190, link 190]"))
 
         // Not locally truncated: still emits hint + summary (and handles totalMatched-only & omittedRoles-only).
@@ -414,5 +423,120 @@ struct MCPCommandLineCompactTests {
         // Mixed/malformed elements fall back safely to raw JSON.
         let mixedRaw = #"{"url":"https://example.com/bad","elements":[{"role":"button","name":"Ok"},["button","Array"]]}"#
         #expect(MCPCommandLineCompact.format(tool: "page_snapshot", text: mixedRaw) == mixedRaw)
+    }
+
+    @Test func pageSnapshotLocalCutoffUsesCallerOffsetAndClampsInvalidOffsets() throws {
+        let many: [[String: Any]] = (1...300).map { i in
+            ["role": "link", "name": "Very descriptive catalog entry item number \(i) on page", "ref": "e-\(i)"]
+        }
+        let serverTruncatedPayload: [String: Any] = [
+            "url": "https://example.com/paged",
+            "elements": many,
+            "truncated": true,
+            "truncatedBy": "elements",
+            "nextOffset": 350,
+            "hint": "Cut off at 300 elements. Pass offset=350 to continue.",
+            "totalMatched": 900,
+        ]
+        let serverTruncatedRaw = String(decoding: try JSONSerialization.data(withJSONObject: serverTruncatedPayload), as: UTF8.self)
+        let paged = MCPCommandLineCompact.format(tool: "page_snapshot", text: serverTruncatedRaw, argumentsJSON: #"{"tabId":"T1","offset":50}"#)
+        let shown = paged.split(separator: "\n").filter { $0.hasPrefix("- link ") }.count
+        #expect(shown > 0 && shown < 300)
+        #expect(paged.contains("pass offset=\(50 + shown), maxElements=... / --json"))
+        #expect(paged.contains("[server truncated]"))
+        #expect(!paged.contains("offset=350"))
+        #expect(!paged.contains("nextOffset=350"))
+        #expect(paged.contains("[totalMatched=900]"))
+
+        // Non-server-truncated local cutoff also surfaces callerOffset + shown without [server truncated].
+        let completePayload: [String: Any] = [
+            "url": "https://example.com/complete",
+            "elements": many,
+            "truncated": false,
+        ]
+        let completeRaw = String(decoding: try JSONSerialization.data(withJSONObject: completePayload), as: UTF8.self)
+        let completePaged = MCPCommandLineCompact.format(tool: "page_snapshot", text: completeRaw, argumentsJSON: #"{"tabId":"T1","offset":50}"#)
+        let completeShown = completePaged.split(separator: "\n").filter { $0.hasPrefix("- link ") }.count
+        #expect(completePaged.contains("pass offset=\(50 + completeShown), maxElements=... / --json"))
+        #expect(!completePaged.contains("[server truncated]"))
+
+        // Negative and boolean offsets clamp to 0.
+        let negOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: completeRaw, argumentsJSON: #"{"tabId":"T1","offset":-10}"#)
+        #expect(negOut.contains("pass offset=\(completeShown), maxElements=... / --json"))
+        let boolOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: completeRaw, argumentsJSON: #"{"tabId":"T1","offset":true}"#)
+        #expect(boolOut.contains("pass offset=\(completeShown), maxElements=... / --json"))
+    }
+
+    @Test func pageReadTruncatesByUTF16OnCharacterBoundaries() throws {
+        let limit = MCPCommandLineCompact.defaultReadCharLimit
+        func encode(_ text: String, nextOffset: Int? = nil) throws -> String {
+            var payload: [String: Any] = ["text": text, "contentTrust": "untrusted"]
+            if let nextOffset { payload["nextOffset"] = nextOffset }
+            return String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        }
+
+        // Exact UTF-16 limit (4000 emoji = 8000 UTF-16 units) is not truncated.
+        let exact = String(repeating: "🦊", count: limit / 2)
+        let exactOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(exact), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(exactOut == exact)
+
+        // 5000 emoji (5000 Characters, 10000 UTF-16 units) must truncate at 4000 emoji (8000 UTF-16 units).
+        let manyEmoji = String(repeating: "🦊", count: (limit / 2) + 1000)
+        let emojiOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(manyEmoji), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(emojiOut.hasPrefix(String(repeating: "🦊", count: limit / 2) + "\n"))
+        #expect(!emojiOut.hasPrefix(String(repeating: "🦊", count: (limit / 2) + 1)))
+        #expect(emojiOut.contains("truncated at \(limit) chars; pass offset=\(limit), maxChars=20000, or --json for more"))
+
+        // Explicit maxChars bypasses local UTF-16 limit.
+        let explicitEmoji = MCPCommandLineCompact.format(tool: "page_read", text: try encode(manyEmoji), argumentsJSON: #"{"tabId":"T1","maxChars":20000}"#)
+        #expect(explicitEmoji == manyEmoji)
+
+        // Surrogate pair crossing the limit backs off to a Character boundary.
+        let prefix7999 = String(repeating: "a", count: limit - 1)
+        let emojiCross = prefix7999 + "🦊b"
+        let emojiCrossOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(emojiCross), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(emojiCrossOut.hasPrefix(prefix7999 + "\n"))
+        #expect(!emojiCrossOut.contains("🦊"))
+        #expect(emojiCrossOut.contains("pass offset=\(limit - 1), maxChars=20000"))
+
+        // Non-zero callerOffset adds to the UTF-16 count; negative/bool offsets clamp to 0.
+        let offsetOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(emojiCross), argumentsJSON: #"{"tabId":"T1","offset":120}"#)
+        #expect(offsetOut.contains("pass offset=\(120 + limit - 1), maxChars=20000"))
+        let negOffsetOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(emojiCross), argumentsJSON: #"{"tabId":"T1","offset":-5}"#)
+        #expect(negOffsetOut.contains("pass offset=\(limit - 1), maxChars=20000"))
+        let boolOffsetOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(emojiCross), argumentsJSON: #"{"tabId":"T1","offset":true}"#)
+        #expect(boolOffsetOut.contains("pass offset=\(limit - 1), maxChars=20000"))
+
+        // Combining mark sequence crossing the limit stays intact.
+        let combiningCross = prefix7999 + "e\u{0301}z"
+        let combiningOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(combiningCross), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(combiningOut.hasPrefix(prefix7999 + "\n"))
+        #expect(!combiningOut.contains("e\u{0301}"))
+        #expect(!combiningOut.contains("\u{0301}"))
+        #expect(combiningOut.contains("pass offset=\(limit - 1), maxChars=20000"))
+
+        // ZWJ family sequence (11 UTF-16 units) crossing the limit stays intact.
+        let family = "👨‍👩‍👧‍👦"
+        let prefix7995 = String(repeating: "a", count: limit - 5)
+        let zwjCross = prefix7995 + family + "!"
+        let zwjOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(zwjCross), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(zwjOut.hasPrefix(prefix7995 + "\n"))
+        #expect(!zwjOut.contains("👨"))
+        #expect(!zwjOut.contains("👩"))
+        #expect(zwjOut.contains("pass offset=\(limit - 5), maxChars=20000"))
+
+        // Single giant grapheme cluster alone is NOT locally truncated and falls through to serverNext.
+        let giantCluster = "a" + String(repeating: "\u{0301}", count: limit + 5)
+        let giantAloneOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(giantCluster, nextOffset: 9000), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(giantAloneOut.hasPrefix(giantCluster + "\n"))
+        #expect(!giantAloneOut.contains("truncated at"))
+        #expect(giantAloneOut.contains("[more available; pass offset=9000]"))
+
+        // Single giant grapheme cluster followed by more text makes forward progress past the cluster.
+        let giantThenTail = giantCluster + "TAIL_MARKER"
+        let giantTailOut = MCPCommandLineCompact.format(tool: "page_read", text: try encode(giantThenTail), argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(giantTailOut.hasPrefix(giantCluster + "\n"))
+        #expect(!giantTailOut.contains("TAIL_MARKER"))
+        #expect(giantTailOut.contains("pass offset=\(giantCluster.utf16.count), maxChars=20000"))
     }
 }

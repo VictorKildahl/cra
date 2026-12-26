@@ -169,7 +169,7 @@ extension SoftwareUpdater {
     var lastCheckSummary: String {
         guard isAvailable else { return L10n.tr("Development builds don’t update.") }
         guard let date = updater?.lastUpdateCheckDate else { return L10n.tr("Not checked yet.") }
-        return L10n.tr("Last checked \(RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())).")
+        return L10n.tr("Last checked \(L10n.ago(date)).")
     }
 
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
@@ -484,6 +484,21 @@ extension SoftwareUpdater {
             phase = .idle
             offeredRelease = nil
             window?.close()
+        }
+    }
+
+    /// `cra://debug?updaterPlace=<label>&step=checking|offer|show|close|drag|read`: the updater window's place, one step at
+    /// a time (#2749). The first two set what it shows, and the last two are the window's own (its `debugPlace`).
+    func debugPlace(_ step: String, label: String) {
+        switch step {
+        case "checking": phase = .checking
+        case "offer":
+            var release = Release(version: "9.9.9", build: "999999999999")
+            release.notesHTML = "<ul><li>One change</li></ul>"
+            phase = .found(release, downloaded: false)
+        case "show": showWindow()
+        case "close": window?.close()
+        default: window?.debugPlace(step, label: label)
         }
     }
 

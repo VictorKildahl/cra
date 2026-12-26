@@ -34,4 +34,23 @@ struct TabActivationRaiseTests {
         #expect(TabActivationRaise.outcome(byPage: true, appActive: false, windowIsKey: false, anotherBrowserWindowIsKey: otherKey) == .windowAndApp)
         #expect(TabActivationRaise.outcome(byPage: true, appActive: true, windowIsKey: false, anotherBrowserWindowIsKey: otherKey) == .windowAndApp)
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2714"))
+    func aNewTabInFrontBringsCraForwardUnlessAnAgentOpenedIt() {
+        #expect(TabActivationRaise.newTabBringsCraForward(behind: false, appActive: false, openedByAgent: false, headless: false))
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: false, appActive: false, openedByAgent: true, headless: false))
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: true, appActive: false, openedByAgent: false, headless: false), "a ⌘-click, active: false")
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: false, appActive: true, openedByAgent: false, headless: false), "it is in front already")
+        #expect(!TabActivationRaise.newTabBringsCraForward(behind: false, appActive: false, openedByAgent: false, headless: true), "#2658")
+    }
+
+    /// A background agent tab kept behind the user's work never raises its window or Cra, even
+    /// when its page calls window.focus() with user activation from an agent click.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2714"), arguments: [false, true])
+    func aBackgroundAgentTabNeverBringsItsWindowOrCraForward(byPage: Bool) {
+        #expect(TabActivationRaise.outcome(byPage: byPage, appActive: false, windowIsKey: false,
+                                           anotherBrowserWindowIsKey: false, agentKeepsBehind: true) == .none)
+        #expect(TabActivationRaise.outcome(byPage: byPage, appActive: true, windowIsKey: false,
+                                           anotherBrowserWindowIsKey: false, agentKeepsBehind: true) == .none)
+    }
 }

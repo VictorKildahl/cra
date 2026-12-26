@@ -528,15 +528,23 @@ extension NSView {
     fileprivate func fill(_ color: NSColor, over duration: TimeInterval) {
         guard let layer, layer.backgroundColor != color.cgColor else { return }
         let from = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-        layer.removeAnimation(forKey: "fill")
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.backgroundColor = color.cgColor
         CATransaction.commit()
-        guard duration > 0, window != nil, !SiteHoverView.atOnce else { return }
-        let ease = CABasicAnimation(keyPath: "backgroundColor")
-        (ease.fromValue, ease.toValue, ease.duration) = (from, color.cgColor, duration)
-        layer.add(ease, forKey: "fill")
+        layer.ease("backgroundColor", from: from, to: color.cgColor, over: window != nil && !SiteHoverView.atOnce ? duration : 0)
+    }
+}
+
+extension CALayer {
+    /// Its fill, already set to `to`, easing there from `from`, or there at once (0).
+    fileprivate func ease(_ keyPath: String, from: Any?, to: Any, over duration: TimeInterval) {
+        removeAnimation(forKey: "fill")
+        guard duration > 0 else { return }
+        let ease = CABasicAnimation(keyPath: keyPath)
+        (ease.fromValue, ease.toValue, ease.duration) = (from, to, duration)
+        ease.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        add(ease, forKey: "fill")
     }
 }
 
@@ -559,7 +567,7 @@ class SiteFooterButton: SiteHoverView {
     fileprivate func follow(fill color: NSColor, colors: SiteControlCenterColors) {
         let duration = SiteControlCenterMotion.footerEases(wasPressed: wasPressed, pressed: pressed) ? SiteControlCenterMotion.duration : 0
         scale(to: SiteControlCenterMotion.footerScale(hovered: hovered, pressed: pressed), over: duration)
-        face.fill(pressed ? colors.footerPressed(color) : hovered ? colors.footerHover(color) : color, over: duration)
+        face.fill(pressed ? colors.footerPressed(color) : hovered ? colors.footerHover(color) : color, over: SiteControlCenterMotion.duration)
         wasPressed = pressed
     }
 
@@ -698,7 +706,7 @@ private class SiteTile: SiteHoverView {
         refresh()
     }
 
-    override func refresh() { layer?.backgroundColor = (hovered && !dimmed ? colors.tileHover : colors.tile).cgColor }
+    override func refresh() { fill(hovered && !dimmed ? colors.tileHover : colors.tile, over: SiteControlCenterMotion.duration) }
 
     override func layout() {
         super.layout()
@@ -906,10 +914,14 @@ final class SiteActionButton: SiteHoverView {
     private(set) var scale: CGFloat = 1
 
     override func refresh() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fill.colors = colors.actionFill(hovered: hovered).map(\.cgColor)
-        CATransaction.commit()
+        let tones = colors.actionFill(hovered: hovered).map(\.cgColor), from = fill.presentation()?.colors ?? fill.colors
+        if fill.colors as? [CGColor] != tones {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            fill.colors = tones
+            CATransaction.commit()
+            fill.ease("colors", from: from, to: tones, over: window != nil && !Self.atOnce ? Self.hoverDuration : 0)
+        }
         let target = hovered ? Self.hoverScale : 1
         guard target != scale else { return }
         scale = target
@@ -972,15 +984,93 @@ final class SiteActionButton: SiteHoverView {
     }
 }
 
+/// A boost's name (CraCore SiteRowTitle): under the pointer its last letters go and its "…" slides in beside the chevron,
+/// and back again with the letters after it (#1815).
+private final class SiteBoostName: NSView {
+    private let title: SiteRowTitle
+    private let text = NSTextField.sidebarLabel(size: 14, weight: .semibold)
+    private let dots = NSTextField.sidebarLabel(size: 14, weight: .semibold)
+    private var narrowed = false
+    /// Counts the turns, so one the pointer cut short doesn't end the next.
+    private var turn = 0
+
+    private static func width(_ s: String, in label: NSTextField) -> CGFloat {
+        (s as NSString).size(withAttributes: [.font: label.font as Any]).width
+    }
+    private func width(_ s: String) -> CGFloat { Self.width(s, in: text) }
+
+    init(_ name: String, color: NSColor) {
+        title = SiteRowTitle(name) { [text] in Self.width($0, in: text) }
+        super.init(frame: NSRect(x: 0, y: 0, width: SiteRowTitle.restWidth + 2 * SidebarText.inset, height: 17))
+        wantsLayer = true
+        dots.stringValue = "…"
+        dots.isHidden = true
+        for label in [text, dots] {
+            label.textColor = color
+            label.wantsLayer = true
+            addSubview(label)
+        }
+        // Cut here, never by the label: two points to spare, so rounding doesn't make it cut again.
+        text.frame = NSRect(x: 0, y: 0, width: bounds.width + 2, height: 17)
+        dots.frame = NSRect(x: 0, y: 0, width: ceil(width("…")) + 2 * SidebarText.inset + 1, height: 17)
+        settle()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func cut(_ narrow: Bool) -> SiteRowTitle.Cut { narrow ? title.hovered : title.rest }
+
+    func narrow(_ on: Bool) {
+        guard on != narrowed else { return }
+        let from = dots.isHidden ? width(cut(narrowed).text) : dots.frame.minX + (dots.layer?.presentation()?.transform.m41 ?? 0)
+        narrowed = on
+        turn += 1
+        guard title.slides, window != nil, !SiteHoverView.atOnce, !ReduceMotion.isOn else { return settle() }
+        let to = width(cut(on).text), now = turn
+        text.stringValue = title.hovered.text
+        dots.setFrameOrigin(NSPoint(x: to, y: 0))
+        dots.isHidden = false
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.turn == now else { return }
+                self.settle()
+                guard !on else { return }
+                let fade = CATransition()
+                fade.duration = SiteRowTitle.lettersFade
+                self.text.layer?.add(fade, forKey: "letters")
+            }
+        }
+        let slide = CABasicAnimation(keyPath: "transform.translation.x")
+        (slide.fromValue, slide.toValue, slide.duration) = (from - to, 0, SiteControlCenterMotion.duration)
+        slide.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        dots.layer?.add(slide, forKey: "slide")
+        CATransaction.commit()
+    }
+
+    private func settle() {
+        dots.layer?.removeAnimation(forKey: "slide")
+        dots.isHidden = true
+        text.stringValue = cut(narrowed).shown
+    }
+
+    /// cra://debug: "147 Increase width of c…", and " sliding" after it while its "…" moves.
+    var debugShown: String {
+        "\(Int(narrowed ? SiteRowTitle.hoverWidth : SiteRowTitle.restWidth)) \(text.stringValue)\(dots.isHidden ? "" : " sliding")"
+    }
+}
+
 private final class SiteSettingRow: SiteHoverView {
     /// Arc's boost rows: a chevron at the right end on hover, which edits instead of switching.
-    private let chevron: SiteHoverView?
+    let chevron: SiteHoverView?
     /// A boost's row (the readout's `boosts=`), with its chevron or without (a Peek's, #2309).
     let isBoost: Bool
     /// The Safari's Engine row (the readout's engine help), whatever its title is called in Cra's language.
     let isEngine: Bool
     private let accessory: (() -> Void)?
     private let circle = NSView(frame: NSRect(x: 0, y: 0.5, width: 32, height: 32))
+    /// A row with a chevron: the title, which makes room for it.
+    private let name: SiteBoostName?
 
     init(symbol: String, title: String, subtitle: String, active: Bool, colors: SiteControlCenterColors, action: @escaping () -> Void,
          accessory: (() -> Void)? = nil) {
@@ -1000,11 +1090,12 @@ private final class SiteSettingRow: SiteHoverView {
             button.onClick = edit
             button.onHover = { [weak button] in
                 guard let button else { return }
-                button.layer?.backgroundColor = button.hovered ? colors.tileHover.cgColor : nil
+                button.fill(button.hovered ? colors.tileHover : .clear, over: SiteControlCenterMotion.duration)
             }
             button.alphaValue = 0
             return button
         }
+        name = accessory == nil ? nil : SiteBoostName(title, color: colors.text)
         super.init(frame: .zero)
         onClick = action
         wantsLayer = true
@@ -1032,13 +1123,17 @@ private final class SiteSettingRow: SiteHoverView {
         circle.addSubview(face)
         addSubview(circle)
         // VStack(spacing: 0) of 17 + 16, 8 pt after the circle and 8 pt before the Spacer.
-        let rowWidth = SiteControlCenterMetrics.width - 2 * SiteControlCenterMetrics.inset
-        let textWidth: CGFloat = chevron.map { rowWidth - $0.frame.width - 40 - 8 } ?? 160
-        let t = NSTextField.sidebarLabel(size: 14, weight: .semibold)
-        t.stringValue = title
-        t.textColor = colors.text
-        t.frame = NSRect(x: 40 - SidebarText.inset, y: 0, width: textWidth + 2 * SidebarText.inset, height: 17)
-        addSubview(t)
+        let textWidth: CGFloat = chevron == nil ? 160 : SiteRowTitle.hoverWidth
+        if let name {
+            name.setFrameOrigin(NSPoint(x: 40 - SidebarText.inset, y: 0))
+            addSubview(name)
+        } else {
+            let t = NSTextField.sidebarLabel(size: 14, weight: .semibold)
+            t.stringValue = title
+            t.textColor = colors.text
+            t.frame = NSRect(x: 40 - SidebarText.inset, y: 0, width: textWidth + 2 * SidebarText.inset, height: 17)
+            addSubview(t)
+        }
         let s = NSTextField.sidebarLabel(size: 13)
         s.stringValue = subtitle
         s.textColor = colors.secondary
@@ -1064,6 +1159,8 @@ private final class SiteSettingRow: SiteHoverView {
     /// The scale the circle is at or going to (cra://debug).
     private(set) var circleScale: CGFloat = 1
 
+    /// cra://debug: the room its name has and what shows of it: "147 Increase width of c…".
+    var debugName: String { name?.debugShown ?? "none" }
     /// cra://debug: the scale the circle is drawn at.
     var debugCircle: CGFloat { circle.layer?.sublayerTransform.m11 ?? 0 }
 
@@ -1076,6 +1173,7 @@ private final class SiteSettingRow: SiteHoverView {
         }
         if !hovered { chevron?.hovered = false }
         if let chevron { fadeOnHover(chevron) }
+        name?.narrow(hovered)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -1109,6 +1207,8 @@ enum BoostGlyph {
 /// their glyphs, then "Learn more".
 private final class SiteProtectedMediaCard: NSView {
     init(service: String, width: CGFloat, colors: SiteControlCenterColors, learnMore: @escaping () -> Void) {
+        // "This site" and "This video" are Cra's words; a service's name has no translation and stays.
+        let service = L10n.lookup(service)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 10))
         let header = NSTextField.sidebarLabel(size: 14, weight: .bold)
         header.stringValue = L10n.tr("Protected Media")
@@ -1181,7 +1281,13 @@ private final class SiteLinkLabel: SiteHoverView {
         label.frame = NSRect(x: -SidebarText.inset, y: 0, width: bounds.width + 2 * SidebarText.inset, height: bounds.height)
     }
 
-    override func refresh() { label.textColor = hovered ? colors.text : colors.secondary }
+    override func refresh() {
+        label.textColor = hovered ? colors.text : colors.secondary
+        guard window != nil, !Self.atOnce else { return }
+        let fade = CATransition()
+        fade.duration = SiteControlCenterMotion.duration
+        label.layer?.add(fade, forKey: "hover")
+    }
 }
 
 /// Pressed, it shows the page's certificate (Arc closes the control center and opens it).
@@ -1497,16 +1603,19 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         // The extension ⌘E's picker rings (#709), under the read's label.
         CraLog.note("site controls picked \(label): \((root as? SiteControlCenterView)?.pickedName ?? "none")")
         // What the pointer does to the rows' circles, the footer's two buttons and the pin badges (#1815).
-        var hover: [String] = []
+        var hover: [String] = [], names: [String] = []
         func hoverOf(_ v: NSView) {
             let name = v.accessibilityLabel() ?? "?"
             if let row = v as? SiteSettingRow { hover.append(name + String(format: "=%.3f", row.debugCircle)) }
             if let button = v as? SiteFooterButton { hover.append(name + String(format: "=%.3f", button.debugScale)) }
             if let tile = v as? SiteExtensionTile { hover.append(name + "=pin " + tile.debugBadge) }
+            if let row = v as? SiteSettingRow, row.isBoost { names.append(row.debugName) }
             v.subviews.forEach(hoverOf)
         }
         hoverOf(root)
         CraLog.note("site controls hover \(label): \(hover.joined(separator: " | "))")
+        // The boosts' names as they are cut, and the room each has (#1815).
+        CraLog.note("site controls names \(label): \(names.isEmpty ? "none" : names.joined(separator: " | "))")
         // The extension grid's tiles, "<name>=on" or "=off" (dimmed on a WebKit page), and the Protected Media card.
         var tiles: [String] = [], card = false
         func tilesOf(_ v: NSView) {
@@ -1604,9 +1713,20 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
                 if let button = v as? SiteFooterButton, button.accessibilityLabel() == name { return button }
                 return v.subviews.lazy.compactMap(footer).first
             }
-            guard let control = find(root, name) as? SiteHoverView ?? footer(root) else { return CraLog.note("site controls press: no \(label)") }
+            var control = find(root, name) as? SiteHoverView ?? footer(root)
+            // With `accessory`, a row's chevron.
+            if accessory { control = (control as? SiteSettingRow)?.chevron }
+            guard let control else { return CraLog.note("site controls press: no \(label)") }
             control.debugPointer(over: over, down: down)
-            return CraLog.note("site controls pressed \(label)")
+            CraLog.note("site controls pressed \(label)")
+            if let row = control as? SiteSettingRow, row.isBoost { CraLog.note("site controls name \(label): \(row.debugName)") }
+            // How long its fill takes from here, "0.00" when it is there already (#1815).
+            func longest(_ layer: CALayer) -> TimeInterval {
+                let fills = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CABasicAnimation }
+                    .filter { $0.keyPath == "backgroundColor" || $0.keyPath == "colors" }.map(\.duration)
+                return max(fills.max() ?? 0, (layer.sublayers ?? []).map(longest).max() ?? 0)
+            }
+            return CraLog.note("site controls fill \(label)\(accessory ? " chevron" : ""): " + String(format: "%.2f", control.layer.map(longest) ?? 0))
         }
         // "Tip:<extension>" / "PinTip:<extension>": its name's tip or its badge's, and where the pointed corner lies from
         // the tile's top right corner or the badge's middle: "Tip:Fixture: bottomLeading -5.5,-5.5" (#1815).

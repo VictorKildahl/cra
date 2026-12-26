@@ -577,7 +577,7 @@ extension CommandBarController {
             return true
         }
         let selectedID = i == selectedIndex ? nil : result.items.indices.contains(selectedIndex) ? result.items[selectedIndex].id : nil
-        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown))
+        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown, folderSpace: window == .browser ? focusedSpaceID : nil))
         if !allowCompletion { result.inlineCompletion = nil }
         selectedIndex = result.items.firstIndex { $0.id == selectedID }
             ?? SuggestionDeletion.selection(afterDeleting: i, count: result.items.count)
@@ -717,6 +717,13 @@ extension CommandBarController {
     }
 }
 
+extension NSApplication {
+    /// Another app's floating panel has the keyboard over Cra, still the active app (CommandBarClosing, #2793).
+    var otherAppsPanelHasKeys: Bool {
+        CommandBarClosing.otherAppsPanelHasKeys(craActive: isActive, keyWindowHasKeys: keyWindow?.isKeyWindow)
+    }
+}
+
 /// Borderless floating panel that can take keyboard focus.
 final class CommandBarPanel: InWindowPanel {
     /// The panel lost the keys: tells `finish` which window holds them, which decides whether the bar
@@ -740,7 +747,7 @@ final class CommandBarPanel: InWindowPanel {
             return
         }
         DispatchQueue.main.async {
-            finish(NSApp.isActive ? holder(NSApp.keyWindow) : .none)
+            finish(!NSApp.isActive ? .none : NSApp.otherAppsPanelHasKeys ? .otherAppsPanel : holder(NSApp.keyWindow))
         }
     }
 

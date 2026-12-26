@@ -17,16 +17,24 @@ public enum TabGroupEdits {
 
     /// The Share row of a folder's menu, which copies its crabrowser.app link (FolderShareLink, #357): Arc's Share
     /// Folder…, and on cards Share Group…, as New Group in the same menu says Group. Its question and its toast say the
-    /// same word (`containerName`).
+    /// same word (`containerName`). Whole sentences: the word for a folder takes its article with it in French.
     public static func shareRow(cards: Bool) -> String {
-        L10n.tr("Share \(containerName(cards: cards))…")
+        L10n.lookup(cards ? L10n.key("Share Group…") : L10n.key("Share Folder…"),
+                    english: L10n.tr("Share \(containerName(cards: cards))…"))
+    }
+
+    /// A space's Export row, by the same words.
+    public static func exportRow(cards: Bool, space: String) -> String {
+        let old = L10n.tr("Export “\(space)” into \(containerName(cards: cards))")
+        return cards ? L10n.tr("Export “\(space)” into Group", otherwise: old) : L10n.tr("Export “\(space)” into Folder", otherwise: old)
     }
 
     /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
     /// cards are on. New Group with Tab has no key of its own: Dia's ⌃⌘N is Arc's Blank Window in Cra, so a person gives it
-    /// one in Settings. New Tab in Group (Dia's ⌥⌘T, which no other command of Cra's has) is offered with cards off too, so
-    /// a new tab opens in the open tab's folder, a pinned one included, without ⌥⇧-clicking a link.
-    public static let cardsActions: Set<String> = ["newGroupWithTab"]
+    /// one in Settings. Neither has Close Group, a command Arc and Dia don't have. New Tab in Group (Dia's ⌥⌘T, which no
+    /// other command of Cra's has) is offered with cards off too, so a new tab opens in the open tab's folder, a pinned one
+    /// included, without ⌥⇧-clicking a link.
+    public static let cardsActions: Set<String> = ["newGroupWithTab", "closeGroup"]
 
     /// Whether the command `id` is offered: every command but those of cards, and those while cards are on.
     public static func offers(action id: String, cards: Bool) -> Bool { cards || !cardsActions.contains(id) }
@@ -470,6 +478,15 @@ public enum TabGroupEdits {
         return around.isFolder && !around.isLiveFolder ? around.id : nil
     }
 
+    /// The group File ▸ Close Group closes, for the open `tab`: the innermost one around it (`group`), a split's group for a
+    /// pane, where that group's menu ends in Close (`closesWhole`). None in a pinned group, whose menu ends in Delete, and
+    /// none with cards off, where a folder's menu has Delete Folder.
+    public static func groupToClose(with tab: UUID, cards: Bool, item: (UUID) -> SidebarItem?) -> UUID? {
+        guard let group = group(of: tab, item: item).flatMap(item), case .today? = section(of: group, item: item),
+              closesWhole(belowLine: true, cards: cards) else { return nil }
+        return group.id
+    }
+
     /// The submenu of a tab's menu that lists the folders of its space (discussion #987; Arc's tab menu has none): Move to
     /// Folder, and on cards Move to Group, as cards draw each folder it lists as a group (`containerName`).
     public static func moveToRow(cards: Bool) -> String {
@@ -499,6 +516,7 @@ public enum TabGroupEdits {
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create
     /// Folder, and on cards Create Group, as cards draw that folder as a group (`containerName`).
     public static func createFolderHelp(cards: Bool) -> String {
-        L10n.tr("Create \(containerName(cards: cards))")
+        L10n.lookup(cards ? L10n.key("Create Group") : L10n.key("Create Folder"),
+                    english: L10n.tr("Create \(containerName(cards: cards))"))
     }
 }

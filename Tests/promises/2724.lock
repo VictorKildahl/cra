@@ -1,0 +1,4 @@
+#2724  Packages/CraCore/Tests/CraCoreTests/StandardNetworkRulesTests.swift::adBlockingOffBlocksNothing  12d184705b78
+#2724  Packages/CraCore/Tests/CraCoreTests/StandardNetworkRulesTests.swift::theFullPageAdsScriptIsBlockedAndNothingElseOfItsCompany  8ccef3136693
+#2724  Packages/CraCore/Tests/CraCoreTests/StandardNetworkRulesTests.swift::theIPhonesOwnRulesHaveTheSameLines  023acf77c032
+#2724  Tests/Scenarios/ad-script-takes-click.scenario  47d4e357e3ac

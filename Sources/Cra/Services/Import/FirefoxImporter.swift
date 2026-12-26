@@ -88,7 +88,7 @@ enum FirefoxImporter {
         }
         func items(_ guid: String) -> [ImportedItem] { idByGUID[guid].map { (children[$0] ?? []).compactMap(convert) } ?? [] }
         var out = items("toolbar_____")
-        for (guid, name) in [("menu________", "Bookmarks Menu"), ("unfiled_____", "Other Bookmarks")] {
+        for (guid, name) in [("menu________", L10n.tr("Bookmarks Menu")), ("unfiled_____", L10n.tr("Other Bookmarks"))] {
             let kids = items(guid)
             if !kids.isEmpty { out.append(ImportedItem(customTitle: name, pageTitle: name, url: nil, isFolder: true, children: kids)) }
         }

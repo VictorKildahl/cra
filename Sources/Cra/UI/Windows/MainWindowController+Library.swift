@@ -145,7 +145,7 @@ extension MainWindowController {
         return CGFloat(LibraryWidth.sidebar(spacesCards: Double(SpacesManagerMetrics.width(spaces: n)), window: windowWidth))
     }
 
-    func closeLibrary() {
+    func closeLibrary(focusingPage: Bool = true) {
         guard sidebarUI.libraryPage != nil else { return }
         dismissSpaceStyleEditor()
         withAnimation(.easeOut(duration: 0.1)) { sidebarUI.libraryPage = nil }
@@ -160,7 +160,7 @@ extension MainWindowController {
         } else {
             shell.animateSidebar(visible: shell.sidebarVisible, floating: false, fullscreen: shell.contentFullscreen, width: width, duration: 0.1)
         }
-        currentBrowser?.setFocused(true)
+        if focusingPage { currentBrowser?.setFocused(true) }
     }
 
     /// The Library's gift button (Arc's opens "Share Arc with a friend"): Settings' Share Cra with a Friend sheet, on
@@ -378,13 +378,7 @@ extension MainWindowController {
     /// still just activates it, like Chrome.
     func installChildClickMonitor() {
         childClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-            // A swipe can lose its last event. Give the strip its clicks back before AppKit finds the pressed tile or row.
-            if let self, event.type == .leftMouseDown, self.sidebarUI.spaceSwipe != 0,
-               let sidebar = self.shell.sidebarHost as? SidebarView, let pressed = sidebar.spaceViewAtPress(event) {
-                self.endSpaceSwipe(interrupted: true)
-                // A long pull can put a different tab under the pointer when the strip goes home.
-                if sidebar.spaceViewAtPress(event) !== pressed { return nil }
-            }
+            if let self, self.pressEndsSpaceSwipe(event) { return nil }
             self?.sidebarAddressOutsideClick(event)
             // A press on a Peek's card drawn in this window gives its page the keys, as making its own window key did.
             if let self, event.window === self.window, let peek = self.peeks.first(where: { $0.inWindowTakes(event) }), !peek.hasKeysInWindow { peek.focusPage() }
@@ -403,12 +397,34 @@ extension MainWindowController {
         middleClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .otherMouseUp) { [weak self] event in
             guard let self else { return event }
             if self.mouseButtonSwitchesSpace(event.buttonNumber, event) { return nil }
+            // The press only brought the strip home, so its release closes nothing.
+            if event.buttonNumber == 2, self.middlePressDropped {
+                self.middlePressDropped = false
+                return nil
+            }
             guard event.buttonNumber == 2, let window = self.window, let target = event.window,
                   target === window || target.parent === window,
                   let id = SpaceListView.tabID(under: event) else { return event }
             self.middleClickClose(id)
             return nil
         }
+    }
+
+    /// A swipe can lose its last event. A left, right or middle press on the strip gives it its clicks back before AppKit
+    /// finds the pressed tile or row. True when the press does only that: a long pull can put a different tab under the
+    /// pointer when the strip goes home.
+    private func pressEndsSpaceSwipe(_ event: NSEvent) -> Bool {
+        if event.type == .otherMouseDown {
+            // The back and forward buttons switch spaces on their release, wherever over the sidebar they are.
+            guard event.buttonNumber == 2 else { return false }
+            middlePressDropped = false
+        }
+        guard sidebarUI.spaceSwipe != 0, let sidebar = shell.sidebarHost as? SidebarView,
+              let pressed = sidebar.spaceViewAtPress(event) else { return false }
+        endSpaceSwipe(interrupted: true)
+        guard sidebar.spaceViewAtPress(event) !== pressed else { return false }
+        middlePressDropped = event.type == .otherMouseDown
+        return true
     }
 
     /// What the row's hover button does: close every picked tab when this is one of them;
@@ -590,6 +606,7 @@ extension MainWindowController {
         let shown = liveLibraryReveal
         librarySwipeFrom = nil
         swipeSpent = false
+        swipeEnds = SidebarSwipeEnds()
         if shell.floatingSidebar || hiddenLibrary != nil {
             // Hidden and out over the page: from the first space the Library comes in docked (Arc).
             if hiddenLibrary != nil || LibrarySwipe.startsFromHiddenSidebar(floatingShown: floatingSidebar?.isShown == true,
@@ -853,6 +870,27 @@ extension MainWindowController {
         }
     }
 
+    /// A tab, a folder or a link is held in a drag, from this window or from elsewhere.
+    private var dragsOverSidebar: Bool {
+        SidebarSwipeEnds.dragging(row: sidebarUI.draggingID != nil, overList: sidebarUI.listDrop != nil,
+                                  pressedMouseButtons: NSEvent.pressedMouseButtons)
+    }
+
+    /// Asked at each event of a swipe and at its lift: a drag closes the Library and New Space to it
+    /// (SidebarSwipeEnds). A Library that is part of the way in slides back out, and the rest of the swipe does nothing.
+    private func closeSwipeEndsInDrag() {
+        guard !swipeSpent else { return }
+        switch swipeEnds.library(dragging: dragsOverSidebar, reveal: liveLibraryReveal, inLibrary: sidebarUI.libraryPage != nil) {
+        case .open: break
+        case .closed: librarySwipeFrom = nil
+        case .goesBack(let reveal):
+            librarySwipeFrom = nil
+            swipeSpent = true
+            settleLibrary(from: reveal, velocity: 0, to: 0)
+        }
+        if swipeEnds.closed { setNewSpacePull(0) }
+    }
+
     /// Past the first space the fingers pull the Library in like the page before it; in the
     /// Library they push it back out. Returns false when the swipe is one between spaces.
     private func trackLibrarySwipe() -> Bool {
@@ -1087,7 +1125,7 @@ extension MainWindowController {
         // Where the Library is headed, if it is sliding.
         let inLibrary = librarySettleSpring.map { $0.target >= 1 } ?? (sidebarUI.libraryPage != nil)
         let index = order.firstIndex(of: focusedSpaceID) ?? 0
-        let libraryAllowed = shell.floatingSidebar ? floatingSidebar?.isShown == true : shell.sidebarVisible
+        let libraryAllowed = !dragsOverSidebar && (shell.floatingSidebar ? floatingSidebar?.isShown == true : shell.sidebarVisible)
         let page = menu
             ? WheelSpaceSwitch.menuTarget(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
             : WheelSpaceSwitch.target(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
@@ -1209,6 +1247,7 @@ extension MainWindowController {
         swipeTravel += dx
         swipeSamples.append((time, dx))
         swipeSamples.removeAll { time - $0.time > 0.08 }
+        closeSwipeEndsInDrag()
         if swipeSpent || trackLibrarySwipe() {
             setNewSpacePull(0)
             return
@@ -1228,8 +1267,11 @@ extension MainWindowController {
         if last == 0, swipeTravel < 0, NewSpaceSwipe.isOffered(standalone: isStandalone) {
             overscroll = NewSpaceSwipe.overscroll(travel: -swipeTravel, page: width)
             pages = overscroll / width
+        } else if first == 0, swipeTravel > 0, swipeEnds.closed {
+            // The first space gives as much, with the Library closed.
+            pages = -NewSpaceSwipe.overscroll(travel: swipeTravel, page: width) / width
         }
-        setNewSpacePull(overscroll)
+        setNewSpacePull(swipeEnds.closed ? 0 : overscroll)
         sidebarUI.spaceSwipe = pages
         // One tick as the swipe sets off toward a space, while the fingers are surely on the trackpad (#1392), then
         // Arc's performsPageDetentHaptics past half.
@@ -1495,6 +1537,7 @@ extension MainWindowController {
             sidebarUI.spaceSwipe = 0
             return
         }
+        closeSwipeEndsInDrag()
         if let r = liveLibraryReveal, librarySwipeFrom != nil { return endLibrarySwipe(r) }
         if swipeSpent {
             swipeSpent = false

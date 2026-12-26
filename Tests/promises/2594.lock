@@ -1,0 +1,3 @@
+#2594  Packages/CraCore/Tests/CraCoreTests/InWindowOrderTests.swift::clicksGoWhereTheViewsAreDrawn  425d45ad2942
+#2594  Tests/FindBarInWindowHarnessTests.swift::peekUnderTheBar  b3b2c79cc496
+#2594  Tests/Scenarios/peek-floating-sidebar-click.scenario  3572b21adaca

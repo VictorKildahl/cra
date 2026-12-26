@@ -24,6 +24,9 @@ public final class ItemTable {
     /// sync encodes the sidebar again only after a change (#615).
     @ObservationIgnored public private(set) var changeCount = 0
     @ObservationIgnored private var tabs = 0
+    /// Empty tab groups (`isTabGroup && children.isEmpty`), kept as items change so
+    /// `SidebarStore.pruneEmptyGroups()` avoids scanning every space's Today list on each `touch()`.
+    @ObservationIgnored public private(set) var emptyTabGroupIDs: Set<UUID> = []
 
     public init() {}
 
@@ -37,6 +40,11 @@ public final class ItemTable {
             guard old != newValue else { return }
             storage[id] = newValue
             tabs += (newValue?.isTab == true ? 1 : 0) - (old?.isTab == true ? 1 : 0)
+            let wasEmptyGroup = old.map { $0.isTabGroup && $0.children.isEmpty } ?? false
+            let isEmptyGroup = newValue.map { $0.isTabGroup && $0.children.isEmpty } ?? false
+            if wasEmptyGroup != isEmptyGroup {
+                if isEmptyGroup { emptyTabGroupIDs.insert(id) } else { emptyTabGroupIDs.remove(id) }
+            }
             notify(id)
             // Its readers were told and read it again if they still show it, which makes a new one. Kept, there was one
             // for every tab, folder and group of the session.

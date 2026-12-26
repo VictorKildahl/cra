@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Which tabs get a card in the now-playing player at the bottom of the sidebar (issue #33, Arc's player):
 /// those that played sound and aren't on screen in the window's panes, nor out in Picture in Picture,
@@ -29,5 +30,43 @@ public enum SidebarPlayerCards {
     /// answer, `listed` the tabs the player knows (NowPlaying's entries), `playing` those playing now.
     public static func carded<ID: Hashable>(_ previous: Set<ID>, listed: [ID], playing: Set<ID>, onScreen: Set<ID>) -> Set<ID> {
         Set(listed.filter { !onScreen.contains($0) && (previous.contains($0) || playing.contains($0)) })
+    }
+}
+
+/// Only an expanded compact card that fits in the visible tray needs a cover.
+/// Poll bookkeeping stays outside observation so only a different cover invalidates the tray.
+@MainActor @Observable
+public final class CompactPlayerArtwork {
+    @ObservationIgnored public private(set) var visible: Set<UUID> = []
+    @ObservationIgnored private var requests: [UUID: UUID] = [:]
+    public private(set) var urls: [UUID: String] = [:]
+
+    public init() {}
+
+    /// Newly visible cards need their first read now. Forget hidden cards, including pending reads.
+    public func show(_ ids: Set<UUID>) -> Set<UUID> {
+        guard ids != visible else { return [] }
+        let added = ids.subtracting(visible)
+        for id in visible.subtracting(ids) {
+            requests[id] = nil
+            if urls[id] != nil { urls[id] = nil }
+        }
+        visible = ids
+        return added
+    }
+
+    public func beginRead(_ id: UUID) -> UUID? {
+        guard visible.contains(id) else { return nil }
+        let request = UUID()
+        requests[id] = request
+        return request
+    }
+
+    /// Accepted polls may retry a missing or evicted cache entry. Only a different URL
+    /// is published, so a steady track doesn't trigger layout every two seconds.
+    public func receive(_ url: String?, for id: UUID, request: UUID) -> Bool {
+        guard requests[id] == request else { return false }
+        if urls[id] != url { urls[id] = url }
+        return true
     }
 }

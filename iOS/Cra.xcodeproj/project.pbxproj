@@ -12,6 +12,9 @@
 		C0A0000000000000000002A2 /* l10n in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000002A0 /* l10n */; };
 		C0A000000000000000000052 /* domains.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000050 /* domains.txt */; };
 		C0A000000000000000000053 /* NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000051 /* NOTICE.txt */; };
+		C0A000000000000000000262 /* scriptlets.js in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000261 /* scriptlets.js */; };
+		C0A000000000000000000264 /* scriptlet-host-gate.js in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000263 /* scriptlet-host-gate.js */; };
+		C0A000000000000000000266 /* procedural.js in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000265 /* procedural.js */; };
 		C0A000000000000000000056 /* filters.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A000000000000000000055 /* filters.txt */; };
 		C0A0000000000000000001F2 /* Ionicons.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000001F0 /* Ionicons.ttf */; };
 		C0A0000000000000000001F3 /* Ionicons.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000001F1 /* Ionicons.txt */; };
@@ -70,6 +73,9 @@
 		C0A000000000000000000051 /* NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = NOTICE.txt; path = ../resources/blocklist/NOTICE.txt; sourceTree = "<group>"; };
 		C0A0000000000000000001F0 /* Ionicons.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Ionicons.ttf; path = ../resources/fonts/Ionicons.ttf; sourceTree = "<group>"; };
 		C0A0000000000000000001F1 /* Ionicons.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = Ionicons.txt; path = ../resources/licenses/Ionicons.txt; sourceTree = "<group>"; };
+		C0A000000000000000000261 /* scriptlets.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "scriptlets.js"; path = "../resources/blocklist/scriptlets.js"; sourceTree = "<group>"; };
+		C0A000000000000000000263 /* scriptlet-host-gate.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "scriptlet-host-gate.js"; path = "../resources/blocklist/scriptlet-host-gate.js"; sourceTree = "<group>"; };
+		C0A000000000000000000265 /* procedural.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "procedural.js"; path = "../resources/blocklist/procedural.js"; sourceTree = "<group>"; };
 		C0A000000000000000000055 /* filters.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = filters.txt; path = ../resources/blocklist/filters.txt; sourceTree = "<group>"; };
 		C0A0000000000000000000A0 /* CraWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CraWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0A0000000000000000000C4 /* MobileWidgetLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MobileWidgetLook.swift; path = ../Packages/CraCore/Sources/CraCore/Mobile/MobileWidgetLook.swift; sourceTree = "<group>"; };
@@ -153,6 +159,9 @@
 				C0A0000000000000000002A0 /* l10n */,
 				C0A000000000000000000050 /* domains.txt */,
 				C0A000000000000000000051 /* NOTICE.txt */,
+				C0A000000000000000000261 /* scriptlets.js */,
+				C0A000000000000000000263 /* scriptlet-host-gate.js */,
+				C0A000000000000000000265 /* procedural.js */,
 				C0A000000000000000000055 /* filters.txt */,
 				C0A0000000000000000001F0 /* Ionicons.ttf */,
 				C0A0000000000000000001F1 /* Ionicons.txt */,
@@ -182,6 +191,7 @@
 				C0A000000000000000000012 /* Sources */,
 				C0A000000000000000000013 /* Frameworks */,
 				C0A000000000000000000014 /* Resources */,
+				C0A0000000000000000002B0 /* Permission prompts */,
 				C0A0000000000000000000A3 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -326,6 +336,9 @@
 				C0A0000000000000000002A1 /* l10n in Resources */,
 				C0A000000000000000000052 /* domains.txt in Resources */,
 				C0A000000000000000000053 /* NOTICE.txt in Resources */,
+				C0A000000000000000000262 /* scriptlets.js in Resources */,
+				C0A000000000000000000264 /* scriptlet-host-gate.js in Resources */,
+				C0A000000000000000000266 /* procedural.js in Resources */,
 				C0A000000000000000000056 /* filters.txt in Resources */,
 				C0A0000000000000000001F2 /* Ionicons.ttf in Resources */,
 				C0A0000000000000000001F3 /* Ionicons.txt in Resources */,
@@ -355,6 +368,24 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C0A0000000000000000002B0 /* Permission prompts */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Permission prompts";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# iOS reads the permission prompts in <code>.lproj/InfoPlist.strings, not through L10n (Discussion #240).\npython3 -I \"$SRCROOT/../scripts/l10n.py\" infoplist \"$SRCROOT/Support/Info.plist\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" --platform ios\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		C0A000000000000000000012 /* Sources */ = {
@@ -464,13 +495,14 @@
 				DEVELOPMENT_TEAM = 673A7J2J54;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Support/Info.plist;
 				CODE_SIGN_ENTITLEMENTS = Support/Cra.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -490,13 +522,14 @@
 				DEVELOPMENT_TEAM = 673A7J2J54;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Support/Info.plist;
 				CODE_SIGN_ENTITLEMENTS = Support/Cra.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -513,7 +546,7 @@
 				DEVELOPMENT_TEAM = 673A7J2J54;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -529,7 +562,7 @@
 				DEVELOPMENT_TEAM = 673A7J2J54;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -552,7 +585,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -576,7 +609,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -600,7 +633,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -624,7 +657,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.8;
+				MARKETING_VERSION = 0.1.9;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

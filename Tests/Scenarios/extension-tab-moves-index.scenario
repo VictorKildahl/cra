@@ -1,0 +1,28 @@
+# promise: #2678
+# chrome.tabs.onMoved gave an extension a toIndex and a fromIndex one too high: Cra's blank page, which holds the hidden
+# window open, sits first in Chrome's tab strip, and only a tab's own index left it out (#1854). Every index an extension
+# hears or gives now counts without that page: onMoved, tabs.move, tabs.create, tabs.highlight, tabGroups.move, and the
+# tabs of chrome.windows, which listed the page too (GitHub #2678, tonibiocic).
+budget rss=1100 stalls50=40
+extension ${FIXTURES}/TabIndexExtension
+cra://open?url=${ORIGIN}/extension-context.html?n=tab-a
+wait 2
+cra://open?url=${ORIGIN}/extension-context.html?n=tab-b
+wait 2
+cra://open?url=${ORIGIN}/extension-context.html?n=tab-c
+wait 2
+cra://debug?selectTab=n=tab-b
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-tab-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-tab-index-request',{detail:'window'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"window: right
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-tab-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-tab-index-request',{detail:'highlight'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"highlight: right
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-tab-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-tab-index-request',{detail:'move'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"move: right
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-tab-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-tab-index-request',{detail:'create'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"create: right
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-tab-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-tab-index-request',{detail:'group'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"group: right
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-tab-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-tab-index-request',{detail:'windows'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"windows: right
+reject-log fault:

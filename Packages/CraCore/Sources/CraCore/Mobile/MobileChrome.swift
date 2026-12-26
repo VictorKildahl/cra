@@ -350,6 +350,13 @@ public enum MobileBottomBar {
         return (safeLeft, safeRight)
     }
 
+    /// The room the bar needs under it: the pill ends 8 pt above the screen's edge.
+    public static let leastSafeBottom: CGFloat = 17
+
+    /// What to add to the screen's own bottom safe area. An iPhone or iPad with a Home button has none, and the
+    /// controls, which sit low over a home indicator's strip, ran 9 pt off the screen there (#2706). Screens with a strip get nothing.
+    public static func addedSafeBottom(own: CGFloat) -> CGFloat { max(0, leastSafeBottom - own) }
+
     /// The bar and its three controls in a view of `size` whose bottom safe area is `safeBottom`,
     /// the controls kept `sides` in from its edges (`sideInsets`).
     /// `band`: how far across the side buttons may sit, centred (MobileScreenClass.barBand: 540 pt on the open Duo, #866).
@@ -413,8 +420,8 @@ public enum MobileBottomBar {
 
     /// Where a tap brings the bar back after scrolling put it away: the home indicator's strip
     /// along the bottom edge, which pages leave empty. A swipe up from there is the system's
-    /// and can open the app switcher, so a tap is the sure way back (#509). A phone without a
-    /// home indicator has no such strip; its page runs to the edge and scrolling up is enough.
+    /// and can open the app switcher, so a tap is the sure way back (#509). A screen with a Home button
+    /// has the strip Cra adds there (`addedSafeBottom`, #2706).
     public static func revealStrip(in size: CGSize, safeBottom: CGFloat) -> CGRect {
         CGRect(x: 0, y: size.height - safeBottom, width: size.width, height: safeBottom)
     }
