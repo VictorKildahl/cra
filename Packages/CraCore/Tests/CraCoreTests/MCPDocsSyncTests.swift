@@ -258,6 +258,7 @@ struct MCPDocsSyncTests {
             ("cra keepalive", ["keepalive", "60"]),
             ("cra close", ["close"]),
             ("--json", ["--json", "tools"]),
+            ("--compact", ["--compact", "tabs_list"]),
             ("--session", ["--session", "work", "tools"]),
             ("--keep", ["--keep", "60", "tools"]),
             ("--timeout", ["--timeout", "30", "tools"]),
@@ -273,6 +274,60 @@ struct MCPDocsSyncTests {
             }
             #expect(help.contains(probe.token), "MCPCommandLine.help does not mention supported option/subcommand '\(probe.token)'")
         }
+    }
+
+    @Test func compactFormattingAndSessionNotesStaySynced() throws {
+        let compactSamples: [(tool: String, raw: String)] = [
+            ("tabs_list", #"[{"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work","active":true}]"#),
+            ("tabs_search", #"{"tabs":[{"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work"}],"count":2,"returned":1,"truncated":true}"#),
+            ("page_read", #"{"title":"Page","url":"https://example.com","text":"Hello world"}"#),
+            ("page_snapshot", #"{"title":"Page","url":"https://example.com","elements":[{"role":"button","name":"Go","ref":"e1"}]}"#),
+        ]
+        for sample in compactSamples {
+            let formatted = MCPCommandLineCompact.format(tool: sample.tool, text: sample.raw)
+            #expect(formatted != sample.raw, "expected MCPCommandLineCompact to format '\(sample.tool)'")
+        }
+        let passthrough = #"{"tabId":"T1"}"#
+        #expect(MCPCommandLineCompact.format(tool: "tab_open", text: passthrough) == passthrough)
+
+        let docs = try Self.readRepoFile("docs/mcp.md")
+        let shellSection = try #require(Self.markdownSection(named: "From a shell (`cra`)", in: docs),
+                                        "docs/mcp.md is missing '## From a shell (`cra`)'")
+        let surfaces: [(name: String, text: String)] = [
+            ("MCPCommandLine.help", MCPCommandLine.help),
+            ("MCPCommandLine.skill", MCPCommandLine.skill(command: "cra")),
+            ("docs/mcp.md From a shell (`cra`)", shellSection),
+        ]
+        for surface in surfaces {
+            #expect(surface.text.contains("--compact"), "\(surface.name) does not mention '--compact'")
+            #expect(surface.text.contains("CRA_COMPACT"), "\(surface.name) does not mention 'CRA_COMPACT'")
+            for sample in compactSamples {
+                #expect(surface.text.contains(sample.tool), "\(surface.name) does not mention compact tool '\(sample.tool)'")
+            }
+            #expect(surface.text.contains("browser_headers"), "\(surface.name) does not mention 'browser_headers'")
+            #expect(surface.text.contains("tab_handoff"), "\(surface.name) does not mention 'tab_handoff'")
+            let collapsed = Self.collapseWhitespace(surface.text).lowercased()
+            #expect(collapsed.contains("persistent mcp"),
+                    "\(surface.name) does not note that tab_handoff requires a persistent MCP connection")
+        }
+
+        // Verify the --compact line/bullet itself lists every compacted tool (not just another section).
+        let helpCompactLine = try #require(
+            MCPCommandLine.help.components(separatedBy: "\n").first { $0.contains("--compact") },
+            "MCPCommandLine.help is missing a --compact option line")
+        let skillCompactLine = try #require(
+            MCPCommandLine.skill(command: "cra").components(separatedBy: "\n").first { $0.contains("--compact") },
+            "MCPCommandLine.skill is missing a --compact bullet")
+        for sample in compactSamples {
+            #expect(helpCompactLine.contains(sample.tool), "MCPCommandLine.help --compact line omits '\(sample.tool)'")
+            #expect(skillCompactLine.contains(sample.tool), "MCPCommandLine.skill --compact bullet omits '\(sample.tool)'")
+        }
+
+        let collapsedShell = Self.collapseWhitespace(shellSection)
+        #expect(collapsedShell.contains("8,000") && collapsedShell.contains("maxChars") && collapsedShell.contains("links=true"))
+        #expect(collapsedShell.contains("9,000") && collapsedShell.contains("maxElements"))
+        #expect(collapsedShell.contains("`--json`") && collapsedShell.contains("`true`") && collapsedShell.contains("`yes`"))
+        #expect(collapsedShell.contains("cra --compact"))
     }
 
     // MARK: Helpers
