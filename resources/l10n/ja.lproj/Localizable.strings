@@ -156,6 +156,11 @@
 "Rename Space" = "スペースの名称を変更";
 "Change Profile" = "プロファイルを変更";
 "Delete Space…" = "スペースを削除…";
+"Lock Space…" = "スペースをロック…";
+"Lock Space Now" = "今すぐスペースをロック";
+"Unlock Space…" = "スペースのロックを解除…";
+"Remove Space Lock" = "スペースのロックを削除";
+"Remove Space Lock…" = "スペースのロックを削除…";
 "Manage Spaces…" = "スペースを管理…";
 "Next Tab" = "次のタブ";
 "Previous Tab" = "前のタブ";
@@ -978,6 +983,10 @@
 "Drag to change the order. The first route that matches is used." = "ドラッグして順番を変更できます。リンクは、条件に合う最初のルートで開きます。";
 "URL" = "URL";
 "Link URL" = "リンクのURL";
+"Link URL %@" = "リンクのURL %@";
+"Add Address" = "アドレスを追加";
+"Remove Address" = "アドレスを削除";
+"Remove Route" = "ルートを削除";
 "Match" = "条件";
 "Is equal to" = "次と一致";
 "Contains" = "次を含む";
@@ -1466,6 +1475,8 @@
 "Give the current space a new name." = "現在のスペースの名称を変更します。";
 "Pick the profile the space’s sign-ins, cookies and extensions come from." = "スペースのログイン情報、Cookie、拡張機能に使うプロファイルを選びます。";
 "Delete the current space." = "現在のスペースを削除します。";
+"Lock the current space behind Touch ID or your Mac’s password, or unlock it." = "現在のスペースをロックします。ロック中は、Touch IDまたはMacのパスワードで解除します。";
+"Take the lock off the current space." = "現在のスペースのロックを削除します。";
 "Open the Library’s Spaces page: every space side by side, to reorder or edit them." = "ライブラリの“スペース”ページを開きます。すべてのスペースが横に並び、並べ替えや編集ができます。";
 "Pin the tab or unpin it." = "タブを固定するか、固定を解除します。";
 "Switch to the next tab." = "次のタブに切り替えます。";
@@ -2008,6 +2019,8 @@
 "It can:" = "この拡張機能ができること:";
 "Add Extension" = "拡張機能を追加";
 "Extension: %@" = "拡張機能: %@";
+"Add Cra in 1Password to connect its app" = "1PasswordアプリにCraを追加すると、拡張機能と連携できます";
+"Show How" = "手順を表示";
 
 /* Settings ▸ Extensions: live folder plugins */
 "Live folder plugins" = "ライブフォルダーのプラグイン";
@@ -2384,6 +2397,25 @@
 "Profiles make your Spaces truly separate with their own logins, cookies and site data. Spaces with the same Profile share them." = "プロファイルを使うと、ログイン情報、Cookie、サイトデータをスペースごとに完全に分けられます。同じプロファイルのスペースでは、これらが共有されます。";
 "Searches from the command bar in this space go here. Default follows Settings." = "このスペースのコマンドバーで検索するときに使います。“デフォルト”を選ぶと、設定の検索エンジンを使います。";
 "This Space will start fresh in your brand new Profile, signed out of every website." = "このスペースは新しいプロファイルで始まり、すべてのウェブサイトでログアウトした状態になります。";
+
+/* Locking a space. macOS shows “show the tabs…” and “remove the lock…” after “…で次の操作を実行しようとしています:”. */
+"Lock “%@”?" = "“%@”をロックしますか?";
+"Its tabs stay hidden until you use Touch ID or your Mac’s password. This hides them, it doesn’t encrypt them. Pages you visit here still show in History and in suggestions." = "Touch IDまたはMacのパスワードでロックを解除するまで、タブは表示されません。タブを隠すだけで、暗号化はしません。このスペースで開いたページは、履歴や候補には表示されます。";
+"Lock Space" = "スペースをロック";
+"Your Mac has no password." = "このMacにはパスワードが設定されていません。";
+"A locked space opens with Touch ID or your Mac’s password. Set a password in System Settings first." = "ロックしたスペースは、Touch IDまたはMacのパスワードで開きます。先にシステム設定でパスワードを設定してください。";
+"Your Mac can’t ask for your password right now." = "現在、Macのパスワードを確認できません。";
+"A locked space opens with Touch ID or your Mac’s password. Try again later." = "ロックしたスペースは、Touch IDまたはMacのパスワードで開きます。後でもう一度試してください。";
+"show the tabs in “%@”" = "“%@”のタブの表示";
+"remove the lock from “%@”" = "“%@”のロックの削除";
+"“%@” is locked" = "“%@”はロックされています";
+"Unlock “%@”" = "“%@”のロックを解除";
+"Unlock" = "ロックを解除";
+
+/* Restoring the sidebar at launch */
+"Restore your sidebar?" = "サイドバーを復元しますか?";
+"Cra couldn’t read your spaces and tabs. You can restore the previous backup or start fresh. The backup will be kept either way." = "スペースとタブを読み込めませんでした。前回のバックアップから復元するか、新しく始めることができます。どちらを選んでも、バックアップは残ります。";
+"Start Fresh" = "新しく始める";
 
 /* Spaces: moving and editing them */
 "Drag to Reorder Space" = "ドラッグしてスペースを並べ替え";
@@ -3470,6 +3502,7 @@
 "Incognito" = "シークレット";
 "Pinned in %@" = "%@に固定済み";
 "Today in %@" = "%@の“今日”";
+"Today tab group" = "今日のタブ";
 "Incognito tab" = "シークレットタブ";
 "New tab" = "新規タブ";
 "Show Bottom Bar" = "下部のバーを表示";
