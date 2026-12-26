@@ -130,6 +130,7 @@ final class AppDelegate {
 @MainActor
 final class UpdaterWindowController {
     var window: NSWindow?
+    func debugPlace(_ step: String, label: String) {}
     init(updater: SoftwareUpdater) {}
     func showWindow(_ sender: Any?) {}
     func close() {}
