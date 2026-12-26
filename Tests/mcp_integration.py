@@ -1523,7 +1523,9 @@ try:
     excess = subprocess.run([str(executable), "--mcp", str(socket_path)],
                             input=b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n',
                             capture_output=True, timeout=5)
-    check("33rd client is refused", excess.returncode != 0 and json.loads(excess.stdout).get("error", {}).get("code") == -32001)
+    # The refusal comes first. When the ping was sent before it, the bridge answers that too.
+    refused = excess.stdout.splitlines()
+    check("33rd client is refused", excess.returncode != 0 and refused and json.loads(refused[0]).get("error", {}).get("code") == -32001, excess)
     for peer in peers:
         peer.close()
     check("existing client survives capacity limit", client.call("ping")["result"] == {})

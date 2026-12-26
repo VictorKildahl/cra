@@ -2287,8 +2287,10 @@ try:
     # From cra.log, stamped as the words change: browser.log's lines (stderr) get their time when they are written, up
     # to 0.2 s later on a busy Mac.
     shows = [stamp(l) for l in (profile / "cra.log").read_text(errors="replace").splitlines() if "mcp pill shows:" in l]
+    # The stamps have no date, so a run over midnight starts again at 0.
+    gaps = [round((b - a) % 86400, 3) for a, b in zip(shows, shows[1:])]
     steps = [l for l in log.splitlines() if "mcp pill: " in l]
-    check("the pill's words change at most once per 0.7 s", len(shows) >= 2 and all(b - a >= 0.68 for a, b in zip(shows, shows[1:])), shows[:20])
+    check("the pill's words change at most once per 0.7 s", len(shows) >= 2 and all(g >= 0.68 for g in gaps), gaps[:20])
     check("quick steps fold into fewer changes of the pill", len(shows) < len(steps), [len(shows), len(steps)])
     # Discussion #579: in a tab nobody is looking at, the pill is only the agent's face (earlier
     # steps in a shown tab had the whole pill, so a step out of sight shrinks it). The copy may be on screen by now
