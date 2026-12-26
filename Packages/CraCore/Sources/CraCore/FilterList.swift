@@ -357,7 +357,8 @@ public struct FilterList: Equatable {
 
     /// "example.com##.ad" as its sites, marker and selector slice; nil for a line that isn't one. A
     /// hosts file's "## comment" and "#####" lines aren't: a selector never starts with a space,
-    /// and "###" is an id only when a name follows.
+    /// and "###" is an id only when a name follows. Nor is "ads.example\t##note" or "ads.example#note##.ad", a blocked
+    /// domain and its comment: the domains before a marker never hold a space, a tab, "/" or "#".
     static func cosmeticSlice(_ line: String) -> (domains: Substring, marker: String, selector: Substring)? {
         enum FastResult {
             case fallback
@@ -367,11 +368,11 @@ public struct FilterList: Equatable {
         let fast: FastResult? = line.utf8.withContiguousStorageIfAvailable { buf in
             let n = buf.count
             var i = 0
-            var domainHasSpaceOrSlash = false
+            var isNoDomainList = false
             while i < n {
                 let b = buf[i]
                 if b >= 0x80 { return .fallback }
-                if b == 0x20 || b == 0x2F { domainHasSpaceOrSlash = true }
+                if b == 0x20 || b == 0x09 || b == 0x2F { isNoDomainList = true }
                 if b == 0x23, i + 1 < n { // '#'
                     let next = buf[i + 1]
                     if next >= 0x80 { return .fallback }
@@ -408,7 +409,7 @@ public struct FilterList: Equatable {
                         guard selStart < n else { return .noMatch }
                         let first = buf[selStart]
                         if first >= 0x80 { return .fallback }
-                        if domainHasSpaceOrSlash { return .noMatch }
+                        if isNoDomainList { return .noMatch }
                         if first == 0x20 || first == 0x09 {
                             if selStart + 1 < n && buf[selStart + 1] >= 0x80 { return .fallback }
                             return .noMatch
@@ -426,6 +427,7 @@ public struct FilterList: Equatable {
                         let selIdx = line.utf8.index(hashIdx, offsetBy: mLen)
                         return .match(domains: line[..<hashIdx], marker: marker, selector: line[selIdx...])
                     }
+                    isNoDomainList = true
                 }
                 i += 1
             }
@@ -451,7 +453,7 @@ public struct FilterList: Equatable {
             if let marker = markers.first(where: { rest.hasPrefix($0) }) {
                 let selector = rest.dropFirst(marker.count)
                 let domains = line[..<hash]
-                if domains.contains(where: { $0 == " " || $0 == "/" }) { return nil }
+                if domains.contains(where: { $0 == " " || $0 == "\t" || $0 == "/" || $0 == "#" }) { return nil }
                 guard let first = selector.first, first != " ", first != "\t" else { return nil }
                 if first == "#" {
                     guard let second = selector.dropFirst().first, second.isLetter || second == "_" || second == "-" else { return nil }
