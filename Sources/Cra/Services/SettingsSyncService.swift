@@ -2220,9 +2220,9 @@ extension SettingsSyncService {
             let outcome = try await cloud.sync()
             // "Sync through CloudKit" was turned off meanwhile: this round's mirror is gone, and so is what it did.
             guard self.cloud === cloud else { return }
+            downloaded = outcome == .downloaded
             try await syncArchive(cloud)
             guard self.cloud === cloud else { return }
-            downloaded = outcome == .downloaded
             wentThrough = true
             cloudOutcome = "\(outcome)"
             if outcome != .idle { CraLog.note("sync: CloudKit round \(outcome)") }
@@ -2248,8 +2248,8 @@ extension SettingsSyncService {
             cloudResume = clock.after(wait) { [weak self] in self?.scheduleCloudRound() }
             cloudRunning = false
             cloudAgain = false
-            // A look asked for meanwhile still looks at the mirror; turning on waits for the round after the wait.
-            if pollAfterCloud, !enablingCloud, location == .iCloud {
+            // A look asked for meanwhile, or a bundle already downloaded before syncArchive failed, still looks at the mirror; turning on waits for the round after the wait.
+            if (downloaded || pollAfterCloud), !enablingCloud, location == .iCloud {
                 pollAfterCloud = false
                 poll()
             }
