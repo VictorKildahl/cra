@@ -33,21 +33,28 @@ public enum CalendarPreview {
 
     // MARK: The favorite
 
+    private static func calendarURL(_ url: String) -> URL? {
+        guard let u = URL(string: url), u.host?.lowercased() == "calendar.google.com" else { return nil }
+        return u
+    }
+
     public static func isCalendar(_ url: String) -> Bool {
-        URL(string: url)?.host == "calendar.google.com"
+        calendarURL(url) != nil
     }
 
     /// The hidden page for the favorite's account (u/0 unless the favorite names another).
     public static func embedURL(for favorite: String) -> String? {
-        guard let u = URL(string: favorite), u.host == "calendar.google.com" else { return nil }
+        guard let u = calendarURL(favorite) else { return nil }
         let parts = u.path.split(separator: "/")
-        let account = parts.firstIndex(of: "u").flatMap { parts.indices.contains($0 + 1) ? String(parts[$0 + 1]) : nil } ?? "0"
+        let raw = parts.firstIndex(of: "u").flatMap { parts.indices.contains($0 + 1) ? parts[$0 + 1] : nil }
+        let account = raw.flatMap { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } ? String($0) : nil } ?? "0"
         return "https://calendar.google.com/calendar/u/\(account)/embed"
     }
 
     /// Arc's ＋ on the card: a new event in the favorite's account.
     public static func newEventURL(for favorite: String) -> String? {
-        embedURL(for: favorite).map { $0.replacingOccurrences(of: "/embed", with: "/r/eventedit") }
+        guard let embed = embedURL(for: favorite), embed.hasSuffix("/embed") else { return nil }
+        return String(embed.dropLast("/embed".count)) + "/r/eventedit"
     }
 
     // MARK: Reading
@@ -98,7 +105,12 @@ public enum CalendarPreview {
     }
 
     private static func time(_ field: [String: Any]) -> Date? {
-        if let s = field["dateTime"] as? String { return ISO8601DateFormatter().date(from: s) }
+        if let s = field["dateTime"] as? String {
+            let f = ISO8601DateFormatter()
+            if let d = f.date(from: s) { return d }
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return f.date(from: s)
+        }
         if let s = field["date"] as? String {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
