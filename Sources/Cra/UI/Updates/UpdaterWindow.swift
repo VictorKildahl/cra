@@ -36,6 +36,26 @@ final class UpdaterWindowController: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated { updater?.windowDidClose() }
     }
+
+    /// Where the window's middle stays while its content changes size (the offer adds the release notes column,
+    /// the download takes it away): AppKit keeps the bottom-left corner, which walked the window off the middle of
+    /// the browser window. A drag moves it.
+    private var middle: CGPoint?
+
+    func windowDidMove(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let w = window else { return }
+            middle = CGPoint(x: w.frame.midX, y: w.frame.midY)
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let w = window, let middle, let visible = w.screen?.visibleFrame else { return }
+            let f = DialogPlacement.centre(w.frame.size, over: CGRect(origin: middle, size: .zero), within: visible)
+            if f.origin != w.frame.origin { w.setFrameOrigin(f.origin) }
+        }
+    }
 }
 
 struct UpdaterWindowView: View {

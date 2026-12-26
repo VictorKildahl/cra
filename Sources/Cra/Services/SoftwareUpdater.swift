@@ -455,6 +455,7 @@ extension SoftwareUpdater {
 
     private func showWindow() {
         if window == nil { window = UpdaterWindowController(updater: self) }
+        if let w = window?.window, let browser = app?.main?.window { w.centre(over: browser) }
         window?.showWindow(nil)
         window?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
