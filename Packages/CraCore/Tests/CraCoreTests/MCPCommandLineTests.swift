@@ -220,10 +220,14 @@ struct MCPCommandLineTests {
         #expect(skill.contains("`page_mock`") && skill.contains("Let agents run JavaScript in pages"))
         #expect(skill.contains("viewport=true") && skill.contains("compact=true") && skill.contains("maxElements") && skill.contains("rootRef"))
         #expect(skill.contains("`browser_repl`") && skill.contains("cra.page_screenshot") && !skill.contains("cra.display"))
-        // Help stays in sync with supported argument types, -h/--help and full setting names.
+        #expect(skill.contains("--compact") && skill.contains("CRA_COMPACT") && skill.contains("tabs_search"))
+        #expect(skill.contains("`browser_headers`") && skill.contains("`tab_handoff`"))
+        // Help stays in sync with supported argument types, -h/--help, compact tools, session notes and full setting names.
         #expect(MCPCommandLine.help.contains("comma-separated lists") && MCPCommandLine.help.contains("JSON objects"))
         #expect(MCPCommandLine.help.contains("-h, --help"))
         #expect(MCPCommandLine.help.contains("Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra"))
+        #expect(MCPCommandLine.help.contains("--compact") && MCPCommandLine.help.contains("CRA_COMPACT") && MCPCommandLine.help.contains("tabs_search"))
+        #expect(MCPCommandLine.help.contains("browser_headers") && MCPCommandLine.help.contains("tab_handoff"))
         // Every example in it runs: its tool exists and its arguments parse (Ardia tests its skill's examples the same way).
         let examples = MCPCommandLine.examples(in: skill, command: "cra")
         #expect(examples.count >= 8)
