@@ -836,6 +836,12 @@ extension AppDelegate {
             CraLog.note("pasteboard \(label): \(Self.pasteboard.string(forType: .string) ?? "nothing")")
             return true
         }
+        // pasteboardURL=<label>: "pasteboard url <label>: <url>|none", what an app that takes only links would paste.
+        if let label = dict["pasteboardURL"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            let url = (Self.pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL])?.first
+            CraLog.note("pasteboard url \(label): \(url?.absoluteString ?? "none")")
+            return true
+        }
         // pasteboardImage=<label>: "pasteboard image <label>: <w>x<h>" for an image on the CRA_TEST_PASTEBOARD board,
         // which Chromium's Copy Image writes too, or "none" (#2058).
         if let label = dict["pasteboardImage"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "E0000000-0000-0000-0000-000000000001",
+    "match": "contains",
+    "text": "github.com/my-oss-org/",
+    "additionalTexts": ["github.com/my-hobby-org/", "example.test/a,b", "", "  "],
+    "destination": { "space": { "_0": "A0000000-0000-0000-0000-000000000001" } }
+  },
+  {
+    "id": "E0000000-0000-0000-0000-000000000002",
+    "match": "equals",
+    "text": "first.test/a",
+    "additionalTexts": [" https://www.SECOND.test/doc/ ", ""],
+    "destination": { "littleWindow": {} }
+  },
+  {
+    "id": "E0000000-0000-0000-0000-000000000003",
+    "match": "contains",
+    "host": true,
+    "text": "first.test",
+    "additionalTexts": ["https://www.SECOND.test:8443/path", ""],
+    "destination": { "mostRecentSpace": {} }
+  }
+]

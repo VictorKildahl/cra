@@ -12,16 +12,63 @@ public enum UBlockOrigin {
     public static let updateManifest = URL(string: "https://cdn.jsdelivr.net/gh/gorhill/uBlock@master/dist/chromium/update.xml")!
     /// The only place a package is fetched from.
     static let releases = "https://github.com/gorhill/uBlock/releases/download/"
+    private static let releasesPath = "/gorhill/uBlock/releases/download/"
 
-    /// The package the update manifest names for uBlock Origin's ID; nil when it names another app or a package anywhere
-    /// but uBlock Origin's own GitHub releases.
+    /// The package the update manifest names for uBlock Origin's ID; nil when it names another app, omits a valid
+    /// version, or points anywhere but a package under uBlock Origin's own GitHub releases.
     public static func package(updateManifest xml: String) -> (url: URL, version: String)? {
         let reader = UpdateManifestReader(appID: extensionID)
         let parser = XMLParser(data: Data(xml.utf8))
         parser.delegate = reader
         guard parser.parse(), let codebase = reader.codebase, let version = reader.version,
-              codebase.hasPrefix(releases), let url = URL(string: codebase), url.host == "github.com" else { return nil }
+              isValidVersion(version), let url = releaseURL(codebase) else { return nil }
         return (url, version)
+    }
+
+    private static func isValidVersion(_ version: String) -> Bool {
+        !version.isEmpty && !version.unicodeScalars.contains {
+            CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
+        }
+    }
+
+    private static func releaseURL(_ codebase: String) -> URL? {
+        guard codebase.hasPrefix(releases),
+              !codebase.contains("\\"),
+              !codebase.unicodeScalars.contains(where: {
+                  CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
+              }),
+              let components = URLComponents(string: codebase),
+              components.scheme == "https",
+              components.host == "github.com",
+              components.user == nil,
+              components.password == nil,
+              components.port == nil,
+              components.query == nil,
+              components.fragment == nil,
+              components.percentEncodedPath.hasPrefix(releasesPath) else { return nil }
+        let segments = codebase.dropFirst(releases.count)
+            .split(separator: "/", omittingEmptySubsequences: false)
+        // GitHub release downloads always have the form <tag>/<asset>.
+        guard segments.count == 2, segments.allSatisfy(isValidReleaseSegment),
+              let url = components.url,
+              url.standardized.absoluteString.hasPrefix(releases) else { return nil }
+        return url
+    }
+
+    private static func isValidReleaseSegment(_ segment: Substring) -> Bool {
+        guard !segment.isEmpty, var decoded = segment.removingPercentEncoding else { return false }
+        for _ in 0..<4 {
+            if decoded == "." || decoded == ".." || decoded.contains("/") || decoded.contains("\\")
+                || decoded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || decoded.unicodeScalars.contains(where: {
+                    CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0)
+                }) {
+                return false
+            }
+            guard let next = decoded.removingPercentEncoding, next != decoded else { return true }
+            decoded = next
+        }
+        return false
     }
 
     /// Which copies of uBlock Origin the profiles have: the one from its releases, which updates, and the Web Store's old

@@ -9,6 +9,7 @@ public enum SpaceMenuLayout {
     public enum Item: Equatable, Sendable {
         case changeIcon, rename, editTheme, setProfile, defaultContainer, searchEngine
         case newFolder, liveFolders
+        case lock, lockNow, unlock, removeLock
         case export
         case manageSpaces, hideSpaceHeader, showSpaceHeader
         case delete
@@ -34,15 +35,24 @@ public enum SpaceMenuLayout {
     /// row needs, as Arc 1.176.0's does (30 Nov 2026).
     /// Default Container ▸ (Discussion #1749, not in Arc) follows Set Profile in a space that offers containers (`containers`:
     /// on Default, with at least one container).
+    /// Lock Space (Discussion #929, not in Arc) has a group of its own. While the space is locked its menu keeps only what
+    /// tells nothing about its tabs and moves none: deleting or exporting it would put them in the Archive or another space.
     public static func sections(spaceCount: Int, incognito: Bool = false, headerHidden: Bool = false,
-                                from origin: Origin = .header, containers: Bool = false) -> [[Item]] {
+                                from origin: Origin = .header, containers: Bool = false,
+                                lock: SpaceLock.State = .off) -> [[Item]] {
         if incognito { return [[.changeIcon, .rename, .editTheme, .searchEngine], [.newFolder]] }
         let look: [Item] = [.changeIcon, .rename, .editTheme, .setProfile] + (containers ? [.defaultContainer] : []) + [.searchEngine]
         var spaces: [Item] = origin == .library ? [] : [.manageSpaces]
         if headerHidden { spaces.append(.showSpaceHeader) } else if spaceCount == 1 { spaces.append(.hideSpaceHeader) }
+        let hidesIcon = headerHidden && origin == .header
+        if lock == .locked {
+            return [[.changeIcon, .rename, .editTheme].filter { !hidesIcon || $0 != .changeIcon }, [.unlock, .removeLock], spaces]
+                .filter { !$0.isEmpty }
+        }
         return [
-            headerHidden && origin == .header ? look.filter { $0 != .changeIcon } : look,
+            hidesIcon ? look.filter { $0 != .changeIcon } : look,
             [.newFolder, .liveFolders],
+            lock == .off ? [.lock] : [.lockNow, .removeLock],
             [.export],
             spaces,
             [.delete],

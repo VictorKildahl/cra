@@ -36,8 +36,8 @@ enum ZenImporter {
             folders[id] = (f["name"] as? String ?? "Folder", f["parentId"] as? String, f["splitViewGroup"] as? Bool ?? false)
         }
         func folderChain(_ groupID: String?) -> [String] {
-            var chain: [String] = [], id = groupID
-            while let g = id, let f = folders[g], !chain.contains(g) {
+            var chain: [String] = [], visited = Set<String>(), id = groupID
+            while let g = id, visited.insert(g).inserted, let f = folders[g] {
                 if !f.split { chain.insert(g, at: 0) }
                 id = f.parent
             }

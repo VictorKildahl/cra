@@ -48,6 +48,10 @@ profiles count: the others stay checked, and a profile made after that starts un
 **All Profiles** again keeps your selection for the next time you uncheck it. It is saved in
 `mcp.json` (`profiles`, absent for All profiles).
 
+A locked space (Discussion #929) is closed to agents while it is locked, whatever its profile: its tabs aren't in
+`tabs_list` or `tabs_search`, a tab ID from it is refused like a closed tab's, and naming it, or opening a tab with it in
+front and no space named, answers that the user can unlock it in Cra. `history_search` still returns pages visited there.
+
 An agent sees nothing of an unchecked profile: its tabs aren't in `tabs_list` or `tabs_search`,
 its spaces can't be named (a wrong name lists only the spaces it may use), and a tab ID from it is
 refused like a closed tab's, in a batch too. Tabs can't be moved into its spaces or gathered from
@@ -760,7 +764,8 @@ redirects, and WebKit tabs are refused, and responses are inline only (no local 
 
 Rules are bounded to 32 rules and 256 KiB of response bodies per tab, persist across same-origin
 navigations and reloads, and clear automatically on cross-origin navigation, tab close or sleep,
-turning **Let agents run JavaScript in pages** off, or when the client's MCP session disconnects.
+**Take Over**, turning **Allow local agents to control Cra** or **Let agents run JavaScript in
+pages** off, forgetting or denying the agent, or when the client's MCP session disconnects.
 
 ### Browser HTTP header overrides
 
@@ -837,6 +842,7 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
     cra page_read tabId=<id>
     cra tabs_search '{"query": "mail", "limit": 5}'
     cra --json page_read tabId=<id>            # one JSON object
+    cra --compact tabs_search query=mail       # token-efficient plain text (or CRA_COMPACT=1)
     echo '{"tabId": "<id>", "ref": "e7", "text": "…"}' | cra page_fill -   # arguments as JSON on stdin
     cra --timeout 30 page_wait tabId=<id> text=Done
     cra skill                                  # how an agent uses cra, as a skill
@@ -870,6 +876,14 @@ Page text reaches a terminal: titles, dialog messages and page text are printed 
 except newline and tab, DEL, C1) as `\u00NN`, so a page can't move the cursor, clear the screen or retitle the window
 of the agent's terminal. `--json` escapes the same ones.
 
+**Compact output.** `--compact` (or `CRA_COMPACT` set to `1`, `true` or `yes`) formats successful plain-text output for
+`tabs_list`, `tabs_search`, `page_read` and `page_snapshot` more compactly (other tools and failed calls pass through
+unchanged): `tabs_list` and `tabs_search` group rows by space (`Windowless` for windowless pages) and append a truncation
+footer when `tabs_search` is truncated; `page_read` trims body text at 8,000 UTF-16 code units on character boundaries
+unless `maxChars` is passed and omits links unless `links=true` is passed; `page_snapshot` caps formatted output at
+9,000 UTF-8 bytes unless `maxElements` is passed. `--json` always overrides `--compact` so machine-readable JSON stays
+intact. Direct file or URL opening rejects an explicit `--compact` flag while ignoring ambient `CRA_COMPACT`.
+
 **Waiting.** The first command of a new agent waits while Cra asks the user (up to 90 s, saying so on stderr once) and
 runs when they allow it; `--no-wait` exits 1 at once with Cra's words instead. A call waits up to `--timeout S`
 (default 630 s, more than page_batch's 600) for its answer; past that, or when Cra closes the connection after the call
@@ -884,13 +898,15 @@ went out, the command exits 1 saying the tool may or may not have run.
 
 **Preflight (`cra doctor --mcp`).** Runs a read-only local check without connecting to the socket, taking locks, opening Cra, requesting approval, running tools, creating directories, or removing files. Using the real socket path limit, `lstat` checks on the data folder and `mcp.sock`, the saved **Allow local agents to control Cra** switch, and running Cra instances on the target data folder, it distinguishes `preflight_passed` (exit 0) from `disabled`, `not_running`, `no_socket`, `path_too_long`, `permission_denied`, `invalid_endpoint`, and `invalid_path` (exit 3), and rejects invalid arguments with exit 2. Output omits user paths and sensitive configuration. Because it is passive (connecting would occupy a client slot and affect auto-quit), `preflight_passed` does not confirm live reachability, peer identity, authorization, available tools, or free client slots; run `cra tools` to check live access. `cra --json doctor --mcp` uses the same JSON envelope (`{"ok": true, "result": …}` or `{"ok": false, "code": …, "error": …}`).
 
-**Sessions.** A connection's session owns its windowless pages and the split panes it opened, and while any session
-lasts, pages keep their console and network logs. `cra` names a session in its `initialize` (`_meta.craSession`), and
-Cra keeps a named session for 30 seconds after each command (MCPSessionKeeper), so the next command finds its
-windowless page, closes its pane and reads the logs. The session belongs to the program above the shell (its pid and
-start time, read from the socket, not from the client) plus the name: `--session NAME`, or `CRA_SESSION`, keeps
-independent work apart, and another program can't join an agent's session by naming it. **Take Over**
-(or `⌘.`) on the pill ends a kept session at once. Ardia's `ardia browse` keeps a daemon per session for the same reason.
+**Sessions.** A connection's session owns its windowless pages, the split panes it opened and any `browser_headers`
+overrides it set, and while any session lasts, pages keep their console and network logs. `cra` names a session in its
+`initialize` (`_meta.craSession`), and Cra keeps a named session for 30 seconds after each command (MCPSessionKeeper),
+so the next command finds its windowless page, closes its pane, keeps its header overrides and reads the logs.
+`tab_handoff` requires a persistent MCP connection and refuses short-lived CLI (`_meta.craSession`) sessions, even with
+`--keep`. The session belongs to the program above the shell (its pid and start time, read from the socket, not from
+the client) plus the name: `--session NAME`, or `CRA_SESSION`, keeps independent work apart, and another program can't
+join an agent's session by naming it. **Take Over** (or `⌘.`) on the pill ends a kept session at once. Ardia's
+`ardia browse` keeps a daemon per session for the same reason.
 
 `--keep S` (or `CRA_SESSION_KEEP`) keeps the session S seconds instead of 30, up to 1800; `0` ends it with the
 command. The session keeps that time for its later commands until one asks for another. One program keeps at most 16

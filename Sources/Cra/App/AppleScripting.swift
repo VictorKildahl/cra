@@ -113,7 +113,7 @@ final class AppleScriptWindowWrapper: NSObject {
     }
 
     func tabIDs(in spaceID: UUID) -> [UUID] {
-        guard let store = controller?.store, let space = store.space(spaceID) else { return [] }
+        guard let store = controller?.store, let space = store.space(spaceID), !store.isLocked(space: spaceID) else { return [] }
         return (store.tabs(under: space.favoritesContainerID) + store.tabs(under: space.pinnedContainerID)
             + store.tabs(under: space.todayContainerID)).map(\.id)
     }
@@ -199,8 +199,10 @@ final class AppleScriptTabWrapper: NSObject {
 
     private var controller: MainWindowController? { window?.controller }
     private var store: SidebarStore? { controller?.store }
-    private var item: SidebarItem? { tabID.flatMap { store?.item($0) } }
-    private var browser: CraBrowser? { tabID.flatMap { (NSApp.delegate as? AppDelegate)?.runtime(for: $0)?.browser } }
+    /// None of a locked space's, also when a script got the tab before it locked (#929).
+    private var shownID: UUID? { tabID.flatMap { store?.isLocked(item: $0) == true ? nil : $0 } }
+    private var item: SidebarItem? { shownID.flatMap { store?.item($0) } }
+    private var browser: CraBrowser? { shownID.flatMap { (NSApp.delegate as? AppDelegate)?.runtime(for: $0)?.browser } }
 
     @objc var id: String { tabID?.uuidString ?? "" }
     @objc var title: String { item?.displayTitle ?? "" }
@@ -208,6 +210,7 @@ final class AppleScriptTabWrapper: NSObject {
         get { item?.tab?.url ?? pendingURL ?? "" }
         set {
             guard let tabID, let controller else { pendingURL = newValue; return }
+            guard shownID != nil else { return }
             // Not over an incognito tab: a tab in the normal window, as createTab sends it (#412).
             if controller.store.isIncognito(item: tabID), !IncognitoPages.allows(newValue) {
                 controller.store.createTab(url: newValue, in: controller.store.spaceID(ofItem: tabID))
@@ -219,14 +222,14 @@ final class AppleScriptTabWrapper: NSObject {
     }
     @objc var loading: Bool { browser?.isLoading ?? false }
     @objc var location: String {
-        guard let tabID, let store else { return "unpinned" }
-        if store.isFavorite(tabID) { return "topApp" }
-        return store.isPinned(tabID) ? "pinned" : "unpinned"
+        guard let shownID, let store else { return "unpinned" }
+        if store.isFavorite(shownID) { return "topApp" }
+        return store.isPinned(shownID) ? "pinned" : "unpinned"
     }
 
     @objc func select(_ command: NSScriptCommand) -> Any? {
-        guard let tabID, let controller else { return nil }
-        controller.store.selectTab(tabID, window: controller.windowID)
+        guard let shownID, let controller else { return nil }
+        controller.store.selectTab(shownID, window: controller.windowID)
         controller.showWindow(nil)
         return nil
     }
@@ -235,7 +238,7 @@ final class AppleScriptTabWrapper: NSObject {
     @objc func reload(_ command: NSScriptCommand) -> Any? { browser?.reload(); return nil }
     @objc func stopLoading(_ command: NSScriptCommand) -> Any? { browser?.stopLoading(); return nil }
     @objc func close(_ command: NSScriptCommand) -> Any? {
-        if let tabID { controller?.closeTab(tabID) }
+        if let shownID { controller?.closeTab(shownID) }
         return nil
     }
 

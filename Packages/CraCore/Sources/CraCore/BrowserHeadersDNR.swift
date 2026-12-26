@@ -174,26 +174,183 @@ extension BrowserHeaders {
         return true
     }
 
+    private enum DNRToken {
+        case literal(Character)
+        case separator
+    }
+
     static func matchesDNRURLFilter(_ filter: String, url: String) -> Bool {
-        var pattern = filter
-        if pattern.hasPrefix("||") {
-            pattern = "*://" + String(pattern.dropFirst(2))
+        let domainAnchored = filter.hasPrefix("||")
+        var pattern = domainAnchored ? String(filter.dropFirst(2)) : filter
+        // Chromium DNR rejects empty domain anchors and `||*`.
+        if domainAnchored, pattern.isEmpty || pattern.hasPrefix("*") {
+            return false
         }
-        let anchoredStart = pattern.hasPrefix("|")
+        // Only treat a single leading '|' as start anchor when not already domain-anchored
+        // so `|||foo` does not silently strip its third pipe.
+        let anchoredStart = !domainAnchored && pattern.hasPrefix("|")
         if anchoredStart { pattern = String(pattern.dropFirst()) }
         let anchoredEnd = pattern.hasSuffix("|")
         if anchoredEnd { pattern = String(pattern.dropLast()) }
+        if domainAnchored, pattern.isEmpty {
+            return false
+        }
 
-        var regex = "^" + (anchoredStart ? "" : ".*")
-        for ch in pattern {
-            switch ch {
-            case "*": regex += ".*"
-            case "^": regex += #"(?:[^\w\-.%]|$)"#
-            default: regex += NSRegularExpression.escapedPattern(for: String(ch))
+        let effectiveAnchorStart = (domainAnchored || anchoredStart) && !pattern.hasPrefix("*")
+        let effectiveAnchorEnd = anchoredEnd && !pattern.hasSuffix("*")
+        let segments = pattern.lowercased()
+            .split(separator: "*", omittingEmptySubsequences: true)
+            .map { segment in
+                segment.map { $0 == "^" ? DNRToken.separator : DNRToken.literal($0) }
+            }
+        let chars = Array(url.lowercased())
+
+        guard domainAnchored else {
+            return matchesDNRSegments(
+                segments,
+                in: chars,
+                from: 0,
+                anchorStart: effectiveAnchorStart,
+                anchorEnd: effectiveAnchorEnd
+            )
+        }
+        return matchesDomainAnchored(
+            segments: segments,
+            anchorEnd: effectiveAnchorEnd,
+            chars: chars
+        )
+    }
+
+    private static func matchesDomainAnchored(
+        segments: [[DNRToken]],
+        anchorEnd: Bool,
+        chars: [Character]
+    ) -> Bool {
+        guard let schemeEnd = findSchemeEnd(in: chars) else { return false }
+        let afterScheme = schemeEnd + 3
+        var authorityEnd = afterScheme
+        while authorityEnd < chars.count {
+            let ch = chars[authorityEnd]
+            if ch == "/" || ch == "?" || ch == "#" || ch == "\\" { break }
+            authorityEnd += 1
+        }
+        // Use the last '@' inside the authority so userinfo like `a@example.com@evil.com` cannot spoof the host.
+        var hostStart = afterScheme
+        for idx in afterScheme..<authorityEnd where chars[idx] == "@" {
+            hostStart = idx + 1
+        }
+        guard hostStart < authorityEnd else { return false }
+
+        // IPv6 literals have no subdomain dot boundaries.
+        if chars[hostStart] == "[" {
+            return matchesDNRSegments(segments, in: chars, from: hostStart, anchorStart: true, anchorEnd: anchorEnd)
+        }
+
+        var hostEnd = hostStart
+        while hostEnd < authorityEnd && chars[hostEnd] != ":" {
+            hostEnd += 1
+        }
+        // Chromium DNR `||` matches at the start of the host or immediately after any '.' within the host.
+        var candidate = hostStart
+        while candidate < hostEnd {
+            if matchesDNRSegments(segments, in: chars, from: candidate, anchorStart: true, anchorEnd: anchorEnd) {
+                return true
+            }
+            guard let dot = chars[candidate..<hostEnd].firstIndex(of: ".") else { break }
+            candidate = dot + 1
+        }
+        return false
+    }
+
+    private static func findSchemeEnd(in chars: [Character]) -> Int? {
+        guard let first = chars.first, first.isASCII, first.isLetter else { return nil }
+        var i = 1
+        while i + 2 < chars.count {
+            let ch = chars[i]
+            if ch == ":" && chars[i + 1] == "/" && chars[i + 2] == "/" {
+                return i
+            }
+            guard ch.isASCII && (ch.isLetter || ch.isNumber || ch == "+" || ch == "-" || ch == ".") else {
+                return nil
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    private static func isDNRSeparator(_ ch: Character) -> Bool {
+        if ch == "_" || ch == "-" || ch == "." || ch == "%" { return false }
+        if ch.isLetter || ch.isNumber { return false }
+        return true
+    }
+
+    private static func matchDNRSegment(_ segment: [DNRToken], in chars: [Character], at start: Int) -> Int? {
+        var i = start
+        for token in segment {
+            switch token {
+            case .literal(let expected):
+                guard i < chars.count, chars[i] == expected else { return nil }
+                i += 1
+            case .separator:
+                if i == chars.count { continue }
+                guard isDNRSeparator(chars[i]) else { return nil }
+                i += 1
             }
         }
-        regex += anchoredEnd ? "$" : ".*"
-        return url.range(of: regex, options: [.regularExpression, .caseInsensitive]) != nil
+        return i
+    }
+
+    /// Greedy left-to-right `*`-segment match; avoids backtracking/ReDoS on repeated wildcards.
+    private static func matchesDNRSegments(
+        _ segments: [[DNRToken]],
+        in chars: [Character],
+        from start: Int,
+        anchorStart: Bool,
+        anchorEnd: Bool
+    ) -> Bool {
+        guard !segments.isEmpty else { return true }
+        var pos = start
+        var firstIdx = 0
+        if anchorStart {
+            guard let end = matchDNRSegment(segments[0], in: chars, at: pos) else {
+                return false
+            }
+            pos = end
+            firstIdx = 1
+        }
+        let remaining = anchorEnd && firstIdx < segments.count ? segments[firstIdx..<(segments.count - 1)] : segments[firstIdx...]
+        for seg in remaining {
+            var matchedEnd: Int?
+            var candidate = pos
+            while candidate <= chars.count {
+                if let end = matchDNRSegment(seg, in: chars, at: candidate) {
+                    matchedEnd = end
+                    break
+                }
+                candidate += 1
+            }
+            guard let end = matchedEnd else { return false }
+            pos = end
+        }
+        guard anchorEnd else { return true }
+        if firstIdx == segments.count {
+            return pos == chars.count
+        }
+        let last = segments[segments.count - 1]
+        var trailingSeparators = 0
+        for token in last.reversed() {
+            if case .separator = token { trailingSeparators += 1 } else { break }
+        }
+        let minStart = max(pos, chars.count - last.count)
+        let maxStart = min(chars.count, chars.count - last.count + trailingSeparators)
+        if minStart <= maxStart {
+            for candidate in minStart...maxStart {
+                if matchDNRSegment(last, in: chars, at: candidate) == chars.count {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /// Compares actual wire-level headers from CDP `ExtraInfo` events against expected headers for `url`.

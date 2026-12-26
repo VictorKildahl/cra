@@ -17,4 +17,11 @@ public enum CopyURL {
         guard commandBarOpen, rowIsPage, let url = rowURL, !url.isEmpty else { return .tabs }
         return .commandBarRow(url)
     }
+
+    public static func webAddress(_ text: String) -> URL? {
+        guard !text.contains(where: \.isNewline), let url = SerializedURL.parse(text),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              url.host?.isEmpty == false else { return nil }
+        return url
+    }
 }

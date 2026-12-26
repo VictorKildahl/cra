@@ -284,7 +284,7 @@ extension LittleWindowController {
     /// Arc's Little Arc grows out of the pointer: at its final frame from the start, drawn scaled by the window server
     /// from 17 % on a spring (CraCore LittleWindowGrowth), no fade.
     func show() {
-        guard let window else { return }
+        guard let window, !hiddenWithSpace else { return }
         browsersBehind.putBack(clickedIfKey: false)
         if isCard {
             // Arc's card is on screen at its size from its first frame (98 % of it, settling within

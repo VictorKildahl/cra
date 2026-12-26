@@ -78,6 +78,53 @@ struct CalendarPreviewTests {
         #expect(CalendarPreview.newEventURL(for: "https://calendar.google.com/calendar/u/1/r") == "https://calendar.google.com/calendar/u/1/r/eventedit")
     }
 
+    @Test func parsesFractionalISO8601Timestamps() throws {
+        let json = """
+        {"items":[
+          {"summary":"Zero fraction","start":{"dateTime":"2026-11-08T09:00:00.000Z"},"end":{"dateTime":"2026-11-08T09:30:00.000Z"}},
+          {"summary":"Offset fraction","start":{"dateTime":"2026-11-08T10:15:00.500+01:00"},"end":{"dateTime":"2026-11-08T10:45:00.500+01:00"}},
+          {"summary":"Mixed end fraction","start":{"dateTime":"2026-11-08T11:00:00Z"},"end":{"dateTime":"2026-11-08T11:20:00.250Z"}},
+          {"summary":"Mixed start fraction","start":{"dateTime":"2026-11-08T12:00:00.750Z"},"end":{"dateTime":"2026-11-08T12:30:00Z"}},
+          {"summary":"Bad date","start":{"dateTime":"not-a-date"},"end":{"dateTime":"2026-11-08T13:00:00.000Z"}},
+          {"summary":"Impossible hour","start":{"dateTime":"2026-11-08T25:00:00.000Z"},"end":{"dateTime":"2026-11-08T26:00:00.000Z"}}
+        ]}
+        """
+        guard case .events(let events) = CalendarPreview.parse(json) else { Issue.record("no events"); return }
+        #expect(events.map(\.title) == ["Zero fraction", "Offset fraction", "Mixed end fraction", "Mixed start fraction"])
+        guard events.count == 4 else { return }
+        #expect(events[0].start == Self.at(9, 0) && events[0].end == Self.at(9, 30))
+        #expect(events[1].start == Self.at(9, 15).addingTimeInterval(0.5) && events[1].end == Self.at(9, 45).addingTimeInterval(0.5))
+        #expect(events[2].start == Self.at(11, 0) && events[2].end == Self.at(11, 20).addingTimeInterval(0.25))
+        #expect(events[3].start == Self.at(12, 0).addingTimeInterval(0.75) && events[3].end == Self.at(12, 30))
+    }
+
+    @Test(arguments: [
+        ("https://CALENDAR.GOOGLE.COM/calendar/u/0/r", "0"),
+        ("https://Calendar.Google.com/calendar/u/2/r", "2"),
+        ("https://CALENDAR.GOOGLE.COM/", "0")
+    ])
+    func acceptsUppercaseAndMixedCaseHosts(favorite: String, account: String) {
+        #expect(CalendarPreview.isCalendar(favorite))
+        #expect(CalendarPreview.embedURL(for: favorite) == "https://calendar.google.com/calendar/u/\(account)/embed")
+        #expect(CalendarPreview.newEventURL(for: favorite) == "https://calendar.google.com/calendar/u/\(account)/r/eventedit")
+    }
+
+    @Test(arguments: [
+        ("https://calendar.google.com/calendar/u/embed/r", "0"),
+        ("https://calendar.google.com/calendar/u/embed/embed", "0"),
+        ("https://calendar.google.com/calendar/u/foo/r", "0"),
+        ("https://calendar.google.com/calendar/u/1a/r", "0"),
+        ("https://calendar.google.com/calendar/u/٢/r", "0"),
+        ("https://calendar.google.com/calendar/u/", "0"),
+        ("https://calendar.google.com/calendar/u/embed/u/2/r", "0"),
+        ("https://calendar.google.com/calendar/u/0/r", "0"),
+        ("https://calendar.google.com/calendar/u/12/r", "12")
+    ])
+    func requiresASCIIDigitsForAccountSegment(favorite: String, account: String) {
+        #expect(CalendarPreview.embedURL(for: favorite) == "https://calendar.google.com/calendar/u/\(account)/embed")
+        #expect(CalendarPreview.newEventURL(for: favorite) == "https://calendar.google.com/calendar/u/\(account)/r/eventedit")
+    }
+
     /// Arc's labels on 8 Nov 2026 read "8 AM" … "12 PM" … "1 PM" on a Mac with a 24-hour clock.
     @Test func hourLabelsLikeArc() {
         #expect([0, 8, 11, 12, 13, 23].map(CalendarPreview.hourLabel) == ["12 AM", "8 AM", "11 AM", "12 PM", "1 PM", "11 PM"])

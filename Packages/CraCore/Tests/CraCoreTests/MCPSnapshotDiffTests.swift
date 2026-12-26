@@ -520,4 +520,95 @@ struct MCPSnapshotDiffTests {
         #expect(cmp.smallEdit < cmp.full / 20)
         #expect(cmp.tenTurnSince < cmp.tenTurnFull / 5)
     }
+
+    // MARK: - AX state transitions (readonly, invalid, pressed, multiselectable)
+
+    @Test func diffAndCompactTrackNewAXStateTransitions() throws {
+        var history = MCPSnapshotHistory(prefix: "ax000001")
+        let scope = MCPSnapshotDiff.Scope()
+        let baseRows: [[String: Any]] = Self.makeRows(15) + [
+            ["role": "textbox", "name": "Email", "ref": "e-ro"],
+            ["role": "textbox", "name": "Code", "ref": "e-inv"],
+            ["role": "button", "name": "Bold", "ref": "e-prs", "pressed": "false"],
+            ["role": "listbox", "name": "Tags", "ref": "e-ms"],
+        ]
+        let baseID = history.apply(snapshot: Self.makeSnapshot(elements: baseRows), scope: scope, since: nil, compact: true)["snapshotId"] as! String
+
+        // Transition 1: add readonly, invalid="true", pressed "false"->"true", add multiselectable.
+        var step1 = baseRows
+        step1[15]["readonly"] = true
+        step1[16]["invalid"] = "true"
+        step1[17]["pressed"] = "true"
+        step1[18]["multiselectable"] = true
+        let delta1 = history.apply(snapshot: Self.makeSnapshot(elements: step1), scope: scope, since: baseID, compact: true)
+        #expect(delta1["diffFallback"] == nil)
+        let id1 = delta1["snapshotId"] as! String
+        let changed1 = delta1["changed"] as! [[String: Any]]
+        #expect(changed1.count == 4)
+
+        let ro1 = changed1.first { $0["ref"] as? String == "e-ro" }!
+        #expect(Self.isJSONBool(ro1["readonly"]) && ro1["readonly"] as? Bool == true)
+        #expect((ro1["previous"] as! [String: Any])["readonly"] is NSNull)
+
+        let inv1 = changed1.first { $0["ref"] as? String == "e-inv" }!
+        #expect(inv1["invalid"] as? String == "true")
+        #expect((inv1["previous"] as! [String: Any])["invalid"] is NSNull)
+
+        let prs1 = changed1.first { $0["ref"] as? String == "e-prs" }!
+        #expect(prs1["pressed"] as? String == "true")
+        #expect((prs1["previous"] as! [String: Any])["pressed"] as? String == "false")
+
+        let ms1 = changed1.first { $0["ref"] as? String == "e-ms" }!
+        #expect(Self.isJSONBool(ms1["multiselectable"]) && ms1["multiselectable"] as? Bool == true)
+        #expect((ms1["previous"] as! [String: Any])["multiselectable"] is NSNull)
+
+        // Compact encoding on full snapshot preserves new AX state types cleanly.
+        let compactStep1 = MCPSnapshotCompact.encode(Self.makeSnapshot(elements: step1))
+        let compactRows = compactStep1["elements"] as! [[Any]]
+        let compactInv = compactRows.first { ($0[2] as? String) == "e-inv" }!
+        #expect((compactInv[3] as! [String: Any])["invalid"] as? String == "true")
+        let compactRo = compactRows.first { ($0[2] as? String) == "e-ro" }!
+        #expect(Self.isJSONBool((compactRo[3] as! [String: Any])["readonly"]))
+
+        // Transition 2: remove readonly/multiselectable, invalid "true"->"spelling", pressed "true"->"mixed".
+        var step2 = step1
+        step2[15].removeValue(forKey: "readonly")
+        step2[16]["invalid"] = "spelling"
+        step2[17]["pressed"] = "mixed"
+        step2[18].removeValue(forKey: "multiselectable")
+        let delta2 = history.apply(snapshot: Self.makeSnapshot(elements: step2), scope: scope, since: id1, compact: false)
+        #expect(delta2["diffFallback"] == nil)
+        let id2 = delta2["snapshotId"] as! String
+        let changed2 = delta2["changed"] as! [[String: Any]]
+        #expect(changed2.count == 4)
+
+        let ro2 = changed2.first { $0["ref"] as? String == "e-ro" }!
+        #expect(ro2["readonly"] == nil)
+        #expect(Self.isJSONBool((ro2["previous"] as! [String: Any])["readonly"]) && (ro2["previous"] as! [String: Any])["readonly"] as? Bool == true)
+
+        let inv2 = changed2.first { $0["ref"] as? String == "e-inv" }!
+        #expect(inv2["invalid"] as? String == "spelling")
+        #expect((inv2["previous"] as! [String: Any])["invalid"] as? String == "true")
+
+        let prs2 = changed2.first { $0["ref"] as? String == "e-prs" }!
+        #expect(prs2["pressed"] as? String == "mixed")
+        #expect((prs2["previous"] as! [String: Any])["pressed"] as? String == "true")
+
+        let ms2 = changed2.first { $0["ref"] as? String == "e-ms" }!
+        #expect(ms2["multiselectable"] == nil)
+        #expect(Self.isJSONBool((ms2["previous"] as! [String: Any])["multiselectable"]) && (ms2["previous"] as! [String: Any])["multiselectable"] as? Bool == true)
+
+        // Transition 3: clear invalid ("spelling" -> absent) and pressed ("mixed" -> absent).
+        var step3 = step2
+        step3[16].removeValue(forKey: "invalid")
+        step3[17].removeValue(forKey: "pressed")
+        let delta3 = history.apply(snapshot: Self.makeSnapshot(elements: step3), scope: scope, since: id2, compact: false)
+        #expect(delta3["diffFallback"] == nil)
+        let changed3 = delta3["changed"] as! [[String: Any]]
+        #expect(changed3.count == 2)
+        let inv3 = changed3.first { $0["ref"] as? String == "e-inv" }!
+        #expect(inv3["invalid"] == nil && (inv3["previous"] as! [String: Any])["invalid"] as? String == "spelling")
+        let prs3 = changed3.first { $0["ref"] as? String == "e-prs" }!
+        #expect(prs3["pressed"] == nil && (prs3["previous"] as! [String: Any])["pressed"] as? String == "mixed")
+    }
 }

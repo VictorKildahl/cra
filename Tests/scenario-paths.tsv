@@ -47,6 +47,7 @@
 ^Packages/CraCore/Sources/CraCore/DataFolderOwner\.swift	second-launch-hands-over
 ^Packages/CraCore/Sources/CraCore/HeadlessLaunch\.swift	headless-launch,no-first-run-skips-onboarding
 ^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks
+^(Packages/CraCore/Sources/CraCore/CopyURL|Sources/Cra/Services/CopyURL\+Pasteboard)\.swift	copy-link-pastes-as-link,copy-url-without-trackers,copy-url-command-bar
 ^(Sources/Cra/UI/Settings/Settings(Kit|WindowController)|Packages/CraCore/Sources/CraCore/SettingsTab)\.swift	settings-window,settings-layout
 ^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
 ^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash

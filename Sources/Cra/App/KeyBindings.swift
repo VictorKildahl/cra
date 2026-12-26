@@ -405,6 +405,11 @@ extension KeyBindingRegistry {
             KeyAction(id: "renameSpace", name: L10n.key("Rename Space"), section: .spaces, shortcuts: [], triggers: ["rename space", "space name", "edit space"]),
             KeyAction(id: "changeProfile", name: L10n.key("Change Profile"), section: .spaces, shortcuts: [], triggers: ["profile", "change profile", "set profile"]),
             KeyAction(id: "deleteSpace", name: L10n.key("Delete Space…"), section: .spaces, shortcuts: [], triggers: ["delete space", "remove space"]),
+            // Not in Arc (Discussion #929). ⌃⌘L, L for Lock: free in Cra, and one key locks the space in front and opens it.
+            KeyAction(id: SpaceLockCommand.toggle, name: L10n.key("Lock Space…"), section: .spaces, shortcuts: [Shortcut("l", [.control, .command])],
+                      triggers: ["lock", "unlock", "hide space", "private space", "touch id"], symbol: "lock"),
+            KeyAction(id: SpaceLockCommand.remove, name: L10n.key("Remove Space Lock"), section: .spaces, shortcuts: [],
+                      triggers: ["remove lock", "lock", "unlock"], symbol: "lock.open"),
             KeyAction(id: "manageSpaces", name: L10n.key("Manage Spaces…"), section: .spaces, shortcuts: [], triggers: ["manage spaces", "reorder spaces"]),
             // Tabs
             KeyAction(id: "pinTab", name: L10n.key("Pin/Unpin Tab"), section: .tabs, shortcuts: [Shortcut("d", cmd)], triggers: ["pin", "unpin"]),

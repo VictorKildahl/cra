@@ -589,7 +589,7 @@ public enum MCPProtocol {
 
     public static func navigable(_ value: String) -> Bool {
         guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme), url.host != nil else { return false }
+              ["http", "https"].contains(scheme), let host = url.host, !host.isEmpty else { return false }
         return true
     }
 

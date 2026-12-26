@@ -10,12 +10,13 @@ struct SpaceMenuLayoutTests {
         #expect(SpaceMenuLayout.sections(spaceCount: 3) == [
             [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine],
             [.newFolder, .liveFolders],
+            [.lock],
             [.export],
             [.manageSpaces],
             [.delete],
         ])
         // With one space Arc adds Hide Space Header after Manage Spaces….
-        #expect(SpaceMenuLayout.sections(spaceCount: 1)[3] == [.manageSpaces, .hideSpaceHeader])
+        #expect(SpaceMenuLayout.sections(spaceCount: 1)[4] == [.manageSpaces, .hideSpaceHeader])
     }
 
     /// An incognito window's space menu leaves out what an incognito space can't do, as Spaces ▸
@@ -40,6 +41,7 @@ struct SpaceMenuLayoutTests {
         #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true) == [
             [.rename, .editTheme, .setProfile, .searchEngine],
             [.newFolder, .liveFolders],
+            [.lock],
             [.export],
             [.manageSpaces, .showSpaceHeader],
             [.delete],
@@ -53,12 +55,13 @@ struct SpaceMenuLayoutTests {
         #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true) == [
             [.rename, .editTheme, .setProfile, .searchEngine],
             [.newFolder, .liveFolders],
+            [.lock],
             [.export],
             [.manageSpaces, .showSpaceHeader],
             [.delete],
         ])
-        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true, from: .dock)[3] == [.manageSpaces, .showSpaceHeader])
-        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true, from: .library)[3] == [.showSpaceHeader])
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true, from: .dock)[4] == [.manageSpaces, .showSpaceHeader])
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, headerHidden: true, from: .library)[4] == [.showSpaceHeader])
     }
 
     /// With the header hidden, Change Space Icon… goes only where no icon is on screen for its popover to point at:
@@ -80,17 +83,19 @@ struct SpaceMenuLayoutTests {
         #expect(SpaceMenuLayout.sections(spaceCount: 3, from: .library) == [
             [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine],
             [.newFolder, .liveFolders],
+            [.lock],
             [.export],
             [.delete],
         ])
         #expect(SpaceMenuLayout.sections(spaceCount: 1, from: .library) == [
             [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine],
             [.newFolder, .liveFolders],
+            [.lock],
             [.export],
             [.hideSpaceHeader],
             [.delete],
         ])
-        #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true, from: .library)[3] == [.showSpaceHeader])
+        #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true, from: .library)[4] == [.showSpaceHeader])
     }
 
     /// Everywhere else Manage Spaces… stays: the header's •••, the list under its rows and the top bar (`.header`),
@@ -100,9 +105,9 @@ struct SpaceMenuLayoutTests {
             for count in [1, 3] {
                 let sections = SpaceMenuLayout.sections(spaceCount: count, from: origin)
                 #expect(sections == SpaceMenuLayout.sections(spaceCount: count), "\(origin) \(count)")
-                #expect(sections[3].first == .manageSpaces, "\(origin) \(count)")
+                #expect(sections[4].first == .manageSpaces, "\(origin) \(count)")
             }
-            #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true, from: origin)[3] == [.manageSpaces, .showSpaceHeader],
+            #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true, from: origin)[4] == [.manageSpaces, .showSpaceHeader],
                     "\(origin)")
         }
     }
@@ -128,5 +133,24 @@ struct SpaceMenuLayoutTests {
             == [.changeIcon, .rename, .editTheme, .setProfile, .defaultContainer, .searchEngine])
         #expect(!SpaceMenuLayout.sections(spaceCount: 3)[0].contains(.defaultContainer))
         #expect(!SpaceMenuLayout.sections(spaceCount: 3, incognito: true, containers: true).joined().contains(.defaultContainer))
+    }
+
+    /// Discussion #929: a space with a lock that is open now offers Lock Space Now and Remove Space Lock in Lock Space's place.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/929"))
+    func anOpenSpaceWithALockOffersToLockItNow() {
+        #expect(SpaceMenuLayout.sections(spaceCount: 3)[2] == [.lock])
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, lock: .open)[2] == [.lockNow, .removeLock])
+        #expect(!SpaceMenuLayout.sections(spaceCount: 3, incognito: true).joined().contains(.lock))
+    }
+
+    /// While it is locked nothing in its menu shows, moves or archives its tabs, from wherever the menu opens.
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/929"))
+    func aLockedSpacesMenuKeepsItsTabsIn() {
+        for origin: SpaceMenuLayout.Origin in [.header, .dock, .library] {
+            let items = SpaceMenuLayout.sections(spaceCount: 3, from: origin, containers: true, lock: .locked).flatMap { $0 }
+            #expect(items == [.changeIcon, .rename, .editTheme, .unlock, .removeLock] + (origin == .library ? [] : [.manageSpaces]))
+        }
+        #expect(SpaceMenuLayout.sections(spaceCount: 1, headerHidden: true, lock: .locked)
+            == [[.rename, .editTheme], [.unlock, .removeLock], [.manageSpaces, .showSpaceHeader]])
     }
 }

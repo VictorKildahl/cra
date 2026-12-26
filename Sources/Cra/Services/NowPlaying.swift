@@ -48,6 +48,8 @@ final class NowPlaying {
     /// since. A tab left paused has none, as in Arc.
     private(set) var carded: Set<UUID> = []
     var pictureInPicture: Set<UUID> = []
+    /// Tabs of a locked space (#929): no card.
+    var locked: Set<UUID> = []
     /// Tabs left playing whose automatic Picture in Picture was asked for and hasn't opened or been turned down yet: no
     /// card meanwhile, so it doesn't flash up before the window opens (SidebarPlayerCards, #1818).
     var awaitingPictureInPicture: Set<UUID> = []
@@ -62,7 +64,7 @@ final class NowPlaying {
     var shown: [Entry] {
         let ids = Set(SidebarPlayerCards.shown(entries.map(\.id), onScreen: onScreen, pictureInPicture: pictureInPicture, playerOn: playerOn,
                                                carded: carded, awaitingPictureInPicture: awaitingPictureInPicture))
-        return entries.filter { ids.contains($0.id) }
+        return entries.filter { ids.contains($0.id) && !locked.contains($0.id) }
     }
 
     /// Minimize on a Picture in Picture video (#434, #475): the video goes to the sidebar player whatever its sound

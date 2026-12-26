@@ -16,6 +16,7 @@ final class SidebarBookmarksMirror {
     private var ready = false
     private var scheduled = false
     private var lastKey: SidebarStore.DocumentKey?
+    private var lastLocked: Set<UUID> = []
     /// What each profile folder was sent, "" for Default.
     private var sent: [String: [SidebarBookmarks.Node]] = [:]
 
@@ -48,10 +49,13 @@ final class SidebarBookmarksMirror {
     func push() {
         guard ready, Self.available else { return }
         let key = store.documentKey
-        guard key != lastKey else { return }
+        // A locked space's folder leaves the bookmarks until it opens (#929): extensions and chrome://bookmarks read them.
+        let locked = store.lockedSpaces
+        guard key != lastKey || locked != lastLocked else { return }
         lastKey = key
+        lastLocked = locked
         let containers = store.containerFolders.map { AppPaths.chromiumCache.appendingPathComponent($0, isDirectory: true).path }
-        for tree in SidebarBookmarks.trees(store.document) {
+        for tree in SidebarBookmarks.trees(store.document, hiding: locked) {
             let paths: [String?]
             if let id = tree.profileID {
                 guard let path = store.profilePath(profile: id) else { continue }

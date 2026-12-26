@@ -28,6 +28,7 @@ enum PolicyTests {
         featureFlags()
         try mediaFolderScan()
         try mediaFolderWatch()
+        copyWebAddress()
         try libraryFileCopy()
         liveScheduler()
         try webHandoff()
@@ -488,6 +489,24 @@ enum PolicyTests {
         watch.watch([])
         expect(clock.pendingCount == 0, "with no page on Media nothing waits to be told")
         expect(watch.watched.isEmpty, "no page on Media: nothing is watched")
+    }
+
+    private static func copyWebAddress() {
+        let board = NSPasteboard(name: .init("cra.test.copy-url.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let address = "https://example.com/path%20name?utm_source=test&id=7#section"
+        let clean = "https://example.com/path%20name?id=7#section"
+        CopyURL.put(CleanURL.withoutTrackers(address), on: board)
+        expect(board.pasteboardItems?.count == 1, "Copy URL pastes one item")
+        expect(board.string(forType: .string) == clean, "a text editor gets the link without trackers")
+        expect(board.string(forType: .URL) == clean, "a URL field gets the same link")
+        let urls = board.readObjects(forClasses: [NSURL.self]) as? [URL]
+        expect(urls?.map(\.absoluteString) == [clean], "a receiver asking only for URLs gets that one URL")
+
+        let list = CleanURL.links([address, clean])
+        CopyURL.put(list, on: board)
+        expect(board.string(forType: .string) == list && board.string(forType: .URL) == nil,
+               "copying several links replaces the previous URL with plain text")
     }
 
     /// A file copied from the Library is one thing on the clipboard: the file, and for a picture the picture too. The

@@ -49,15 +49,27 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
     public var match: LinkMatchStyle = .contains
     public var text = ""
     public var destination: LinkDestination = .mostRecentSpace
+    /// The first address stays in `text`, so older Cra can still read every rule (#2648).
+    public var additionalTexts: [String] = []
 
-    public init(id: UUID = UUID(), match: LinkMatchStyle = .contains, text: String = "", destination: LinkDestination = .mostRecentSpace) {
+    public init(id: UUID = UUID(), match: LinkMatchStyle = .contains, text: String = "", destination: LinkDestination = .mostRecentSpace,
+                additionalTexts: [String] = []) {
         self.id = id
         self.match = match
         self.text = text
         self.destination = destination
+        self.additionalTexts = additionalTexts
     }
 
-    private enum CodingKeys: String, CodingKey { case id, match, text, destination, host }
+    public var texts: [String] {
+        get { [text] + additionalTexts }
+        set {
+            text = newValue.first ?? ""
+            additionalTexts = Array(newValue.dropFirst())
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, match, text, destination, host, additionalTexts }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -69,6 +81,7 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
         match = try c.decodeIfPresent(Bool.self, forKey: .host) == true ? .host : saved
         text = try c.decode(String.self, forKey: .text)
         destination = try c.decode(LinkDestination.self, forKey: .destination)
+        additionalTexts = try c.decodeIfPresent([String].self, forKey: .additionalTexts) ?? []
     }
 
     /// `host` is saved as `"match": "contains"` with `"host": true` beside it: a match Cra 1.0.3 doesn't know would fail
@@ -80,6 +93,7 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
         if match == .host { try c.encode(true, forKey: .host) }
         try c.encode(text, forKey: .text)
         try c.encode(destination, forKey: .destination)
+        if !additionalTexts.isEmpty { try c.encode(additionalTexts, forKey: .additionalTexts) }
     }
 
     /// Matches like Arc 1.170 (observed by handing it links, see docs/arc-reverse-engineering.md):
@@ -90,6 +104,10 @@ public struct LinkRoute: Codable, Identifiable, Equatable {
     /// "Host equals" (#2480) compares the two hosts alone, without case, port and a leading `www.`; a subdomain is
     /// another host. The route's text may be a host or a whole address.
     public func matches(_ url: String) -> Bool {
+        matches(url, text: text) || additionalTexts.contains { matches(url, text: $0) }
+    }
+
+    private func matches(_ url: String, text: String) -> Bool {
         if match == .host {
             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             let want = LinkRedirectRouting.normalizedHost(of: typed.contains("://") ? typed : "https://" + typed)
