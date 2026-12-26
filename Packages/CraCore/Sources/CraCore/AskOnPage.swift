@@ -255,16 +255,15 @@ public enum AskOnPage {
               excerpts.count <= 4, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               excerpts.reduce(text.utf8.count + (draft.keyAnswer?.utf8.count ?? 0), { $0 + $1.utf8.count }) <= 65_536 else { return nil }
         let source = normalized(source)
-        let foldedSource = String(source.map(folded))
+        let sourceCharacters = Array(source)
+        let foldedSource = sourceCharacters.map(folded)
         let quotes = excerpts.map { text -> Quote in
-            let candidate = String(normalized(text).map(folded))
-            guard !candidate.isEmpty, let range = foldedSource.range(of: candidate, options: .literal) else {
+            let candidate = normalized(text).map(folded)
+            guard !candidate.isEmpty, let range = foldedSource.firstRange(of: candidate) else {
                 return Quote(text: text, state: .notFound)
             }
-            // Folding swaps one character for one, so the span sits at the same characters in the source.
-            let start = source.index(source.startIndex, offsetBy: foldedSource.distance(from: foldedSource.startIndex, to: range.lowerBound))
-            let end = source.index(start, offsetBy: foldedSource.distance(from: range.lowerBound, to: range.upperBound))
-            return Quote(text: text, state: .verified, findText: String(source[start..<end]))
+            // Match on extended grapheme boundaries so folding keeps a strict 1-to-1 character span in source.
+            return Quote(text: text, state: .verified, findText: String(sourceCharacters[range]))
         }
         return Answer(text: text, keyAnswer: draft.keyAnswer, quotes: quotes, isComplete: true)
     }

@@ -203,6 +203,65 @@ struct AskOnPageTests {
         #expect(history.turns == [.init(question: "Small question", answer: "Small answer")])
         #expect(history.olderMessagesHidden)
     }
+
+    @Test(arguments: [
+        ("о\u{0301}н", "о"),
+        ("hello a b\u{0301} c", "a b"),
+        ("о\u{0301}н", "\u{0301}н"),
+        ("о\u{0301}о\u{0301}", "\u{0301}о"),
+        ("ש\u{05B8}לו\u{05B9}ם", "ש"),
+        ("م\u{064E}رح\u{0651}ب", "م"),
+        ("م\u{064E}رح\u{0651}ب", "ح"),
+        ("क\u{093C}", "क"),
+        ("क\u{094D}ष", "क"),
+        ("कि", "क"),
+        ("e\u{0301}", "e"),
+        ("a\u{0300}\u{0301}", "a\u{0300}"),
+        ("👩‍🔬", "👩"),
+        ("👩‍🔬", "🔬"),
+        ("👨‍👩‍👧‍👦", "👨‍👩‍👧"),
+        ("👍🏽", "👍"),
+        ("👍🏽", "🏽"),
+        ("🏳️‍🌈", "🏳️"),
+        ("1️⃣", "1"),
+        ("🇺🇸", "🇺"),
+        ("🇺🇸", "🇸"),
+        ("각", "가"),
+        ("a\u{2013}\u{0301}b", "a-b"),
+    ])
+    func quotesRejectMatchesInsideExtendedGraphemeClusters(source: String, excerpt: String) throws {
+        let answer = try #require(AskOnPage.completeAnswer(.init(excerpts: [excerpt], answer: "Answer."), source: source))
+        let quote = try #require(answer.quotes.first)
+        #expect(quote.state == .notFound, "source=\(source.debugDescription) excerpt=\(excerpt.debugDescription) findText=\(quote.findText.debugDescription)")
+    }
+
+    @Test(arguments: [
+        ("о\u{0301}н о", "о", "о"),
+        ("hello a b\u{0301} c a b d", "a b", "a b"),
+        ("ש\u{05B8}לו\u{05B9}ם ש", "ש", "ש"),
+        ("م\u{064E}رح\u{0651}ب م", "م", "م"),
+        ("क\u{093C} क", "क", "क"),
+        ("a\u{0300}\u{0301} a\u{0300}", "a\u{0300}", "a\u{0300}"),
+        ("👩‍🔬 👩", "👩", "👩"),
+        ("\u{0301}о", "\u{0301}", "\u{0301}"),
+        ("о\u{0301}н", "о\u{0301}", "о\u{0301}"),
+        ("о\u{0301}н", "н", "н"),
+        ("о\u{0301}н 1956–1957 о", "1956-1957 о", "1956–1957 о"),
+        ("1956-1957", "1956–1957", "1956-1957"),
+        ("café – о\u{0301}н", "cafe\u{0301} - о\u{0301}н", "café – о\u{0301}н"),
+        ("ש\u{05B8}\u{05BC}", "ש\u{05BC}\u{05B8}", "ש\u{05B8}\u{05BC}"),
+    ])
+    func quotesMatchWholeGraphemesAndSkipEarlierPartialClusters(source: String, excerpt: String, expectedFindText: String) throws {
+        let answer = try #require(AskOnPage.completeAnswer(.init(excerpts: [excerpt], answer: "Answer."), source: source))
+        let quote = try #require(answer.quotes.first)
+        #expect(quote.state == .verified)
+        #expect(quote.findText == expectedFindText)
+    }
+
+    @Test func quotesRejectEmptyWhitespaceAndOversizedCandidates() throws {
+        let answer = try #require(AskOnPage.completeAnswer(.init(excerpts: ["", "   ", "о\u{0301}н!"], answer: "Answer."), source: "о\u{0301}н"))
+        #expect(answer.quotes.map(\.state) == [.notFound, .notFound, .notFound])
+    }
 }
 
 struct AskOnPageNativePresentationTests {
