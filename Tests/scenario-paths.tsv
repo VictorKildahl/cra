@@ -48,3 +48,5 @@
 ^Packages/CraCore/Sources/CraCore/ChromiumArguments\.swift	remote-debugging-everyday-profile,remote-debugging-asks
 ^(Sources/Cra/UI/Settings/Settings(Kit|WindowController)|Packages/CraCore/Sources/CraCore/SettingsTab)\.swift	settings-window,settings-layout
 ^(Packages/CraCore/Sources/CraCore/EaselShareLink|Sources/Cra/Services/EaselShare)\.swift	easel-share
+^Packages/CraCore/Sources/CraCore/CustomSearchEngine\.swift	custom-search-engine,site-search-path-slash
+^Packages/CraCore/Sources/CraCore/LiveFolderModel\.swift	live-folder-closed-request-pages,live-folder-pr-card
