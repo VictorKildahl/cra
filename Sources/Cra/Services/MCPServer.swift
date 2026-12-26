@@ -1338,7 +1338,7 @@ extension MCPServer {
             return
         }
         if name == "page_wait", MCPEventWait.kind(arguments) == .closed {
-            waitUntilClosed(id, arguments, owner: owner, app: app, canContinue: canContinue, completion: completion)
+            waitUntilClosed(id, arguments, owner: owner, app: app, holdsLease: holdsLease, canContinue: canContinue, completion: completion)
             return
         }
         let browser: CraBrowser
@@ -1563,13 +1563,14 @@ extension MCPServer {
 
     /// page_wait event=closed: until the tab has left the sidebar, or the windowless page is gone. Doesn't wake a
     /// sleeping tab, and doesn't take one that stops being open to agents for closed.
-    private func waitUntilClosed(_ id: UUID, _ arguments: [String: Any], owner: UUID, app: AppDelegate,
+    private func waitUntilClosed(_ id: UUID, _ arguments: [String: Any], owner: UUID, app: AppDelegate, holdsLease: Bool,
                                  canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
-        let lease = UUID()
-        busyTabs[id] = lease
+        // In a page_batch the tab stays under the batch's own lease.
+        let lease = holdsLease ? nil : UUID()
+        if let lease { busyTabs[id] = lease }
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(MCPProtocol.clampedWaitTimeoutMs(arguments["timeoutMs"] as? Int)))
         Task { @MainActor in
-            defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
+            defer { if let lease, busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
             while agentTabs[id] != nil || app.store.mcpTab(id) != nil {
                 guard canContinue() else {
                     completion(MCPError.content("Operation cancelled: tab, connection or server changed.", code: .pageUnavailable)); return
