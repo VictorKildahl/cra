@@ -21,6 +21,8 @@ enum CloudSyncMirrorTests {
         try await aDamagedRecordIsNeverWritten()
         try await onlyARoundThatMovesABundleReadsItsFiles()
         try await theDocumentsCopyIsReadOnlyWhenSomethingChanged()
+        try await anIncompleteMirrorDoesNotAdvanceDocumentsSynced()
+        try await copyBundleDistinguishesWaitingCopiedAndUnchanged()
         aBuildWithoutTheEntitlementMakesNoContainer()
         try await aFirstUploadOfMoreThan400RecordsGoesInChunks()
         try await aFinalSaveOverTheLimitSendsNothing()
@@ -284,6 +286,102 @@ enum CloudSyncMirrorTests {
         check(try await a.mirror.sync() == .idle, "in step")
         check(await a.mirror.afterRound(documents: documents, downloaded: false) == false, "and nothing to take from there")
         check(a.mirror.fullReads == reads, "a settled round reads neither folder's files")
+    }
+
+    private static func anIncompleteMirrorDoesNotAdvanceDocumentsSynced() async throws {
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = try Mac(server)
+        let documents = a.folder.deletingLastPathComponent().appendingPathComponent("Documents/Cra", isDirectory: true)
+        func writeDocuments(_ files: [String: String], device: String) throws {
+            var listed: [String: String] = [:], easels: [String: String] = [:]
+            for (path, text) in files {
+                let data = Data(text.utf8)
+                try FileManager.default.createDirectory(at: documents.appendingPathComponent(path).deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try data.write(to: documents.appendingPathComponent(path))
+                if SettingsSync.easelPath(path) != nil { easels[path] = CloudSyncMirror.hash(data) } else { listed[path] = CloudSyncMirror.hash(data) }
+            }
+            let m = SyncManifest(device: device, deviceID: device, writtenAt: Date(), files: listed, id: UUID(), parentIDs: [],
+                                 easels: easels.isEmpty ? nil : easels)
+            let e = JSONEncoder()
+            e.dateEncodingStrategy = .iso8601
+            try e.encode(m).write(to: documents.appendingPathComponent(SettingsSync.manifestName))
+        }
+        func docText(_ path: String) -> String? {
+            (try? Data(contentsOf: documents.appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) }
+        }
+
+        // An older whole bundle from another Mac sits in Documents and is taken first.
+        var older = bundle
+        older["sidebar.json"] = #"{"items":["older"]}"#
+        try writeDocuments(older, device: "OlderMac")
+        let olderManifest = try Data(contentsOf: documents.appendingPathComponent(SettingsSync.manifestName))
+        let olderHash = CloudSyncMirror.hash(olderManifest)
+        check(await a.mirror.afterRound(documents: documents, downloaded: false, deviceID: "Mac") == true, "older Documents bundle is taken")
+        check(a.mirror.state.documentsSynced == olderHash, "documentsSynced records the older bundle")
+
+        // The zone moves past the older bundle so a wrong documentsSynced later makes documentsStep choose .take.
+        var base = bundle
+        base["sidebar.json"] = #"{"items":["base"]}"#
+        try a.writeBundle(base, device: "Mac")
+        check(try await a.mirror.sync() == .uploaded, "base bundle is in the zone")
+
+        // Mirror starts writing a newer bundle, manifest landed while settings.json is still missing.
+        var newer = bundle
+        newer["sidebar.json"] = #"{"items":["newer"]}"#
+        try a.writeBundle(newer, device: "Mac", leaveOut: ["settings.json"])
+        try FileManager.default.removeItem(at: a.mirror.bundle.appendingPathComponent("settings.json"))
+        check(await a.mirror.afterRound(documents: documents, downloaded: false, deviceID: "Mac") == false,
+              "an incomplete mirror is not taken")
+        check(a.mirror.state.documentsSynced == olderHash,
+              "an incomplete mirror must not advance documentsSynced")
+        check((try? Data(contentsOf: documents.appendingPathComponent(SettingsSync.manifestName))) == olderManifest,
+              "Documents keeps the older bundle while the mirror is incomplete")
+
+        // Once the mirror finishes writing, the next round copies it to Documents instead of taking the stale bundle back.
+        try a.writeBundle(newer, device: "Mac")
+        let newerManifest = try Data(contentsOf: a.mirror.bundle.appendingPathComponent(SettingsSync.manifestName))
+        let newerHash = CloudSyncMirror.hash(newerManifest)
+        check(await a.mirror.afterRound(documents: documents, downloaded: false, deviceID: "Mac") == false,
+              "a completed mirror is copied, not overwritten by stale Documents")
+        check(a.text("sidebar.json") == newer["sidebar.json"], "mirror keeps its newer bundle")
+        check(docText("sidebar.json") == newer["sidebar.json"], "Documents receives the newer bundle")
+        check(a.mirror.state.documentsSynced == newerHash, "documentsSynced advances once the whole bundle is copied")
+    }
+
+    private static func copyBundleDistinguishesWaitingCopiedAndUnchanged() async throws {
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = try Mac(server)
+        let documents = a.folder.deletingLastPathComponent().appendingPathComponent("Documents/Cra", isDirectory: true)
+
+        check(try a.mirror.copyBundle(to: documents) == .waiting, "empty mirror is waiting")
+
+        try a.writeBundle(bundle, leaveOut: ["settings.json"])
+        check(try a.mirror.copyBundle(to: documents) == .waiting, "mirror missing a listed file is waiting")
+        check(!FileManager.default.fileExists(atPath: documents.appendingPathComponent(SettingsSync.manifestName).path),
+              "nothing is written to Documents while waiting")
+
+        try a.writeBundle(bundle)
+        check(try a.mirror.copyBundle(to: documents) == .copied, "whole mirror is copied")
+        let copiedManifest = try Data(contentsOf: documents.appendingPathComponent(SettingsSync.manifestName))
+        let copiedHash = CloudSyncMirror.hash(copiedManifest)
+        check(try a.mirror.copyBundle(to: documents) == .unchanged, "matching Documents bundle is unchanged")
+
+        // A matching Documents folder still advances documentsSynced cleanly without rewriting.
+        let reads = a.mirror.fullReads
+        check(await a.mirror.afterRound(documents: documents, downloaded: false, deviceID: "Mac") == false,
+              "matching Documents is not taken")
+        check(a.mirror.state.documentsSynced == copiedHash, "documentsSynced records the matching bundle")
+        check(a.mirror.fullReads == reads, "matching Documents needs no full read")
+
+        // A mirror file whose bytes no longer match its manifest is waiting and leaves Documents untouched.
+        var damaged = bundle
+        damaged["sidebar.json"] = #"{"items":["damaged"]}"#
+        try a.writeBundle(damaged, device: "Mac")
+        try Data("wrong bytes".utf8).write(to: a.mirror.bundle.appendingPathComponent("sidebar.json"))
+        check(try a.mirror.copyBundle(to: documents) == .waiting, "mirror with mismatched bytes is waiting")
+        check((try? Data(contentsOf: documents.appendingPathComponent(SettingsSync.manifestName))) == copiedManifest,
+              "Documents keeps its previous manifest")
     }
 
     // promise: #1670
