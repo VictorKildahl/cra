@@ -1,0 +1,30 @@
+# promise: #1492
+# As the sidebar's URL field slides between a page's space and an empty one (sidebar-address-slide), its magnifier also
+# fades, as Arc's: in from 40 % when "Search..." comes, out in half the slide when the address does. One page to another
+# fades nothing. The numbers are CraCore SidebarAddressField.glassArrives and glassLeaves; the readout lists each fade
+# as "in|out <from>-<to>/<seconds>".
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed windows.json {"sidebarWidth": 164}
+seed sidebar.json {"version":1,"spaceOrder":["A1400000-0000-0000-0001-000000000001","A1400000-0000-0000-0002-000000000001"],"spaces":[{"id":"A1400000-0000-0000-0001-000000000001","title":"Night","emoji":"🌙","theme":{"colors":["#2A2A40"],"intensity":0.5,"noise":0,"appearance":"dark","solid":true,"key":["#2A2A40"]},"favoritesContainerID":"A1400000-0000-0000-0001-000000000011","pinnedContainerID":"A1400000-0000-0000-0001-000000000012","todayContainerID":"A1400000-0000-0000-0001-000000000013","createdAt":"2026-12-08T08:00:00Z"},{"id":"A1400000-0000-0000-0002-000000000001","title":"Day","emoji":"☀️","theme":{"colors":["#E6DCC8"],"intensity":0.5,"noise":0,"appearance":"light","solid":true,"key":["#E6DCC8"]},"favoritesContainerID":"A1400000-0000-0000-0002-000000000011","pinnedContainerID":"A1400000-0000-0000-0002-000000000012","todayContainerID":"A1400000-0000-0000-0002-000000000013","createdAt":"2026-12-08T08:00:00Z"}],"items":[{"id":"A1400000-0000-0000-0001-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A1400000-0000-0000-0001-000000000001"}}}}},{"id":"A1400000-0000-0000-0001-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A1400000-0000-0000-0001-000000000001"}}}}},{"id":"A1400000-0000-0000-0001-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A1400000-0000-0000-0001-000000000001"}}}}},{"id":"A1400000-0000-0000-0002-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A1400000-0000-0000-0002-000000000001"}}}}},{"id":"A1400000-0000-0000-0002-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A1400000-0000-0000-0002-000000000001"}}}}},{"id":"A1400000-0000-0000-0002-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A1400000-0000-0000-0002-000000000001"}}}}}]}
+cra://debug?windowSize=1200x760
+cra://open?url=${PAGE}?n=first
+expect-log GET /page.html\?n=first
+wait 2
+cra://debug?urlFieldEdit=magnifier
+
+cra://action/space2
+wait 1
+cra://debug?urlFieldEdit=magnifier
+expect-log url field magnifier: in 0\.4-1/0\.08$
+
+cra://action/space1
+wait 1
+cra://debug?urlFieldEdit=magnifier
+expect-log url field magnifier: out 1-0/0\.055$
+
+cra://open?url=${PAGE}?n=second
+expect-log GET /page.html\?n=second
+wait 1.5
+cra://debug?urlFieldEdit=magnifier
+expect-log url field magnifier: none$

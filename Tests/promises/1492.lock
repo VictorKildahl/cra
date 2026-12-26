@@ -1,3 +1,5 @@
 #1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::noSlideWhileTheMagnifierStays  aa55f4358300
+#1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifierFadesAsItSlides  ee0ae3b51d90
 #1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theTextSlidesWhenTheMagnifierComesOrGoes  f24498e7e41e
+#1492  Tests/Scenarios/sidebar-address-magnifier.scenario  5c7dd9b6474d
 #1492  Tests/Scenarios/sidebar-address-slide.scenario  771406170cc1
