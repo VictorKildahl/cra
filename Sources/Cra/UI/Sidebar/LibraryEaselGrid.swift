@@ -212,16 +212,14 @@ enum EaselThumbnail {
     static func image(for id: UUID, edited: Date, ready: @escaping (CGImage?) -> Void) -> CGImage? {
         if let (d, img) = cache[id], d == edited { return img }
         if let w = waiting[id], w.edited == edited { waiting[id]?.done.append(ready); return nil }
-        let url = AppPaths.file(SettingsSync.easelsName).appendingPathComponent(id.uuidString + ".json")
+        let folder = AppPaths.file(SettingsSync.easelsName)
         waiting[id] = (edited, [ready])
         pending += 1
-        // A thumbnail read must never move a file aside, even if sync replaces it during the scan.
         queue.async {
-            let easel = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Easel.self, from: $0) }
+            let easel = EaselFolder.drawing(id, in: folder)
             DispatchQueue.main.async {
-                guard waiting[id]?.edited == edited, let easel, easel.id == id else {
-                    finish(id, edited: edited, picture: nil)
-                    return
+                guard waiting[id]?.edited == edited, let easel else {
+                    return finish(id, edited: edited, picture: nil, read: easel != nil)
                 }
                 // A picture set as the easel's thumbnail stands for it on its own.
                 let items = easel.thumbnailItem.map { [$0] } ?? easel.items
@@ -236,11 +234,12 @@ enum EaselThumbnail {
         return nil
     }
 
-    private static func finish(_ id: UUID, edited: Date, picture: CGImage?) {
+    /// A file that couldn't be read now (`read` false) isn't an empty easel: the next tile to show it tries again.
+    private static func finish(_ id: UUID, edited: Date, picture: CGImage?, read: Bool = true) {
         pending -= 1
         guard let w = waiting[id], w.edited == edited else { return }
         waiting[id] = nil
-        cache[id] = (edited, picture)
+        if read { cache[id] = (edited, picture) }
         for done in w.done { done(picture) }
     }
 

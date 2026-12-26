@@ -64,6 +64,7 @@ enum EaselBrowserTests {
         print("Easel browser: saved drawing, Peek and expanded page colours passed")
 
         try listingReadsOnlyHeaders()
+        try drawingKeepsCaptures()
         await syncedEasels()
         print("Easel browser: synced easels on open canvases, their tabs and Library passed")
 
@@ -98,6 +99,25 @@ enum EaselBrowserTests {
         precondition(EaselFolder.entries(in: folder).first?.title == "Résumé", "a subsequent scan sees the new title")
         EaselFolder.remove(id, in: folder)
         precondition(EaselFolder.entries(in: folder).isEmpty, "no deleted easels in the list")
+    }
+
+    /// A capture's date is ISO 8601 in the file (JSONStore); read as another kind, the card is left out without a word.
+    private static func drawingKeepsCaptures() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let capture = Easel.Capture(url: "https://example.com", image: "a.png", captured: Date(timeIntervalSince1970: 1_798_000_000))
+        let easel = Easel(items: [Easel.Item(kind: .capture(capture), frame: .init(x: 0, y: 0, width: 80, height: 60))])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let url = folder.appendingPathComponent(easel.id.uuidString + ".json")
+        try encoder.encode(easel).write(to: url)
+        precondition(EaselFolder.drawing(easel.id, in: folder) == easel, "a thumbnail's drawing has its captures")
+        let half = try Data(contentsOf: url).prefix(40)
+        try half.write(to: url)
+        precondition(EaselFolder.drawing(easel.id, in: folder) == nil, "a half-written file has no drawing yet")
+        let left = try Data(contentsOf: url)
+        precondition(left == half, "and stays where it is")
     }
 
     /// Deletes a new easel, runs `between`, then the removal that follows a second later; returns the easel's file.

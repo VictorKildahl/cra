@@ -31,6 +31,16 @@ enum EaselFolder {
         return entries
     }
 
+    /// The whole drawing, for a thumbnail: nil when it can't be read now. Only reads, where JSONStore sets a damaged
+    /// file aside: sync may be half way through writing it. Dates as JSONStore writes them, or every capture is left out.
+    static func drawing(_ id: UUID, in folder: URL) -> Easel? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(id.uuidString + ".json")),
+              let easel = try? decoder.decode(Easel.self, from: data), easel.id == id else { return nil }
+        return easel
+    }
+
     /// A shared link makes a new board. Its pictures are already in place when the document is saved.
     static func saveShared(_ easel: Easel, to store: JSONStore<Easel>, pictures: URL) -> Bool {
         guard !easel.items.isEmpty, store.saveNow(easel) else {
