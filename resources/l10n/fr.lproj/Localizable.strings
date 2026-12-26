@@ -3073,7 +3073,7 @@
 "When" = "Quand";  // Sources/Cra/UI/Settings/SystemPages.swift:186
 "Download updates in the background and install them on restart." = "Télécharge les mises à jour en arrière-plan et les installe au redémarrage.";  // Sources/Cra/UI/Settings/SystemPages.swift:47
 "New gets each version first. Stable gets it once it has held up." = "« Dernière version » reçoit chaque mise à jour en premier. « Version stable » attend qu’elle fasse ses preuves.";  // Sources/Cra/UI/Settings/SystemPages.swift:61
-"A drag near the top of a page moves the window, as in Arc." = "Comme dans Arc, faites glisser le haut d’une page pour déplacer la fenêtre.";  // Sources/Cra/UI/Settings/SystemPages.swift:96
+"A drag near the top of a page moves the window, as in Arc." = "Comme dans Arc, glissez le haut d’une page pour déplacer la fenêtre.";  // Sources/Cra/UI/Settings/SystemPages.swift:96
 "The top of the sidebar and the toolbar still move the window." = "Vous pouvez toujours la déplacer depuis le haut de la barre latérale ou la barre d’outils.";  // Sources/Cra/UI/Settings/SystemPages.swift:101
 "Chrome extensions and DevTools in Chromium pages. Needs a restart." = "Active les extensions Chrome et outils de développement sur les pages Chromium. Redémarrage requis.";  // Sources/Cra/UI/Settings/SystemPages.swift:163
 "Sites you moved to Safari’s engine or back." = "Sites passés au moteur de Safari ou ramenés à Chromium.";  // Sources/Cra/UI/Settings/SystemPages.swift:168
