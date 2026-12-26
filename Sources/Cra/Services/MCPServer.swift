@@ -2715,6 +2715,20 @@ extension MCPServer {
 
     private func tabUpdate(_ id: UUID, _ arguments: [String: Any], completion: @escaping ([String: Any]) -> Void) {
         guard let app else { return }
+        let sleep = arguments["sleep"] as? Bool
+        if sleep == true {
+            let shown = app.mainWindows.contains { app.store.visiblePaneTabIDs(in: app.store.focusedSpaceID(window: $0.windowID), window: $0.windowID).contains(id) }
+            let busy = busyTabs[id] != nil || (batchTabs[id] ?? 0) > 0
+            let hasActiveTransfer = transfers[id]?.hasRunningDownloads == true || transfers[id]?.hasRunningUploads == true
+            if case .reject(let code, let message) = MCPTabSleepGuard.evaluate(
+                isShown: shown,
+                isBusy: busy,
+                hasActiveTransfer: hasActiveTransfer
+            ) {
+                completion(MCPError.content(message, code: code))
+                return
+            }
+        }
         var done: [String] = []
         if let given = arguments["title"] as? String {
             let title = MCPProtocol.label(given)
@@ -2722,12 +2736,12 @@ extension MCPServer {
             done.append(title.isEmpty ? "title restored" : "renamed")
         }
         if let muted = arguments["muted"] as? Bool { app.store.setMuted(id, muted); done.append(muted ? "muted" : "unmuted") }
-        if let sleep = arguments["sleep"] as? Bool {
+        if let sleep {
             let window = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }
                 ?? app.mainWindows.first { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }
             if sleep {
-                let shown = app.mainWindows.contains { app.store.visiblePaneTabIDs(in: app.store.focusedSpaceID(window: $0.windowID), window: $0.windowID).contains(id) }
-                if shown { completion(MCPError.content("This tab is on screen, so it stays awake.", code: .failed)); return }
+                transfers.removeValue(forKey: id)?.close()
+                shownWindowlessTabs.removeValue(forKey: id)
                 if let page = pages.removeValue(forKey: id) { page.detach() }
                 window?.browsers.unload(id); detachTabForHeaders(id); done.append("asleep")
             } else {
