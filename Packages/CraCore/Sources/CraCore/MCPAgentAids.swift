@@ -241,17 +241,36 @@ public enum MCPSiteNotes {
     public static let limit = 8192
 
     /// "https://Mail.Google.com:443/x" or "mail.google.com" → "mail.google.com"; nil when it isn't
-    /// a host (paths, schemes other than http(s), anything that could leave the notes folder).
+    /// a host (bare inputs with userinfo, paths, queries, fragments or bad ports, schemes other
+    /// than http(s), anything that could leave the notes folder).
     public static func site(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        let parsed = URLComponents(string: trimmed.contains("://") ? trimmed : "https://" + trimmed)
-        guard let parts = parsed, let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = parts.host?.lowercased(), !host.isEmpty,
-              host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }), !host.hasPrefix("."), !host.contains("..") else { return nil }
-        if trimmed.contains("://") == false, trimmed.contains("/") { return nil }
-        let defaultPort = scheme == "https" ? 443 : 80
-        if let port = parts.port, port != defaultPort, !(port == 443 && scheme == "http") { return host + ":" + String(port) }
+        let hasScheme = trimmed.contains("://")
+        if !hasScheme {
+            let pieces = trimmed.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            guard pieces.count <= 2, isValidHost(pieces[0]) else { return nil }
+            if pieces.count == 2 {
+                let rawPort = pieces[1]
+                guard !rawPort.isEmpty, rawPort.allSatisfy({ $0.isASCII && $0.isNumber }),
+                      let port = Int(rawPort), (1...65535).contains(port) else { return nil }
+            }
+        }
+        guard let parts = URLComponents(string: hasScheme ? trimmed : "https://" + trimmed),
+              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = parts.host?.lowercased(), isValidHost(host) else { return nil }
+        if let port = parts.port {
+            guard (1...65535).contains(port) else { return nil }
+            let defaultPort = scheme == "https" ? 443 : 80
+            if port != defaultPort, !(port == 443 && scheme == "http") { return host + ":" + String(port) }
+        }
         return host
+    }
+
+    private static func isValidHost<S: StringProtocol>(_ host: S) -> Bool {
+        !host.isEmpty
+            && host.allSatisfy { $0.isLetter || ($0.isASCII && $0.isNumber) || $0 == "." || $0 == "-" }
+            && !host.hasPrefix(".")
+            && !host.contains("..")
     }
 
     public static func fileName(_ site: String) -> String { site.replacingOccurrences(of: ":", with: "_") + ".md" }
