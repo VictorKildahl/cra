@@ -162,4 +162,18 @@ struct FolderMoveTargetTests {
     func otherWordsDoNot(typed: String, name: String) {
         #expect(Self.score(typed, "Home", name) == 0, "\(typed)")
     }
+
+    /// #2798: after "pin to" the folders come right under the typed row, in their order, over the pages that rank above
+    /// them. "pin" alone, a folder's bare name and other text keep the ranking, and what is above the typed row stays.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2798"))
+    func pinToListsTheFoldersFirst() {
+        let rows = ["done", "typed", "page 1", "folder A", "page 2", "folder B"]
+        func listed(_ query: String, typed: Int = 1) -> [String] {
+            FolderMoveTarget.leading(rows, query: query, typed: typed) { $0.hasPrefix("folder") }
+        }
+        let first = ["done", "typed", "folder A", "folder B", "page 1", "page 2"]
+        #expect(listed("pin to") == first && listed("pin to ") == first && listed("pin to rel") == first)
+        #expect(listed("pin") == rows && listed("pin tomorrow") == rows && listed("release") == rows && listed("") == rows)
+        #expect(listed("pin to", typed: 9) == rows, "no typed row: nothing moves")
+    }
 }

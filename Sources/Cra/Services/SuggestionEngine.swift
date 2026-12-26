@@ -233,6 +233,10 @@ final class SuggestionEngine {
                 items.insert(typedRow(query: query, id: "typedSearch", engine: currentEngines.default), at: 1)
             }
         }
+        // "pin to" means the folders: they come before the pages whose titles have the words (#2798).
+        if let at = items.firstIndex(where: { $0.id == typed.id }) {
+            items = FolderMoveTarget.leading(items, query: q, typed: at) { if case .moveToFolder = $0.kind { true } else { false } }
+        }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {
             // The bar shows `maxRows` rows: a folder named as typed comes first, and otherwise at most one
             // whose name has a word the query finds, so a letter or two never pushes the tabs out.
