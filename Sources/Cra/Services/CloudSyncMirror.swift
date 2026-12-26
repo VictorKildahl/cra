@@ -15,6 +15,11 @@ final class CloudSyncMirror {
         case waiting
     }
 
+    /// What `copyBundle(to:)` did: a mirror that isn't whole must not look like a Documents folder that already matched.
+    enum CopyOutcome: Equatable {
+        case copied, unchanged, waiting
+    }
+
     /// The folder SettingsSyncService reads and writes.
     let bundle: URL
     private let remote: URL
@@ -105,19 +110,23 @@ final class CloudSyncMirror {
 
     /// Copies the mirror's bundle into `folder` (the iCloud Documents container's `Cra`), for readers that know only it:
     /// the iPhone and an older Cra on another Mac. Only a whole bundle, files first and the manifest last, as a Mac writes
-    /// one; bundle files the manifest doesn't list go, anything else in the folder stays. True when it wrote anything.
+    /// one; bundle files the manifest doesn't list go, anything else in the folder stays. `.waiting` when the mirror has
+    /// no whole bundle yet (or changes mid-copy), distinct from `.unchanged` when `folder` already matches.
     @discardableResult
-    func copyBundle(to folder: URL) throws -> Bool {
+    func copyBundle(to folder: URL) throws -> CopyOutcome {
         let local = readMirror()
-        guard let manifest = local.manifest, let all = CloudSync.wholeBundle(local) else { return false }
+        guard let manifest = local.manifest, let all = CloudSync.wholeBundle(local) else { return .waiting }
         let there = read(folder)
-        guard there.manifest != manifest || there.files != all else { return false }
+        guard there.manifest != manifest || there.files != all else { return .unchanged }
         for (path, hash) in all.sorted(by: { $0.key < $1.key }) where there.files[path] != hash {
-            try write(Data(contentsOf: bundleURL(path)), to: folder.appendingPathComponent(path))
+            let data = try Data(contentsOf: bundleURL(path))
+            // The service wrote again since this round read the mirror: the next round copies the new bundle whole.
+            guard Self.hash(data) == hash else { return .waiting }
+            try write(data, to: folder.appendingPathComponent(path))
         }
         for path in there.files.keys where all[path] == nil { try? FileManager.default.removeItem(at: folder.appendingPathComponent(path)) }
         try write(manifest, to: folder.appendingPathComponent(SettingsSync.manifestName))
-        return true
+        return .copied
     }
 
     /// Brings the bundle in `folder` (the Documents container's `Cra`, written by an older Cra) into the mirror, files first
@@ -159,7 +168,11 @@ final class CloudSyncMirror {
         var done = step
         switch step {
         case .take: if (try? takeBundle(from: folder)) != true { done = .wait }
-        case .copy: if (try? copyBundle(to: folder)) == nil { done = .wait }
+        case .copy:
+            switch try? copyBundle(to: folder) {
+            case .copied, .unchanged: break
+            case .waiting, nil: done = .wait
+            }
         case .wait, .idle: break
         }
         let seen = CloudSync.documentsSynced(after: done, mirror: mirror, documents: documents, previous: state.documentsSynced)
