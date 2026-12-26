@@ -18,6 +18,7 @@ enum CloudSyncServiceTests {
         await twoMacsSyncThroughCloudKitWithICloudDriveOff(data)
         await anOlderCraOnTheDocumentsContainerKeepsSyncing(data)
         await theIPhonesPinsReachAMacOnCloudKit(data)
+        await theIPhoneAndAMacWithICloudDriveOffMeetInTheZone(data)
         await aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver(data)
         await whySyncStoppedIsSaidUnderTheSwitch(data)
         await anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(data)
@@ -761,6 +762,82 @@ enum CloudSyncServiceTests {
 
         a.sync.disable()
         b.sync.disable()
+    }
+
+    /// The iPhone's side of the zone (iOS/Cra/Spaces/SidebarBundle.swift), on the Macs' in-memory server.
+    private struct PhoneZone: SidebarZone {
+        let transport: InMemoryCloudSyncTransport
+
+        func files(_ names: [String]) async throws -> [MobileCloudSidebar.File] {
+            try await transport.fetchChanges(since: nil).changed.filter { names.contains($0.record.name) }
+                .map { MobileCloudSidebar.File(path: $0.record.path, hash: $0.record.hash, data: $0.data) }
+        }
+
+        func save(_ file: MobileCloudSidebar.File) async throws {
+            let record = CloudSyncRecord(kind: .file, path: file.path, hash: file.hash, hashing: SidebarBundle.hash)
+            let tags = try await transport.fetchChanges(since: nil).tags.filter { $0.key == record.name }
+            _ = try await transport.save([CloudSyncPayload(record: record, data: file.data)], tags: tags, delete: [], atomically: true)
+        }
+    }
+
+    // promise: #2814
+    /// A Mac with iCloud Drive off syncs only through the zone, which the iPhone never read: its Spaces sheet stayed on
+    /// Connecting. The phone now reads the Mac's sidebar there, sends its pins as a record of its own, and the Mac carries
+    /// them out once and says so in its next bundle. The Mac's uploads leave the phone's record alone.
+    private static func theIPhoneAndAMacWithICloudDriveOffMeetInTheZone(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let folder = data.appendingPathComponent("phone-2814/Cra", isDirectory: true)
+        let phone = SidebarBundle(folder: folder, zone: PhoneZone(transport: InMemoryCloudSyncTransport(server: server)))
+        var look = await phone.refresh()
+        expect(look == .nothing && !phone.isThere, "before a Mac syncs the phone finds nothing: \(look)")
+
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let mac = Mac("Managed", server: server, data: data, drive: false, push: false,
+                      clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_300_000)))
+        _ = mac.store.createSpace(title: "Work Space", emoji: "🗂️")
+        await mac.sync.refreshCloudAccount()
+        _ = mac.sync.enableICloud()
+        await mac.settle()
+        look = await phone.refresh()
+        expect(look == .changed && sidebarHolds("Work Space", in: folder), "the phone has the Mac's Spaces from the zone: \(look)")
+        look = await phone.refresh()
+        expect(look == .same, "and a second look changes nothing: \(look)")
+        guard let space = mac.store.orderedSpaces.first(where: { $0.title == "Work Space" }) else { return expect(false, "the Mac's Space") }
+
+        // The phone pins a page, beside the bundle it keeps.
+        let request = PhonePins.Request.pin(url: "https://phone.example/zone", title: "From the phone", spaceID: space.id, at: mac.clock.now)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let name = PhonePins.fileName(device: "phone-2814")
+        try? encoder.encode(PhonePins(requests: [request])).write(to: folder.appendingPathComponent(name))
+        await phone.sendPins(name)
+        let requests = server.requests
+        await phone.sendPins(name)
+        expect(server.requests == requests, "pins the zone has aren't sent again")
+        mac.clock.advance(by: SettingsSyncService.pollInterval)
+        await mac.settle()
+        let pinned = mac.store.document.items.filter { $0.id == request.id }
+        expect(pinned.count == 1 && pinned.first?.parentID == space.pinnedContainerID, "the Mac pins the phone's page, with nothing but the zone")
+
+        mac.clock.advance(by: SettingsSyncService.pollInterval)
+        await mac.settle()
+        look = await phone.refresh()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let manifest = (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.manifestName)))
+            .flatMap { try? decoder.decode(SyncManifest.self, from: $0) }
+        expect(look == .changed && manifest?.phonePinsHandled[request.id] != nil, "the phone reads that its pin was carried out")
+        expect(server.paths.values.contains(name), "the Mac's uploads leave the phone's record in the zone")
+        expect(mac.store.document.items.filter { $0.id == request.id }.count == 1, "the pin is carried out once")
+
+        // iCloud can't be reached: what the phone kept stays. Cra's data deleted in iCloud: it goes.
+        server.nextError = .notAvailable
+        look = await phone.refresh()
+        expect(look == .failed && phone.isThere, "offline the phone keeps what it has: \(look)")
+        mac.sync.disable()
+        server.deleteZone()
+        look = await phone.refresh()
+        expect(look == .changed && !phone.isThere, "with the zone gone so are the Mac's Spaces: \(look)")
     }
 
     private static func zoneHolds(_ text: String, _ server: InMemoryCloudSyncTransport.Server) -> Bool {

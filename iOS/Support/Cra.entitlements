@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<!-- The Mac app's iCloud Documents container (docs/release.md, "iCloud sync"): the phone reads
-	     the sidebar the Mac syncs there (SyncedSidebar). Same App ID, so the same container. -->
+	     the sidebar the Mac syncs there (SyncedSidebar), or through CloudKit records in the container of the same
+	     name (CloudSidebar, #2814). Same App ID, so the same container. The Mac's releases write to CloudKit's
+	     Production environment, which a build from Xcode reads only when told to. -->
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
 		<string>iCloud.dk.kildahl.cra</string>
@@ -11,7 +13,10 @@
 	<key>com.apple.developer.icloud-services</key>
 	<array>
 		<string>CloudDocuments</string>
+		<string>CloudKit</string>
 	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>Production</string>
 	<key>com.apple.developer.ubiquity-container-identifiers</key>
 	<array>
 		<string>iCloud.dk.kildahl.cra</string>

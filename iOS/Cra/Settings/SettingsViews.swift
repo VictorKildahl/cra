@@ -362,7 +362,7 @@ struct AppSettingsList: View {
             // Arc Search's "Sync with Arc Desktop / Sign in": Cra's Mac shares its Spaces through iCloud.
             Section {
                 ActionRow(label: SettingLabel(title: L10n.tr("Sync with Cra for Mac"), symbol: "arrow.triangle.2.circlepath", color: Color(red: 0.55, green: 0.1, blue: 0.5),
-                                              subtitle: FileManager.default.ubiquityIdentityToken == nil ? L10n.tr("Sign in to iCloud") : L10n.tr("Through iCloud"))) { model.showSpaces() }
+                                              subtitle: FileManager.default.ubiquityIdentityToken == nil && SyncedSidebar.mac == nil ? L10n.tr("Sign in to iCloud") : L10n.tr("Through iCloud"))) { model.showSpaces() }
                     .accessibilityIdentifier("setting-sync")
             }
             .settingsRow()

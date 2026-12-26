@@ -1810,8 +1810,8 @@ extension SettingsSyncService {
     }
 
     /// The folders the phones' requests are read in (CloudSyncRoute.phonePinsFolders): the one this Mac syncs, and on
-    /// CloudKit the Documents container too while this Mac keeps a copy there, as the phone writes its file only there
-    /// (#1670). A request read in both is carried out once (PhonePins.plan).
+    /// CloudKit the Documents container too while this Mac keeps a copy there, as an older iPhone app writes its file only
+    /// there (#1670). A request read in both is carried out once (PhonePins.plan).
     private func phonePinFolders(_ folder: URL) -> [URL] {
         guard cloud != nil, location == .iCloud, cloudRoute.folder == .mirror else { return [folder] }
         return cloudRoute.phonePinsFolders.compactMap {
@@ -1822,12 +1822,12 @@ extension SettingsSyncService {
         }
     }
 
-    /// Whether the Documents copy holds a phone's request this Mac hasn't handled: a CloudKit round then looks at the
-    /// mirror, which carries it out, though nothing came from the zone (#1670).
-    private func phonePinsWaiting(in documents: URL?) -> Bool {
-        guard let documents else { return false }
+    /// Whether a folder, the Documents copy (#1670) or the mirror (#2814), holds a phone's request this Mac hasn't handled:
+    /// a CloudKit round then looks at the mirror, which carries it out, though no bundle came from the zone.
+    private func phonePinsWaiting(in folder: URL?) -> Bool {
+        guard let folder else { return false }
         let known = state.phonePinsHandled
-        return phonePinRequests(in: documents).contains { known[$0.id] == nil }
+        return phonePinRequests(in: folder).contains { known[$0.id] == nil }
     }
 
     /// Every phone's requests in the folder. A file iCloud hasn't downloaded is asked for, and read at a later look.
@@ -2274,7 +2274,8 @@ extension SettingsSyncService {
         if enablingCloud {
             enablingCloud = false
             _ = enableMirror(cloud)
-        } else if downloaded || took || pollAfterCloud || phonePinsWaiting(in: documents) {
+        } else if downloaded || took || pollAfterCloud || phonePinsWaiting(in: documents)
+            || phonePinsWaiting(in: cloud.bundle) {
             pollAfterCloud = false
             poll()
         }
