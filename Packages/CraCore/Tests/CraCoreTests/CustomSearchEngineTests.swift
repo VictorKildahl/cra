@@ -33,6 +33,32 @@ struct CustomSearchEngineTests {
         #expect(CustomSearchEngine.Problem.noQuery.message.contains("%s"))
     }
 
+    @Test func aWwwOnlyHostIsNotAnAddress() throws {
+        for bad in [
+            "https://www./search?q=%s",
+            "http://www./search?q=%s",
+            "www./search?q=%s",
+            "https://WWW./search?q=%s",
+            "https://www.:8080/search?q=%s",
+            "https://www./search?q=",
+        ] {
+            #expect(CustomSearchEngine.parse(bad, existing: []) == .failure(.notAnAddress), "\(bad)")
+        }
+        var settings = AppSettings()
+        #expect(settings.addSearchEngine("https://www./search?q=%s") == .failure(.notAnAddress))
+        #expect(settings.customSearchEngines.isEmpty)
+        #expect(settings.setSiteSearchAddress("https://www./search?q=%s", forHost: "amazon.com") == .notAnAddress)
+        #expect(settings.siteSearchAddresses.isEmpty)
+
+        // Hosts that merely start with or repeat www. stay valid.
+        let regular = try added("https://www.example.com/search?q=%s")
+        #expect((regular.name, regular.keyword) == ("Example", "example.com"))
+        let prefix = try added("https://wwwx.example.com/search?q=%s")
+        #expect((prefix.name, prefix.keyword) == ("Example", "wwwx.example.com"))
+        let doubled = try added("https://www.www.example.com/search?q=%s")
+        #expect((doubled.name, doubled.keyword) == ("Example", "www.example.com"))
+    }
+
     @Test func addStaysOffUntilTheAddressHoldsPercentS() {
         #expect(!CustomSearchEngine.canAdd(""))
         #expect(!CustomSearchEngine.canAdd("https://example.com/search?q="))
